@@ -1,3 +1,4 @@
+import { cssColor } from './color/cssColor';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import {
@@ -10,10 +11,21 @@ import {
   ZoomOutIcon,
 } from './icons';
 
-export function TopBar({ onNew, onSettings }: { onNew: () => void; onSettings: () => void }) {
+export function TopBar({
+  onNew,
+  onSettings,
+  colorsOpen,
+  onToggleColors,
+}: {
+  onNew: () => void;
+  onSettings: () => void;
+  colorsOpen: boolean;
+  onToggleColors: () => void;
+}) {
   const t = useT();
   const session = useEditor((s) => s.session);
   const viewport = useEditor((s) => s.viewport);
+  const primary = useEditor((s) => s.primary);
   useSessionRevision(session);
   return (
     <header className="topbar">
@@ -80,6 +92,18 @@ export function TopBar({ onNew, onSettings }: { onNew: () => void; onSettings: (
       <span className="doc-title">
         {session.name} · {session.sprite.width}×{session.sprite.height}
       </span>
+      <button
+        type="button"
+        className={`btn icon${colorsOpen ? ' active' : ''}`}
+        title={t('panel.colors')}
+        aria-label={t('panel.colors')}
+        aria-pressed={colorsOpen}
+        onClick={onToggleColors}
+      >
+        <span className="swatch-mini checker">
+          <span style={{ background: cssColor(primary) }} />
+        </span>
+      </button>
       <button
         type="button"
         className="btn icon"

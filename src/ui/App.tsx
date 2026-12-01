@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CanvasView } from './CanvasView';
+import { ColorPanel } from './color/ColorPanel';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolPanel } from './ToolPanel';
 import { TopBar } from './TopBar';
@@ -7,13 +8,22 @@ import { useShortcuts } from './useShortcuts';
 
 export function App() {
   const [dialog, setDialog] = useState<'settings' | 'new' | null>(null);
+  const [colorsOpen, setColorsOpen] = useState(
+    () => window.matchMedia('(min-width: 701px)').matches,
+  );
   useShortcuts();
   return (
     <div className="app">
-      <TopBar onNew={() => setDialog('new')} onSettings={() => setDialog('settings')} />
+      <TopBar
+        onNew={() => setDialog('new')}
+        onSettings={() => setDialog('settings')}
+        colorsOpen={colorsOpen}
+        onToggleColors={() => setColorsOpen((o) => !o)}
+      />
       <main className="workspace">
         <ToolPanel />
         <CanvasView />
+        {colorsOpen && <ColorPanel />}
       </main>
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>

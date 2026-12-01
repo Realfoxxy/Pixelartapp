@@ -19,6 +19,15 @@ export const en = {
   'brush.smaller': 'Smaller brush',
   'brush.square': 'Square brush',
   'brush.circle': 'Round brush',
+  'color.title': 'Color',
+  'color.primary': 'Primary color',
+  'color.secondary': 'Secondary color',
+  'color.swap': 'Swap colors',
+  'color.saturationValue': 'Saturation and brightness',
+  'color.hue': 'Hue',
+  'color.alpha': 'Opacity (alpha)',
+  'color.hex': 'Hex',
+  'panel.colors': 'Show or hide colors',
   'error.webgl': 'This browser cannot start WebGL2, which PixelPad needs to show the canvas.',
 } as const;
 

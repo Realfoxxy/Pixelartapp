@@ -229,3 +229,139 @@ select {
   inset: auto 16px 16px;
   color: var(--danger);
 }
+
+.colorpanel {
+  width: 232px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px;
+  padding-right: max(10px, env(safe-area-inset-right));
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+.checker {
+  background-color: #d6d6d6;
+  background-image: conic-gradient(#a8a8a8 25%, transparent 0 50%, #a8a8a8 0 75%, transparent 0);
+  background-size: 12px 12px;
+}
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.swatch {
+  position: relative;
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.swatch.big {
+  width: 60px;
+  height: 60px;
+}
+.swatch.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.swatch > span {
+  position: absolute;
+  inset: 0;
+}
+.sv-area {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.sv-thumb {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #000;
+  pointer-events: none;
+}
+.bar {
+  position: relative;
+  height: var(--touch);
+  border-radius: 8px;
+  touch-action: none;
+  cursor: pointer;
+}
+.hue-bar {
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.bar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.bar-thumb {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 10px;
+  margin-left: -5px;
+  border-radius: 4px;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #000;
+  pointer-events: none;
+}
+.color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hex-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.hex-field input {
+  width: 100%;
+  min-width: 0;
+}
+.alpha-value {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.sv-area:focus-visible,
+.bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .colorpanel {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 5;
+    box-shadow: -4px 0 16px rgb(0 0 0 / 40%);
+  }
+}
+.swatch-mini {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.swatch-mini > span {
+  position: absolute;
+  inset: 0;
+}
