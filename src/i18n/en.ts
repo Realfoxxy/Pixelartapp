@@ -28,6 +28,11 @@ export const en = {
   'color.alpha': 'Opacity (alpha)',
   'color.hex': 'Hex',
   'panel.colors': 'Show or hide colors',
+  'newSprite.title': 'New sprite',
+  'newSprite.width': 'Width (px)',
+  'newSprite.height': 'Height (px)',
+  'newSprite.invalid': 'Width and height must be whole numbers from 1 to {max}.',
+  'newSprite.replaces': 'This replaces the current sprite. Its drawing will be lost.',
   'error.webgl': 'This browser cannot start WebGL2, which PixelPad needs to show the canvas.',
 } as const;
 

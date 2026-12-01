@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CanvasView } from './CanvasView';
 import { ColorPanel } from './color/ColorPanel';
+import { NewSpriteDialog } from './NewSpriteDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolPanel } from './ToolPanel';
 import { TopBar } from './TopBar';
@@ -25,6 +26,7 @@ export function App() {
         <CanvasView />
         {colorsOpen && <ColorPanel />}
       </main>
+      {dialog === 'new' && <NewSpriteDialog onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>
   );

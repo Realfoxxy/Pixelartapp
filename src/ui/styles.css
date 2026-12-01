@@ -365,3 +365,28 @@ select {
   position: absolute;
   inset: 0;
 }
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.preset {
+  border-color: var(--border);
+}
+.size-form input {
+  width: 8em;
+  text-align: right;
+}
+.size-form input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.hint {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  margin: 8px 0 0;
+  max-width: 34em;
+}
+.hint.error {
+  color: var(--danger);
+}

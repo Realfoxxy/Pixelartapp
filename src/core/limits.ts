@@ -14,3 +14,11 @@ export function isValidSpriteSize(width: number, height: number): boolean {
     height <= MAX_SPRITE_SIZE
   );
 }
+
+/** Parses a user-typed dimension. Returns an integer in 1–MAX_SPRITE_SIZE, or null. */
+export function parseDimension(text: string): number | null {
+  const s = text.trim();
+  if (!/^\d{1,5}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= 1 && n <= MAX_SPRITE_SIZE ? n : null;
+}

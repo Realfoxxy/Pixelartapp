@@ -30,5 +30,10 @@ export const tr: Record<StringKey, string> = {
   'color.alpha': 'Opaklık (alfa)',
   'color.hex': 'Hex',
   'panel.colors': 'Renkleri göster veya gizle',
+  'newSprite.title': 'Yeni sprite',
+  'newSprite.width': 'Genişlik (px)',
+  'newSprite.height': 'Yükseklik (px)',
+  'newSprite.invalid': 'Genişlik ve yükseklik 1 ile {max} arasında tam sayı olmalıdır.',
+  'newSprite.replaces': 'Bu, mevcut sprite’ın yerini alır. Çizimi kaybolacak.',
   'error.webgl': 'Bu tarayıcı, PixelPad tuvalinin ihtiyaç duyduğu WebGL2’yi başlatamıyor.',
 };
