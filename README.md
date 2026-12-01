@@ -6,7 +6,17 @@ PixelPad (working name) is a pixel-art and sprite-animation editor that runs in 
 
 ## Getting started
 
-Run and test instructions will be added in Phase 1.
+Try it: https://realfoxxy.github.io/Pixelartapp/
+
+Requires Node.js 22 or newer.
+
+```bash
+npm ci            # install exact dependency versions
+npm run dev       # start the dev server at http://localhost:5173
+npm test          # unit tests
+npm run build     # production build in dist/ (includes the CSP check)
+npm run preview   # serve the production build locally
+```
 
 ## Status
 
@@ -20,7 +30,17 @@ PixelPad (çalışma adı), tarayıcıda çalışan bir piksel sanatı ve sprite
 
 ### Başlarken
 
-Çalıştırma ve test talimatları 1. aşamada eklenecektir.
+Deneyin: https://realfoxxy.github.io/Pixelartapp/
+
+Node.js 22 veya üstü gerekir.
+
+```bash
+npm ci            # bağımlılıkları tam sürümleriyle kur
+npm run dev       # geliştirme sunucusu: http://localhost:5173
+npm test          # birim testleri
+npm run build     # dist/ içine üretim derlemesi (CSP kontrolü dahil)
+npm run preview   # üretim derlemesini yerelde çalıştır
+```
 
 ### Durum
 
