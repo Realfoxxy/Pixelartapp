@@ -38,9 +38,9 @@ function cspMetaTag(): Plugin {
   };
 }
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, isPreview }) => ({
   // GitHub Pages serves the app from /<repo-name>/.
-  base: command === 'build' ? '/Pixelartapp/' : '/',
+  base: command === 'build' || isPreview ? '/Pixelartapp/' : '/',
   plugins: [react(), cspMetaTag()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

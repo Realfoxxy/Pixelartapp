@@ -1,0 +1,257 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  PointerController,
+  type PointerHost,
+  type StrokeVariant,
+} from '../input/pointerController';
+import {
+  deviceScale,
+  deviceToSprite,
+  fitView,
+  GRID_MIN_ZOOM,
+  stepZoom,
+  zoomAt,
+} from '../render/viewMath';
+import { WebGLViewport } from '../render/webglViewport';
+import { useEditor } from '../state/editorStore';
+import { useT } from '../state/settingsStore';
+import { createBrushTool } from '../tools/brushTool';
+import type { Tool } from '../tools/tool';
+
+const tools = { pencil: createBrushTool('pencil'), eraser: createBrushTool('eraser') };
+
+export function CanvasView() {
+  const t = useT();
+  const session = useEditor((s) => s.session);
+  const setViewport = useEditor((s) => s.setViewport);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const wrap = wrapRef.current!;
+    const canvas = canvasRef.current!;
+    let renderer: WebGLViewport;
+    try {
+      renderer = new WebGLViewport(canvas);
+    } catch {
+      setError(t('error.webgl'));
+      return;
+    }
+    const view = session.view;
+    const sprite = session.sprite;
+    const cel = session.activeCel;
+    const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
+    renderer.setLayers(sprite.width, sprite.height, [
+      { image: cel.image, visible: layer.visible, opacity: layer.opacity },
+    ]);
+
+    let dpr = window.devicePixelRatio || 1;
+    let rectLeft = 0;
+    let rectTop = 0;
+    let frame = 0;
+    let lastZoom = view.zoom;
+    let activeTool: Tool | null = null;
+    let hoverVisible = false;
+    let hoverX = 0;
+    let hoverY = 0;
+    const sp = { x: 0, y: 0 };
+
+    const draw = () => {
+      frame = 0;
+      const scale = deviceScale(view.zoom, dpr);
+      renderer.scale = scale;
+      renderer.panX = view.panX;
+      renderer.panY = view.panY;
+      renderer.grid = view.zoom >= GRID_MIN_ZOOM;
+      // Checker squares are whole sprite pixels (>= 8 CSS px), so they line up with the grid.
+      renderer.checkerSize = Math.ceil((8 * dpr) / scale) * scale;
+      renderer.draw();
+    };
+    const requestDraw = () => {
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    renderer.onRestored = requestDraw;
+
+    const setView = (zoom: number, panX: number, panY: number) => {
+      view.zoom = zoom;
+      view.panX = panX;
+      view.panY = panY;
+      requestDraw();
+      if (zoom !== lastZoom) {
+        lastZoom = zoom;
+        session.emitChange();
+      }
+    };
+    const fit = () => {
+      fitView(view, sprite.width, sprite.height, canvas.width, canvas.height, dpr);
+      view.initialized = true;
+      lastZoom = view.zoom;
+      requestDraw();
+      session.emitChange();
+    };
+    const zoomStepAt = (dir: number, ax: number, ay: number) => {
+      zoomAt(view, stepZoom(view.zoom, dir), ax, ay, dpr);
+      setView(view.zoom, view.panX, view.panY);
+    };
+    setViewport({ fit, zoomStep: (dir) => zoomStepAt(dir, canvas.width / 2, canvas.height / 2) });
+
+    const updateCursor = (devX: number, devY: number) => {
+      const st = useEditor.getState();
+      deviceToSprite(view, devX, devY, dpr, sp);
+      renderer.cursor = tools[st.tool].preview(sp.x, sp.y, st.brushSize);
+      requestDraw();
+    };
+
+    const host: PointerHost = {
+      get dpr() {
+        return dpr;
+      },
+      clientToDevice(cx, cy, out) {
+        out.x = (cx - rectLeft) * dpr;
+        out.y = (cy - rectTop) * dpr;
+      },
+      getView: () => view,
+      setView,
+      beginStroke(devX, devY, variant: StrokeVariant) {
+        const st = useEditor.getState();
+        activeTool = variant === 'erase' ? tools.eraser : tools[st.tool];
+        deviceToSprite(view, devX, devY, dpr, sp);
+        activeTool.down(
+          {
+            session,
+            color: variant === 'secondary' ? st.secondary : st.primary,
+            brushSize: st.brushSize,
+            brushShape: st.brushShape,
+            mask: null,
+          },
+          sp.x,
+          sp.y,
+        );
+      },
+      moveStroke(devX, devY) {
+        deviceToSprite(view, devX, devY, dpr, sp);
+        activeTool?.move(sp.x, sp.y);
+      },
+      endStroke() {
+        activeTool?.up();
+        activeTool = null;
+      },
+      cancelStroke() {
+        activeTool?.cancel();
+        activeTool = null;
+      },
+      hover(devX, devY, visible) {
+        hoverVisible = visible;
+        hoverX = devX;
+        hoverY = devY;
+        if (visible) updateCursor(devX, devY);
+        else if (renderer.cursor) {
+          renderer.cursor = null;
+          requestDraw();
+        }
+      },
+      undo: () => session.undo(),
+      redo: () => session.redo(),
+    };
+    const pc = new PointerController(host);
+
+    const measure = () => {
+      dpr = window.devicePixelRatio || 1;
+      const r = wrap.getBoundingClientRect();
+      rectLeft = r.left;
+      rectTop = r.top;
+      canvas.width = Math.max(1, Math.round(r.width * dpr));
+      canvas.height = Math.max(1, Math.round(r.height * dpr));
+      if (!view.initialized) fit();
+      else requestDraw();
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(wrap);
+    measure();
+
+    const offPixels = session.onPixels((image, rect) => {
+      renderer.invalidate(image, rect);
+      requestDraw();
+    });
+
+    const onDown = (e: PointerEvent) => {
+      const r = wrap.getBoundingClientRect();
+      rectLeft = r.left;
+      rectTop = r.top;
+      if (pc.down(e)) canvas.setPointerCapture(e.pointerId);
+      if (e.pointerType !== 'touch') e.preventDefault();
+    };
+    const onMove = (e: PointerEvent) => pc.move(e);
+    const onUp = (e: PointerEvent) => {
+      pc.up(e);
+      if (hoverVisible) updateCursor((e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);
+    };
+    const onCancel = (e: PointerEvent) => pc.cancel(e);
+    const onLeave = () => pc.leave();
+    const onContext = (e: Event) => e.preventDefault();
+    let wheelAcc = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      wheelAcc += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+      if (Math.abs(wheelAcc) < 40) return;
+      const dir = wheelAcc < 0 ? 1 : -1;
+      wheelAcc = 0;
+      zoomStepAt(dir, (e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);
+    };
+    const isTyping = (e: KeyboardEvent) =>
+      e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !isTyping(e)) {
+        pc.spaceDown = true;
+        e.preventDefault();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') pc.spaceDown = false;
+    };
+
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onCancel);
+    canvas.addEventListener('pointerleave', onLeave);
+    canvas.addEventListener('contextmenu', onContext);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    const unsubTool = useEditor.subscribe((s, prev) => {
+      if (hoverVisible && (s.tool !== prev.tool || s.brushSize !== prev.brushSize)) {
+        updateCursor(hoverX, hoverY);
+      }
+    });
+
+    return () => {
+      activeTool?.cancel();
+      unsubTool();
+      setViewport(null);
+      offPixels();
+      ro.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('contextmenu', onContext);
+      canvas.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      renderer.dispose();
+    };
+    // t is only used for the error message; re-creating the renderer on language change is not wanted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, setViewport]);
+
+  return (
+    <div className="canvas-wrap" ref={wrapRef}>
+      <canvas ref={canvasRef} className="canvas" />
+      {error && <p className="canvas-error">{error}</p>}
+    </div>
+  );
+}

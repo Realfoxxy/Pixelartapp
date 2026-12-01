@@ -1,21 +1,21 @@
 import { useState } from 'react';
-import { useT } from '../state/settingsStore';
+import { CanvasView } from './CanvasView';
 import { SettingsDialog } from './SettingsDialog';
+import { ToolPanel } from './ToolPanel';
+import { TopBar } from './TopBar';
+import { useShortcuts } from './useShortcuts';
 
 export function App() {
-  const t = useT();
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dialog, setDialog] = useState<'settings' | 'new' | null>(null);
+  useShortcuts();
   return (
     <div className="app">
-      <header className="topbar">
-        <strong className="brand">{t('app.name')}</strong>
-        <span className="spacer" />
-        <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>
-          {t('settings.title')}
-        </button>
-      </header>
-      <main className="workspace" />
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      <TopBar onNew={() => setDialog('new')} onSettings={() => setDialog('settings')} />
+      <main className="workspace">
+        <ToolPanel />
+        <CanvasView />
+      </main>
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>
   );
 }

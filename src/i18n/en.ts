@@ -6,6 +6,20 @@ export const en = {
   'common.close': 'Close',
   'common.cancel': 'Cancel',
   'common.create': 'Create',
+  'file.new': 'New sprite',
+  'action.undo': 'Undo',
+  'action.redo': 'Redo',
+  'view.zoomIn': 'Zoom in',
+  'view.zoomOut': 'Zoom out',
+  'view.fit': 'Fit to screen',
+  'tool.pencil': 'Pencil',
+  'tool.eraser': 'Eraser',
+  'brush.size': 'Size',
+  'brush.bigger': 'Bigger brush',
+  'brush.smaller': 'Smaller brush',
+  'brush.square': 'Square brush',
+  'brush.circle': 'Round brush',
+  'error.webgl': 'This browser cannot start WebGL2, which PixelPad needs to show the canvas.',
 } as const;
 
 export type StringKey = keyof typeof en;

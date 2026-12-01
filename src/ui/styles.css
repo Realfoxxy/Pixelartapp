@@ -155,3 +155,77 @@ select {
   gap: 12px;
   margin: 8px 0;
 }
+
+.sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 6px 4px;
+  background: var(--border);
+}
+.hsep {
+  height: 1px;
+  width: 70%;
+  margin: 4px auto;
+  background: var(--border);
+}
+.zoom-label {
+  min-width: 3.2em;
+  text-align: center;
+}
+.doc-title {
+  color: var(--text-dim);
+  white-space: nowrap;
+  padding: 0 8px;
+}
+
+.toolpanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  padding-left: max(4px, env(safe-area-inset-left));
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.panel-label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.size-input {
+  width: var(--touch);
+  padding: 0 2px;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.size-input::-webkit-inner-spin-button,
+.size-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+.canvas-error {
+  position: absolute;
+  inset: auto 16px 16px;
+  color: var(--danger);
+}

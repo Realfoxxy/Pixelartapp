@@ -1,0 +1,66 @@
+/** One fullscreen triangle; the fragment shader does everything in screen space. */
+export const VERTEX_SHADER = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+/**
+ * uMode 0: background + checkerboard, 1: layer (texelFetch, no filtering at all),
+ * 2: overlay (pixel grid + brush cursor). Layers are straight alpha; blending is
+ * SRC_ALPHA / ONE_MINUS_SRC_ALPHA onto an opaque framebuffer.
+ */
+export const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+precision highp int;
+uniform int uMode;
+uniform vec2 uCanvas;
+uniform vec2 uPan;
+uniform float uScale;
+uniform ivec2 uSprite;
+uniform highp sampler2D uTex;
+uniform float uOpacity;
+uniform float uChecker;
+uniform int uGrid;
+uniform vec4 uCursor;
+out vec4 outColor;
+
+void main() {
+  vec2 frag = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
+  vec2 local = frag - uPan;
+  vec2 sp = local / uScale;
+  bool inside = sp.x >= 0.0 && sp.y >= 0.0 && sp.x < float(uSprite.x) && sp.y < float(uSprite.y);
+
+  if (uMode == 0) {
+    if (!inside) { outColor = vec4(0.118, 0.122, 0.141, 1.0); return; }
+    vec2 c = floor(local / uChecker);
+    float k = mod(c.x + c.y, 2.0);
+    outColor = vec4(mix(vec3(0.84), vec3(0.66), k), 1.0);
+    return;
+  }
+
+  if (uMode == 1) {
+    if (!inside) discard;
+    vec4 t = texelFetch(uTex, ivec2(floor(sp)), 0);
+    outColor = vec4(t.rgb, t.a * uOpacity);
+    return;
+  }
+
+  // Overlay: brush cursor outline (black outside, white inside), then grid.
+  if (uCursor.z > 0.0) {
+    vec2 cmin = uPan + uCursor.xy * uScale;
+    vec2 cmax = cmin + uCursor.zw * uScale;
+    bool inOuter = frag.x >= cmin.x - 1.0 && frag.y >= cmin.y - 1.0 && frag.x < cmax.x + 1.0 && frag.y < cmax.y + 1.0;
+    bool inBox = frag.x >= cmin.x && frag.y >= cmin.y && frag.x < cmax.x && frag.y < cmax.y;
+    bool inInner = frag.x >= cmin.x + 1.0 && frag.y >= cmin.y + 1.0 && frag.x < cmax.x - 1.0 && frag.y < cmax.y - 1.0;
+    if (inOuter && !inBox) { outColor = vec4(0.0, 0.0, 0.0, 0.85); return; }
+    if (inBox && !inInner) { outColor = vec4(1.0, 1.0, 1.0, 0.85); return; }
+  }
+  if (uGrid == 1 && inside) {
+    vec2 f = local - floor(sp) * uScale;
+    if (f.x < 1.0 || f.y < 1.0) { outColor = vec4(0.0, 0.0, 0.0, 0.22); return; }
+  }
+  discard;
+}
+`;

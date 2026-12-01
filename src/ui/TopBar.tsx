@@ -1,0 +1,94 @@
+import { useEditor, useSessionRevision } from '../state/editorStore';
+import { useT } from '../state/settingsStore';
+import {
+  FitIcon,
+  NewIcon,
+  RedoIcon,
+  SettingsIcon,
+  UndoIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from './icons';
+
+export function TopBar({ onNew, onSettings }: { onNew: () => void; onSettings: () => void }) {
+  const t = useT();
+  const session = useEditor((s) => s.session);
+  const viewport = useEditor((s) => s.viewport);
+  useSessionRevision(session);
+  return (
+    <header className="topbar">
+      <button
+        type="button"
+        className="btn icon"
+        title={t('file.new')}
+        aria-label={t('file.new')}
+        onClick={onNew}
+      >
+        <NewIcon />
+      </button>
+      <span className="sep" />
+      <button
+        type="button"
+        className="btn icon"
+        title={t('action.undo')}
+        aria-label={t('action.undo')}
+        disabled={!session.history.canUndo}
+        onClick={() => session.undo()}
+      >
+        <UndoIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('action.redo')}
+        aria-label={t('action.redo')}
+        disabled={!session.history.canRedo}
+        onClick={() => session.redo()}
+      >
+        <RedoIcon />
+      </button>
+      <span className="sep" />
+      <button
+        type="button"
+        className="btn icon"
+        title={t('view.zoomOut')}
+        aria-label={t('view.zoomOut')}
+        onClick={() => viewport?.zoomStep(-1)}
+      >
+        <ZoomOutIcon />
+      </button>
+      <span className="zoom-label mono">{session.view.zoom}x</span>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('view.zoomIn')}
+        aria-label={t('view.zoomIn')}
+        onClick={() => viewport?.zoomStep(1)}
+      >
+        <ZoomInIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('view.fit')}
+        aria-label={t('view.fit')}
+        onClick={() => viewport?.fit()}
+      >
+        <FitIcon />
+      </button>
+      <span className="spacer" />
+      <span className="doc-title">
+        {session.name} · {session.sprite.width}×{session.sprite.height}
+      </span>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('settings.title')}
+        aria-label={t('settings.title')}
+        onClick={onSettings}
+      >
+        <SettingsIcon />
+      </button>
+    </header>
+  );
+}
