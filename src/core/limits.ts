@@ -1,0 +1,16 @@
+/** Hard limits from CLAUDE.md (security: hostile files, mobile memory). */
+export const MAX_SPRITE_SIZE = 4096;
+export const MAX_FRAMES = 1000;
+export const MAX_LAYERS = 256;
+export const MEMORY_WARNING_BYTES = 512 * 1024 * 1024;
+
+export function isValidSpriteSize(width: number, height: number): boolean {
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    width >= 1 &&
+    height >= 1 &&
+    width <= MAX_SPRITE_SIZE &&
+    height <= MAX_SPRITE_SIZE
+  );
+}

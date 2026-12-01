@@ -1,0 +1,70 @@
+import { createImage, type PixelImage } from './image';
+import { isValidSpriteSize, MAX_SPRITE_SIZE } from './limits';
+
+export type ColorMode = 'rgba';
+
+export interface Layer {
+  readonly id: string;
+  name: string;
+  visible: boolean;
+  /** 0–255 */
+  opacity: number;
+}
+
+export interface Frame {
+  /** Display time in milliseconds. */
+  duration: number;
+}
+
+/** The image of one layer in one frame. Positioned at (x, y) in sprite space. */
+export interface Cel {
+  readonly layerId: string;
+  readonly frame: number;
+  x: number;
+  y: number;
+  image: PixelImage;
+}
+
+export interface Sprite {
+  readonly width: number;
+  readonly height: number;
+  readonly colorMode: ColorMode;
+  layers: Layer[];
+  frames: Frame[];
+  /** Keyed by celKey(layerId, frame). Missing = empty cel. */
+  cels: Map<string, Cel>;
+}
+
+export const celKey = (layerId: string, frame: number): string => `${layerId}:${frame}`;
+
+let nextId = 1;
+/** Unique id within this app session. */
+export const newId = (prefix: string): string => `${prefix}${nextId++}`;
+
+/** New sprite with one layer, one frame and one transparent, sprite-sized cel. */
+export function createSprite(width: number, height: number): Sprite {
+  if (!isValidSpriteSize(width, height)) {
+    throw new RangeError(`Sprite size must be 1–${MAX_SPRITE_SIZE} px, got ${width}x${height}`);
+  }
+  const layer: Layer = { id: newId('layer'), name: 'Layer 1', visible: true, opacity: 255 };
+  const cel: Cel = { layerId: layer.id, frame: 0, x: 0, y: 0, image: createImage(width, height) };
+  return {
+    width,
+    height,
+    colorMode: 'rgba',
+    layers: [layer],
+    frames: [{ duration: 100 }],
+    cels: new Map([[celKey(layer.id, 0), cel]]),
+  };
+}
+
+export function getCel(sprite: Sprite, layerId: string, frame: number): Cel | undefined {
+  return sprite.cels.get(celKey(layerId, frame));
+}
+
+/** Rough RAM estimate: width x height x 4 bytes x non-empty cels (CLAUDE.md). */
+export function estimateMemoryBytes(sprite: Sprite): number {
+  let bytes = 0;
+  for (const cel of sprite.cels.values()) bytes += cel.image.width * cel.image.height * 4;
+  return bytes;
+}
