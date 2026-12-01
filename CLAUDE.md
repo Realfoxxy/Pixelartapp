@@ -77,3 +77,13 @@ WORKING RULES
 - Keep PROGRESS.md up to date (done / left / known issues per phase). Read it at the start of every session.
 - Commit after every working step with a clear message; push at the end of each phase.
 - Semantic version number visible in Settings; keep CHANGELOG.md updated.
+
+CONTEXT AND TOKEN RULES
+- Start each session from PROGRESS.md and the files the task names; do not explore the whole repository.
+- Find code with Grep/Glob first, then read only the files (or line ranges of large files) you need. Do not re-read a file you already read in this session unless it changed.
+- Never read node_modules, dist, coverage, lock files, test reports or binary fixtures (images, .aseprite) unless the task is about that exact file.
+- Make minimal, targeted edits; never rewrite a whole file to change a few lines; no refactors, renames or reformatting outside the task.
+- Run only the tests for the code you changed (npx vitest run <file>); run the full suite and the build once at the end of a step. Show only failures and the last lines of long output (e.g. | tail -40).
+- Use subagents only for broad searches and ask them for short summaries.
+- Keep replies short: do not paste back code you just wrote; end-of-step summary max 10 lines.
+- Keep PROGRESS.md under 80 lines; move details of finished phases to CHANGELOG.md.
