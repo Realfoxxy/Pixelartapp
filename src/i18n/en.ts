@@ -138,6 +138,42 @@ export const en = {
   'autosave.lockedTitle': 'PixelPad is open in another tab',
   'autosave.lockedBody':
     'To protect your work, only one tab saves. Changes in THIS tab are not saved. Close this tab and continue in the other one. If you close the other tab instead, this tab takes over saving.',
+  'fileError.over-limits':
+    'The project is larger than this app allows ({max}×{max} pixels, {frames} frames, {layers} layers).',
+  'file.saveProject': 'Save project file (Ctrl+S)',
+  'file.openProject': 'Open project file',
+  'project.saveTitle': 'Save project file',
+  'project.saveNote':
+    'A .pixelpad file keeps everything (all pixels, exactly). Keep it somewhere safe: browser storage can be cleared.',
+  'project.fileName': 'File name',
+  'project.encoding': 'Preparing… {pct}%',
+  'project.save': 'Save',
+  'project.download': 'Download',
+  'project.share': 'Share',
+  'project.saveFailed': 'Saving failed. Your previous file was not changed. Please try again.',
+  'project.fileType': 'PixelPad project',
+  'project.opening': 'Opening project… {pct}%',
+  'project.openFailedTitle': 'Could not open the project file',
+  'project.memoryTitle': 'Large project',
+  'project.memoryBody':
+    'This project needs up to {mb} MB of memory. Mobile browsers may close the tab above {limit} MB. Open it anyway?',
+  'project.open': 'Open',
+  'projectError.unsupported-format': 'This is not a PixelPad project file (.pixelpad).',
+  'projectError.corrupt':
+    'The project file is damaged and could not be opened. Nothing was changed.',
+  'projectError.decode-failed':
+    'The project could not be opened. The device may be low on memory. Nothing was changed.',
+  'tabs.unsaved': 'Not saved to a project file',
+  'reminder.body':
+    '"{name}" has had changes not saved to a project file for {days} days. Browser storage can be cleared.',
+  'reminder.dismiss': 'Dismiss',
+  'settings.projectFiles': 'Project files',
+  'settings.lastSaved': 'Last saved to file: {date}',
+  'settings.never': 'never',
+  'settings.unsavedChanges': 'unsaved changes',
+  'settings.fileReminder': 'Remind me to save project files',
+  'settings.fileReminderHint':
+    'Shows a small banner when a sprite has had changes for {days} days that are only in browser storage.',
 } as const;
 
 export type StringKey = keyof typeof en;

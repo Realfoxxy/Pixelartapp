@@ -4,7 +4,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
-| 1 | Core canvas | done (v0.2.3) | Incl. customizable layout. Details in CHANGELOG. Not yet verified on a real tablet |
+| 1 | Core canvas | done (v0.2.4) | Incl. customizable layout, .pixelpad project file. Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | not started | |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
@@ -34,6 +34,9 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - No service worker yet: not usable offline (Phase 9).
 - The dev server (`npm run dev`) runs without the CSP; only the production build has it.
 - Layout: a panel dropped on a zone is added at its end; no reordering inside a zone yet.
+- Download fallback (no "Save as" picker, e.g. Firefox, Android) counts as saved once the download starts; the app cannot confirm the user kept it.
+- Reminder banner dismissal lasts for the current app run only (returns after a reload, as a banner).
+- package-lock.json root "version" still says 0.2.3 (lock file not editable in the 0.2.4 session); npm ci accepts it.
 
 ## Decisions
 
@@ -49,7 +52,9 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - CI: actions pinned to commit SHAs; workflow is read-only, only the deploy job gets `pages: write` + `id-token: write`.
 - PNG codec is our own (W3C spec) on CompressionStream/DecompressionStream: exact values, no canvas. GIF/JPEG/WebP: createImageBitmap (no premultiply/colour conversion) + WebGL2 readPixels in the IO worker.
 - Autosave: OPFS `autosave/<docId>/project.{a,b}` + `autosave/workspace.{a,b}`; two slots, CRC + sequence, newest valid wins (no renames). Every stored doc is restored (never dropped).
-- Project format `.pxp` schema 1: header + zlib(JSON + blobs); MIGRATIONS[n] upgrades n→n+1; frozen v1 file in `projectFormat.test.ts`.
+- Project format schema 2 (autosave and `.pixelpad` files share it): header + zlib(JSON + blobs); MIGRATIONS[n] upgrades n→n+1; frozen v1 + v2 files in `projectFormat.test.ts`.
+- .pixelpad is the lossless project file; every model change extends it (same phase, migration, round-trip test).
+- An opened .pixelpad gets a new document id (never clashes with an open tab or its autosave). "Unsaved to file" = `dirtySince` set; any change (incl. undo) sets it, only a confirmed save of that exact content clears it.
 - Export output capped at 16384 px per side; eyedropper samples the visible (composited) image; long-press disabled once a pen is seen.
 - e2e: `npm run test:e2e` builds `--mode e2e` (adds read-only `window.__pixelpad`, never in production) and runs Playwright with CDP multi-touch.
 - One autosave writer: Web Locks lock `pixelpad-autosave` held for the page's life. A second tab neither restores nor saves (notice + Settings say so) and takes over when the owner closes.

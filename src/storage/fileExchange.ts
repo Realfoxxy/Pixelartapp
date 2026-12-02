@@ -11,7 +11,36 @@ export interface FileExchange {
   canShareFiles(): boolean;
   /** Opens the share sheet. Resolves false if the user cancelled. */
   share(data: Blob, fileName: string): Promise<boolean>;
+  /** True if the platform has a "Save as" picker (File System Access API). */
+  canSaveWithPicker(): boolean;
+  /**
+   * Asks where to save, then writes `data`. Resolves false if the user cancelled. The browser
+   * writes to a temporary file and replaces the target only on success, so an existing file is
+   * never lost if the write fails. Must be called from a user gesture.
+   */
+  saveWithPicker(data: Blob, fileName: string, type: SaveFileType): Promise<boolean>;
 }
+
+export interface SaveFileType {
+  description: string;
+  mime: string;
+  extension: string;
+}
+
+interface WritableLike {
+  write(data: Blob): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+}
+type SavePicker = (options: {
+  suggestedName: string;
+  types: { description: string; accept: Record<string, string[]> }[];
+}) => Promise<{ createWritable(): Promise<WritableLike> }>;
+
+const savePicker = (): SavePicker | null => {
+  const fn = (globalThis as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  return typeof fn === 'function' ? fn.bind(globalThis) : null;
+};
 
 export const browserFileExchange: FileExchange = {
   pickFiles(accept, multiple = false) {
@@ -64,5 +93,33 @@ export const browserFileExchange: FileExchange = {
       if (e instanceof DOMException && e.name === 'AbortError') return false;
       throw e;
     }
+  },
+
+  canSaveWithPicker() {
+    return savePicker() !== null;
+  },
+
+  async saveWithPicker(data, fileName, type) {
+    const pick = savePicker();
+    if (!pick) throw new Error('save picker not available');
+    let handle;
+    try {
+      handle = await pick({
+        suggestedName: fileName,
+        types: [{ description: type.description, accept: { [type.mime]: [`.${type.extension}`] } }],
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return false;
+      throw e;
+    }
+    const writable = await handle.createWritable();
+    try {
+      await writable.write(data);
+      await writable.close(); // the target file is replaced only here
+    } catch (e) {
+      await writable.abort().catch(() => undefined);
+      throw e;
+    }
+    return true;
   },
 };

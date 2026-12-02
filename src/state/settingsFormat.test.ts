@@ -33,6 +33,7 @@ describe('settings format', () => {
       holdDelayMs: 800,
       layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
       sections: { 'color.picker': true },
+      fileReminder: true,
     });
     expect(writable).toBe(true);
   });
@@ -48,7 +49,21 @@ describe('settings format', () => {
     expect(settings.layouts.portrait.floating).toEqual([
       { id: 'color', x: 10, y: 20, w: 240, h: 300 },
     ]);
-    expect(JSON.parse(serializeSettings(settings))).toMatchObject({ version: 2 });
+    // Migration 2 -> 3: the project-file reminder starts on.
+    expect(settings.fileReminder).toBe(true);
+    expect(JSON.parse(serializeSettings(settings))).toMatchObject({
+      version: SETTINGS_SCHEMA_VERSION,
+    });
+  });
+
+  it('schema 3 (0.2.4) keeps the project-file reminder choice', () => {
+    const { settings } = parseSettings('{"version":3,"fileReminder":false}');
+    expect(settings.fileReminder).toBe(false);
+    expect(parseSettings('{"version":3,"fileReminder":"no"}').settings.fileReminder).toBe(true);
+    expect(JSON.parse(serializeSettings(settings))).toMatchObject({
+      version: 3,
+      fileReminder: false,
+    });
   });
 
   it('hostile layout values fall back to safe defaults', () => {

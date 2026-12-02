@@ -5,7 +5,9 @@ export type FileErrorCode =
   | 'too-large-file'
   | 'too-large-dimensions'
   | 'decode-failed'
-  | 'newer-version';
+  | 'newer-version'
+  /** Project over the app limits (4096x4096, frames, layers). */
+  | 'over-limits';
 
 /** A clear, user-facing failure (never a crash). `detail` is for logs only, never shown as HTML. */
 export class FileError extends Error {

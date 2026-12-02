@@ -142,4 +142,39 @@ export const tr: Record<StringKey, string> = {
   'autosave.lockedTitle': 'PixelPad başka bir sekmede açık',
   'autosave.lockedBody':
     'Çalışmanızı korumak için yalnızca bir sekme kaydeder. BU sekmedeki değişiklikler kaydedilmez. Bu sekmeyi kapatıp diğerinde devam edin. Diğer sekmeyi kapatırsanız kaydetme bu sekmeye geçer.',
+  'fileError.over-limits':
+    'Proje bu uygulamanın sınırlarından büyük ({max}×{max} piksel, {frames} kare, {layers} katman).',
+  'file.saveProject': 'Proje dosyasını kaydet (Ctrl+S)',
+  'file.openProject': 'Proje dosyası aç',
+  'project.saveTitle': 'Proje dosyasını kaydet',
+  'project.saveNote':
+    'Bir .pixelpad dosyası her şeyi (tüm pikselleri, birebir) saklar. Güvenli bir yerde tutun: tarayıcı depolaması silinebilir.',
+  'project.fileName': 'Dosya adı',
+  'project.encoding': 'Hazırlanıyor… %{pct}',
+  'project.save': 'Kaydet',
+  'project.download': 'İndir',
+  'project.share': 'Paylaş',
+  'project.saveFailed': 'Kaydetme başarısız. Önceki dosyanız değişmedi. Lütfen tekrar deneyin.',
+  'project.fileType': 'PixelPad projesi',
+  'project.opening': 'Proje açılıyor… %{pct}',
+  'project.openFailedTitle': 'Proje dosyası açılamadı',
+  'project.memoryTitle': 'Büyük proje',
+  'project.memoryBody':
+    'Bu proje {mb} MB’a kadar bellek gerektiriyor. Mobil tarayıcılar {limit} MB üzerinde sekmeyi kapatabilir. Yine de açılsın mı?',
+  'project.open': 'Aç',
+  'projectError.unsupported-format': 'Bu bir PixelPad proje dosyası (.pixelpad) değil.',
+  'projectError.corrupt': 'Proje dosyası bozuk ve açılamadı. Hiçbir şey değişmedi.',
+  'projectError.decode-failed':
+    'Proje açılamadı. Cihazın belleği yetersiz olabilir. Hiçbir şey değişmedi.',
+  'tabs.unsaved': 'Proje dosyasına kaydedilmedi',
+  'reminder.body':
+    '"{name}" içinde {days} gündür proje dosyasına kaydedilmemiş değişiklikler var. Tarayıcı depolaması silinebilir.',
+  'reminder.dismiss': 'Kapat',
+  'settings.projectFiles': 'Proje dosyaları',
+  'settings.lastSaved': 'Dosyaya son kayıt: {date}',
+  'settings.never': 'hiç',
+  'settings.unsavedChanges': 'kaydedilmemiş değişiklikler',
+  'settings.fileReminder': 'Proje dosyasını kaydetmemi hatırlat',
+  'settings.fileReminderHint':
+    'Bir sprite’ta {days} gündür yalnızca tarayıcı depolamasında olan değişiklikler varsa küçük bir uyarı gösterir.',
 };

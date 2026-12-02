@@ -2,6 +2,42 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.4] - 2026-12-02
+
+### Added
+- Project file `.pixelpad`: the lossless save format, so drawings never live only in browser
+  storage. Same encoder as autosave (`src/storage/projectFormat.ts`), no second format.
+- Top bar "Save project file" (Ctrl+S on desktop) and "Open project file". Encoding and
+  decoding run in the storage worker with progress (shown for slow, large projects). Saving
+  uses the system "Save as" picker where available (written to a temp file, the old file is
+  replaced only on success), otherwise a download; plus "Share" (Android/iOS share sheet).
+  File name = sanitized document name + `.pixelpad`.
+- Open by file picker or drag and drop (desktop); dropped files are routed by their first
+  bytes, so images still open as before. A project opens as a new tab with a new id.
+- Tab marker (dot) while a document has changes not saved to a project file (autosave does not
+  count). Settings → Project files: "Last saved to file: <date>" per open document.
+- Reminder banner after 3 days of unsaved-to-file changes with "Save project file"; dismissible
+  (per document, for this app run) and can be turned off in Settings.
+
+### Changed
+- Project schema 2 adds `fileStatus` (`savedAt`, `dirtySince`); migration 1 -> 2. Autosaves from
+  0.2.3 with drawings are marked as not saved to a file.
+- Opening validates the header first (magic, version: a newer file is refused before reading
+  the body), then every length/offset, the 1 GB decompressed cap, 4096x4096 / 1000 frames /
+  256 layers (new message "larger than this app allows") and a 256 MB file cap; projects needing
+  more than 512 MB ask before opening. Errors show a project-specific message; tabs untouched.
+- Settings schema 3 adds `fileReminder`; migration 2 -> 3.
+- Worker RPC can report progress.
+
+### Tests
+- Unit: save -> open round trip pixel-identical (semi-transparent colors) keeping name, size,
+  view and selection; frozen v1 file opens through the migration; frozen v2 file; newer version
+  refused (header and body); fuzz (every truncation, bit flips, random bytes) only ever yields a
+  FileError; limits; unsaved-to-file tracking, reminder timing, autosave of file status;
+  settings v2 -> v3.
+- Playwright: open semi.png, draw, Ctrl+S, download, open the file in a fresh browser profile:
+  pixels, name, size and zoom identical; dropped newer/damaged/foreign files are refused.
+
 ## [0.2.3] - 2026-12-02
 
 ### Added

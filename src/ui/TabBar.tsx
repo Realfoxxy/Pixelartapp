@@ -25,30 +25,13 @@ export function TabBar() {
     <nav className="tabbar" aria-label={t('tabs.label')}>
       <div className="tabs" role="tablist">
         {docs.documents.map((doc) => (
-          <div key={doc.id} className={`tab${doc === active ? ' active' : ''}`}>
-            <button
-              type="button"
-              role="tab"
-              className="tab-main"
-              aria-selected={doc === active}
-              title={`${doc.name} · ${doc.sprite.width}×${doc.sprite.height}`}
-              onClick={() => activate(doc.id)}
-            >
-              <span className="tab-name">{doc.name}</span>
-              <span className="tab-size mono">
-                {doc.sprite.width}×{doc.sprite.height}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="tab-close"
-              title={t('tabs.close', { name: doc.name })}
-              aria-label={t('tabs.close', { name: doc.name })}
-              onClick={() => requestClose(doc)}
-            >
-              <CloseIcon />
-            </button>
-          </div>
+          <Tab
+            key={doc.id}
+            doc={doc}
+            active={doc === active}
+            onActivate={() => activate(doc.id)}
+            onClose={() => requestClose(doc)}
+          />
         ))}
       </div>
       {confirming && (
@@ -62,5 +45,49 @@ export function TabBar() {
         />
       )}
     </nav>
+  );
+}
+
+/** One tab; re-renders on its own document's changes (unsaved-to-file marker). */
+function Tab({
+  doc,
+  active,
+  onActivate,
+  onClose,
+}: {
+  doc: DocumentSession;
+  active: boolean;
+  onActivate: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  useSessionRevision(doc);
+  const unsaved = doc.unsavedToFile;
+  return (
+    <div className={`tab${active ? ' active' : ''}`}>
+      <button
+        type="button"
+        role="tab"
+        className="tab-main"
+        aria-selected={active}
+        title={`${doc.name} · ${doc.sprite.width}×${doc.sprite.height}${unsaved ? ` · ${t('tabs.unsaved')}` : ''}`}
+        onClick={onActivate}
+      >
+        {unsaved && <span className="tab-unsaved" role="img" aria-label={t('tabs.unsaved')} />}
+        <span className="tab-name">{doc.name}</span>
+        <span className="tab-size mono">
+          {doc.sprite.width}×{doc.sprite.height}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="tab-close"
+        title={t('tabs.close', { name: doc.name })}
+        aria-label={t('tabs.close', { name: doc.name })}
+        onClick={onClose}
+      >
+        <CloseIcon />
+      </button>
+    </div>
   );
 }

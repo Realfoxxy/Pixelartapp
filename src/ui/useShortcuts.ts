@@ -4,7 +4,7 @@ import { useSettings } from '../state/settingsStore';
 import type { ToolId } from '../tools/tool';
 
 /** Desktop keyboard shortcuts (a bonus: everything is also reachable by touch). */
-export function useShortcuts(): void {
+export function useShortcuts({ onSaveProject }: { onSaveProject: () => void }): void {
   useEffect(() => {
     // Hold Alt = temporary eyedropper; releasing Alt returns to the previous tool.
     let toolBeforeAlt: ToolId | null = null;
@@ -31,7 +31,10 @@ export function useShortcuts(): void {
       const st = useEditor.getState();
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (mod && key === 'z') {
+      if (mod && key === 's' && !e.altKey) {
+        e.preventDefault(); // never the browser's "Save page"
+        if (!e.repeat) onSaveProject();
+      } else if (mod && key === 'z') {
         e.preventDefault();
         if (e.shiftKey) st.session.redo();
         else st.session.undo();
@@ -60,5 +63,5 @@ export function useShortcuts(): void {
       window.removeEventListener('keyup', onAltUp);
       window.removeEventListener('blur', endAlt);
     };
-  }, []);
+  }, [onSaveProject]);
 }

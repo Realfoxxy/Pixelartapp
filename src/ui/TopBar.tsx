@@ -9,8 +9,10 @@ import {
   LayoutIcon,
   NewIcon,
   OpenIcon,
+  OpenProjectIcon,
   RedoIcon,
   ResetLayoutIcon,
+  SaveIcon,
   SettingsIcon,
   UndoIcon,
   ZoomInIcon,
@@ -20,6 +22,8 @@ import {
 export function TopBar({
   onNew,
   onOpen,
+  onSaveProject,
+  onOpenProject,
   onExport,
   onCanvasSize,
   onSettings,
@@ -27,6 +31,8 @@ export function TopBar({
 }: {
   onNew: () => void;
   onOpen: () => void;
+  onSaveProject: () => void;
+  onOpenProject: () => void;
   onExport: () => void;
   onCanvasSize: () => void;
   onSettings: () => void;
@@ -59,6 +65,24 @@ export function TopBar({
         onClick={onOpen}
       >
         <OpenIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('file.saveProject')}
+        aria-label={t('file.saveProject')}
+        onClick={onSaveProject}
+      >
+        <SaveIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('file.openProject')}
+        aria-label={t('file.openProject')}
+        onClick={onOpenProject}
+      >
+        <OpenProjectIcon />
       </button>
       <button
         type="button"

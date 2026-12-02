@@ -25,3 +25,6 @@ export function parseDimension(text: string): number | null {
 
 /** Largest image file accepted by Open (checked before reading or decoding). */
 export const MAX_IMPORT_FILE_BYTES = 20 * 1024 * 1024;
+
+/** Largest .pixelpad file accepted by Open (compressed; decompressed size is capped separately). */
+export const MAX_PROJECT_FILE_BYTES = 256 * 1024 * 1024;

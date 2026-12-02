@@ -24,5 +24,6 @@ export const FIXTURE_SNAPSHOT = (): ProjectSnapshot => {
     view: { zoom: 12, panX: -5, panY: 7.5 },
     activeLayer: 1,
     activeFrame: 1,
+    fileStatus: { savedAt: null, dirtySince: null },
   };
 };

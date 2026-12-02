@@ -60,6 +60,7 @@ PIXEL FIDELITY RULE
 
 DATA FORMAT VERSIONING
 - Every saved project, library index, preset and settings file carries a schema version. Every format change ships with a migration and a test that opens files saved by older versions. Never break or silently drop data in older projects.
+- The .pixelpad project file (step 0.2.4) is the lossless save format: every phase that extends the document model (layers, frames, tags, palettes, slices, tilemaps) extends this file in the same phase, with a migration and a round-trip test. It stays supported after .aseprite arrives.
 
 SECURITY (default priority, never skip)
 - Strict Content-Security-Policy: no inline scripts, no eval/new Function, no remote scripts or CDNs; all assets bundled. If WebAssembly is needed, allow only 'wasm-unsafe-eval', never 'unsafe-eval'; workers only from 'self'.

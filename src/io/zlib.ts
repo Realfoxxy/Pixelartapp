@@ -28,6 +28,7 @@ export async function zlibCompress(
 export async function zlibInflateCapped(
   parts: readonly Uint8Array[],
   expected: number,
+  onProgress?: (fraction: number) => void,
 ): Promise<Uint8Array> {
   const ds = new DecompressionStream('deflate');
   const writer = ds.writable.getWriter();
@@ -46,6 +47,7 @@ export async function zlibInflateCapped(
       const n = Math.min(value.length, expected - off);
       out.set(n === value.length ? value : value.subarray(0, n), off);
       off += n;
+      onProgress?.(off / expected);
     }
   } catch (e) {
     throw new FileError('corrupt', `zlib: ${String(e)}`);

@@ -28,11 +28,16 @@ export function snapshotFromSession(doc: DocumentSession): ProjectSnapshot {
     view: { zoom: doc.view.zoom, panX: doc.view.panX, panY: doc.view.panY },
     activeLayer: Math.max(0, layerIndex.get(doc.activeLayerId) ?? 0),
     activeFrame: doc.activeFrame,
+    fileStatus: { savedAt: doc.fileSavedAt, dirtySince: doc.dirtySince },
   };
 }
 
-/** Rebuilds a document from a snapshot. Layer ids are freshly generated (unique in this run). */
-export function sessionFromSnapshot(s: ProjectSnapshot): DocumentSession {
+/**
+ * Rebuilds a document from a snapshot. Layer ids are freshly generated (unique in this run).
+ * `id` overrides the snapshot's id (an opened file gets a new one, so it never collides with an
+ * open tab or its autosave).
+ */
+export function sessionFromSnapshot(s: ProjectSnapshot, id = s.id): DocumentSession {
   const layers: Layer[] = s.layers.map((l) => ({ id: newId('layer'), ...l }));
   const cels = new Map<string, Cel>();
   for (const c of s.cels) {
@@ -53,10 +58,12 @@ export function sessionFromSnapshot(s: ProjectSnapshot): DocumentSession {
     frames: s.frames.map((f) => ({ ...f })),
     cels,
   };
-  const doc = new DocumentSession(s.name, sprite, s.id);
+  const doc = new DocumentSession(s.name, sprite, id);
   doc.activeLayerId = layers[s.activeLayer]?.id ?? layers[0]!.id;
   doc.activeFrame = s.activeFrame;
   if (s.selection) doc.selection = selectionFromMask(s.selection, s.width, s.height);
   Object.assign(doc.view, s.view, { initialized: true });
+  doc.fileSavedAt = s.fileStatus.savedAt;
+  doc.dirtySince = s.fileStatus.dirtySince;
   return doc;
 }

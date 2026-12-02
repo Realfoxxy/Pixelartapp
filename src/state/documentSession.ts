@@ -52,8 +52,14 @@ export class DocumentSession {
   lastStrokePoint: { x: number; y: number } | null = null;
   /** Bumped on every change React may need to show (undo state, view zoom, ...). */
   revision = 0;
-  /** Bumped on every content change (edit, undo, redo, rename): autosave saves when it moves. */
+  /** Bumped on every content change (edit, undo, redo, rename). */
   contentVersion = 0;
+  /** Bumped on content and project-file status changes: autosave saves when it moves. */
+  persistVersion = 0;
+  /** Last save to a .pixelpad file (ms since epoch); null = never. */
+  fileSavedAt: number | null = null;
+  /** First change not yet saved to a .pixelpad file (ms since epoch); null = none. */
+  dirtySince: number | null = null;
 
   private pixelListeners = new Set<PixelsListener>();
   private changeListeners = new Set<ChangeListener>();
@@ -111,16 +117,39 @@ export class DocumentSession {
     this.emitChange();
   }
 
+  /** True if the document has changes not yet saved to a project file (autosave does not count). */
+  get unsavedToFile(): boolean {
+    return this.dirtySince !== null;
+  }
+
+  /** Records a content change (also marks the document as not saved to a file). */
+  markChanged(now = Date.now()): void {
+    this.contentVersion++;
+    this.persistVersion++;
+    this.dirtySince ??= now;
+  }
+
+  /**
+   * Records a successful save to a project file of the content at `version` (contentVersion when
+   * the snapshot was taken). Changes made while saving keep the document marked as unsaved.
+   */
+  markSavedToFile(version: number, at = Date.now()): void {
+    this.fileSavedAt = at;
+    if (this.contentVersion === version) this.dirtySince = null;
+    this.persistVersion++;
+    this.emitChange();
+  }
+
   execute(cmd: Command): void {
     this.history.execute(cmd);
-    this.contentVersion++;
+    this.markChanged();
     this.emitCommand(cmd);
   }
 
   /** Records an already-applied command (pixels are already on screen). */
   pushApplied(cmd: Command): void {
     this.history.push(cmd);
-    this.contentVersion++;
+    this.markChanged();
     this.emitChange();
   }
 
@@ -143,14 +172,14 @@ export class DocumentSession {
   undo(): void {
     if (this.recorder.active) return;
     const cmd = this.history.undo();
-    if (cmd) this.contentVersion++;
+    if (cmd) this.markChanged();
     this.emitCommand(cmd);
   }
 
   redo(): void {
     if (this.recorder.active) return;
     const cmd = this.history.redo();
-    if (cmd) this.contentVersion++;
+    if (cmd) this.markChanged();
     this.emitCommand(cmd);
   }
 }

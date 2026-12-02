@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { LANGUAGES } from '../i18n';
+import { useDocuments } from '../state/editorStore';
+import { FILE_REMINDER_DAYS } from '../state/projectFile';
 import { HOLD_DELAY_MAX_MS, HOLD_DELAY_MIN_MS } from '../state/settingsFormat';
 import { useSettings, useT } from '../state/settingsStore';
 import { flushAutosave } from '../state/storageStatus';
@@ -57,6 +59,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </span>
       </label>
       <p className="hint">{t('settings.holdHint')}</p>
+      <ProjectFiles />
       <StorageInfo />
       <p className="field">
         <span>{t('settings.version')}</span>
@@ -123,5 +126,38 @@ function UpdateCheck() {
         )}
       </div>
     </div>
+  );
+}
+
+/** "Last saved to file" per open document, and the reminder toggle. */
+function ProjectFiles() {
+  const t = useT();
+  const language = useSettings((s) => s.uiLanguage);
+  const reminder = useSettings((s) => s.fileReminder);
+  const setReminder = useSettings((s) => s.setFileReminder);
+  const docs = useDocuments();
+  const format = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <>
+      <h3 className="section-title">{t('settings.projectFiles')}</h3>
+      <ul className="saved-list">
+        {docs.documents.map((d) => (
+          <li key={d.id}>
+            <span>{d.name}</span>
+            <span className="hint-inline">
+              {t('settings.lastSaved', {
+                date: d.fileSavedAt === null ? t('settings.never') : format.format(d.fileSavedAt),
+              })}
+              {d.unsavedToFile && ` · ${t('settings.unsavedChanges')}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <label className="field toggle">
+        <span>{t('settings.fileReminder')}</span>
+        <input type="checkbox" checked={reminder} onChange={(e) => setReminder(e.target.checked)} />
+      </label>
+      <p className="hint">{t('settings.fileReminderHint', { days: FILE_REMINDER_DAYS })}</p>
+    </>
   );
 }

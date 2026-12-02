@@ -116,6 +116,22 @@ export const OpenIcon = () => (
   </Icon>
 );
 
+/** Save project file (disk). */
+export const SaveIcon = () => (
+  <Icon>
+    <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z" />
+    <path d="M8 4v5h7V4M8 20v-6h8v6" />
+  </Icon>
+);
+
+/** Open project file (folder with a pixel grid). */
+export const OpenProjectIcon = () => (
+  <Icon>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <path d="M10 11h4v4h-4zM12 11v4M10 13h4" />
+  </Icon>
+);
+
 export const ExportIcon = () => (
   <Icon>
     <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
