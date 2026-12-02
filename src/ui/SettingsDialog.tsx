@@ -1,6 +1,7 @@
 import { LANGUAGES } from '../i18n';
 import { useSettings, useT } from '../state/settingsStore';
 import { Dialog } from './Dialog';
+import { StorageInfo } from './StorageInfo';
 
 const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' } as const;
 
@@ -20,6 +21,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </select>
       </label>
+      <StorageInfo />
       <p className="field">
         <span>{t('settings.version')}</span>
         <span className="mono">{__APP_VERSION__}</span>

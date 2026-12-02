@@ -2,15 +2,24 @@ import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from '../core/brush';
 import { useEditor } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import type { ToolId } from '../tools/tool';
-import { CircleIcon, EraserIcon, MinusIcon, PencilIcon, PlusIcon, SquareIcon } from './icons';
+import {
+  CircleIcon,
+  EraserIcon,
+  EyedropperIcon,
+  MinusIcon,
+  PencilIcon,
+  PlusIcon,
+  SquareIcon,
+} from './icons';
 
 const TOOL_BUTTONS: {
   id: ToolId;
   icon: () => React.JSX.Element;
-  key: 'tool.pencil' | 'tool.eraser';
+  key: 'tool.pencil' | 'tool.eraser' | 'tool.eyedropper';
 }[] = [
   { id: 'pencil', icon: PencilIcon, key: 'tool.pencil' },
   { id: 'eraser', icon: EraserIcon, key: 'tool.eraser' },
+  { id: 'eyedropper', icon: EyedropperIcon, key: 'tool.eyedropper' },
 ];
 
 export function ToolPanel() {

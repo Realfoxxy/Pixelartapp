@@ -22,3 +22,6 @@ export function parseDimension(text: string): number | null {
   const n = Number(s);
   return n >= 1 && n <= MAX_SPRITE_SIZE ? n : null;
 }
+
+/** Largest image file accepted by Open (checked before reading or decoding). */
+export const MAX_IMPORT_FILE_BYTES = 20 * 1024 * 1024;

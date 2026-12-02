@@ -1,5 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { PointerController, type PointerHost, type PointerLike } from './pointerController';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  LONG_PRESS_MS,
+  PointerController,
+  type PointerHost,
+  type PointerLike,
+} from './pointerController';
 
 let log: string[];
 let view: { zoom: number; panX: number; panY: number };
@@ -25,6 +30,7 @@ beforeEach(() => {
     endStroke: () => log.push('end'),
     cancelStroke: () => log.push('cancel'),
     hover: () => {},
+    pick: (x, y) => log.push(`pick ${x},${y}`),
     undo: () => log.push('undo'),
     redo: () => log.push('redo'),
   };
@@ -137,5 +143,46 @@ describe('PointerController', () => {
   it('pen eraser end erases', () => {
     pc.down(ev(9, 'pen', 0, 0, 0, 5, 32));
     expect(log).toEqual(['begin erase']);
+  });
+});
+
+describe('long-press eyedropper', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a still finger held 500 ms cancels the stroke and picks, and keeps picking while moving', () => {
+    pc.down(ev(1, 'touch', 10, 10, 0));
+    pc.move(ev(1, 'touch', 13, 12, 100)); // small jitter is allowed
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(log).toEqual(['begin primary', 'cancel', 'pick 13,12']);
+    pc.move(ev(1, 'touch', 40, 40, 700));
+    pc.up(ev(1, 'touch', 40, 40, 800));
+    expect(log).toEqual(['begin primary', 'cancel', 'pick 13,12', 'pick 40,40']);
+  });
+
+  it('moving, lifting or a second finger before 500 ms prevents the pick', () => {
+    pc.down(ev(1, 'touch', 10, 10, 0));
+    pc.move(ev(1, 'touch', 30, 10, 100));
+    vi.advanceTimersByTime(1000);
+    pc.up(ev(1, 'touch', 30, 10, 1100));
+    pc.down(ev(2, 'touch', 10, 10, 2000));
+    pc.up(ev(2, 'touch', 10, 10, 2100));
+    vi.advanceTimersByTime(1000);
+    pc.down(ev(3, 'touch', 10, 10, 4000));
+    pc.down(ev(4, 'touch', 60, 10, 4100));
+    vi.advanceTimersByTime(1000);
+    expect(log.filter((l) => l.startsWith('pick'))).toEqual([]);
+  });
+
+  it('is disabled once a pen has been used (a resting palm must not pick)', () => {
+    pc.down(ev(9, 'pen', 0, 0, 0));
+    pc.up(ev(9, 'pen', 0, 0, 10));
+    pc.down(ev(1, 'touch', 10, 10, 100));
+    vi.advanceTimersByTime(1000);
+    expect(log.filter((l) => l.startsWith('pick'))).toEqual([]);
   });
 });

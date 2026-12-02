@@ -2,8 +2,11 @@ import { cssColor } from './color/cssColor';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import {
+  CanvasSizeIcon,
+  ExportIcon,
   FitIcon,
   NewIcon,
+  OpenIcon,
   RedoIcon,
   SettingsIcon,
   UndoIcon,
@@ -13,11 +16,17 @@ import {
 
 export function TopBar({
   onNew,
+  onOpen,
+  onExport,
+  onCanvasSize,
   onSettings,
   colorsOpen,
   onToggleColors,
 }: {
   onNew: () => void;
+  onOpen: () => void;
+  onExport: () => void;
+  onCanvasSize: () => void;
   onSettings: () => void;
   colorsOpen: boolean;
   onToggleColors: () => void;
@@ -37,6 +46,33 @@ export function TopBar({
         onClick={onNew}
       >
         <NewIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('file.open')}
+        aria-label={t('file.open')}
+        onClick={onOpen}
+      >
+        <OpenIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('file.export')}
+        aria-label={t('file.export')}
+        onClick={onExport}
+      >
+        <ExportIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('image.canvasSize')}
+        aria-label={t('image.canvasSize')}
+        onClick={onCanvasSize}
+      >
+        <CanvasSizeIcon />
       </button>
       <span className="sep" />
       <button
@@ -89,9 +125,6 @@ export function TopBar({
         <FitIcon />
       </button>
       <span className="spacer" />
-      <span className="doc-title">
-        {session.name} · {session.sprite.width}×{session.sprite.height}
-      </span>
       <button
         type="button"
         className={`btn icon${colorsOpen ? ' active' : ''}`}

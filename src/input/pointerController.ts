@@ -26,6 +26,8 @@ export interface PointerHost {
   endStroke(): void;
   cancelStroke(): void;
   hover(devX: number, devY: number, visible: boolean): void;
+  /** Eyedropper pick at a device position (long-press). */
+  pick(devX: number, devY: number): void;
   undo(): void;
   redo(): void;
 }
@@ -34,6 +36,8 @@ export const TAP_MAX_MS = 300;
 export const TAP_MAX_MOVE_PX = 10; // CSS px
 /** A one-finger stroke is cancelled (not committed) if a second finger lands within this time. */
 export const STROKE_CANCEL_MS = 300;
+/** Touch held this long without moving (> TAP_MAX_MOVE_PX) = eyedropper. */
+export const LONG_PRESS_MS = 500;
 
 interface Touch {
   startX: number;
@@ -42,7 +46,7 @@ interface Touch {
   y: number;
 }
 
-type Mode = 'idle' | 'draw' | 'pan' | 'pinch' | 'wait-release';
+type Mode = 'idle' | 'draw' | 'pan' | 'pinch' | 'pick' | 'wait-release';
 
 /**
  * Pointer Events router: pen / touch / mouse, palm rejection, gestures.
@@ -51,6 +55,8 @@ type Mode = 'idle' | 'draw' | 'pan' | 'pinch' | 'wait-release';
  *   completely (pixels restored, no undo step); later it commits the stroke first.
  * - 2 fingers: pan + pinch zoom around the fingers. 2-finger tap = undo, 3-finger tap = redo
  *   (only if short and nearly motionless, so a pinch never counts as a tap).
+ * - Long-press with one finger (no pen in use) = eyedropper: the started stroke is cancelled and
+ *   the color under the finger is picked (keeps picking while the finger moves).
  * - Mouse: left draws, right draws secondary, middle or Space+left pans.
  * No allocations in move handlers (except the browser's coalesced-event array).
  */
@@ -79,6 +85,9 @@ export class PointerController {
   private tapStart = 0;
   private tapMax = 0;
   private tapValid = false;
+  // long-press eyedropper
+  private longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  private longPressId = -1;
 
   constructor(private readonly host: PointerHost) {}
 
@@ -87,6 +96,7 @@ export class PointerController {
     if (e.pointerType === 'touch') return this.touchDown(e);
     if (e.pointerType === 'pen') {
       this.penSeen = true;
+      this.clearLongPress();
       if (this.mode === 'draw' && this.drawIsTouch) this.cancelDraw();
     }
     if (this.mode !== 'idle') return false;
@@ -154,6 +164,11 @@ export class PointerController {
     this.up(e);
   }
 
+  /** Stops pending timers (call when the view unmounts). */
+  dispose(): void {
+    this.clearLongPress();
+  }
+
   leave(): void {
     if (this.mode === 'idle') this.host.hover(0, 0, false);
   }
@@ -190,10 +205,12 @@ export class PointerController {
         this.panLastY = this.pt.y;
       } else {
         this.startDraw(e, 'primary', true);
+        this.armLongPress(e.pointerId);
       }
       return true;
     }
     // Second or third finger.
+    this.clearLongPress();
     if (this.mode === 'draw') {
       if (!this.drawIsTouch) return true; // pen is drawing: touches are ignored
       if (e.timeStamp - this.strokeStart <= STROKE_CANCEL_MS) this.cancelDraw();
@@ -213,10 +230,15 @@ export class PointerController {
     if (!t) return;
     t.x = e.clientX;
     t.y = e.clientY;
-    if (this.tapValid && Math.hypot(t.x - t.startX, t.y - t.startY) > TAP_MAX_MOVE_PX) {
+    const moved = Math.hypot(t.x - t.startX, t.y - t.startY) > TAP_MAX_MOVE_PX;
+    if (moved) {
       this.tapValid = false;
+      if (e.pointerId === this.longPressId) this.clearLongPress();
     }
-    if (this.mode === 'draw' && e.pointerId === this.drawId) this.feedStroke(e);
+    if (this.mode === 'pick' && e.pointerId === this.drawId) {
+      this.host.clientToDevice(e.clientX, e.clientY, this.pt);
+      this.host.pick(this.pt.x, this.pt.y);
+    } else if (this.mode === 'draw' && e.pointerId === this.drawId) this.feedStroke(e);
     else if (this.mode === 'pinch') this.updatePinch();
     else if (this.mode === 'pan' && e.pointerId === this.panId) {
       this.host.clientToDevice(e.clientX, e.clientY, this.pt);
@@ -234,7 +256,11 @@ export class PointerController {
   private touchUp(e: PointerLike, cancelled: boolean): void {
     if (!this.touches.has(e.pointerId)) return;
     this.touches.delete(e.pointerId);
-    if (this.mode === 'draw' && e.pointerId === this.drawId) {
+    if (e.pointerId === this.longPressId) this.clearLongPress();
+    if (this.mode === 'pick' && e.pointerId === this.drawId) {
+      this.mode = this.touches.size > 0 ? 'wait-release' : 'idle';
+      this.drawId = -1;
+    } else if (this.mode === 'draw' && e.pointerId === this.drawId) {
       if (cancelled) this.cancelDraw();
       else {
         this.feedStroke(e);
@@ -344,6 +370,32 @@ export class PointerController {
     this.host.cancelStroke();
     this.mode = 'idle';
     this.drawId = -1;
+  }
+
+  private armLongPress(id: number): void {
+    this.clearLongPress();
+    this.longPressId = id;
+    this.longPressTimer = setTimeout(() => this.fireLongPress(), LONG_PRESS_MS);
+  }
+
+  private clearLongPress(): void {
+    if (this.longPressTimer !== null) clearTimeout(this.longPressTimer);
+    this.longPressTimer = null;
+    this.longPressId = -1;
+  }
+
+  private fireLongPress(): void {
+    const id = this.longPressId;
+    this.longPressTimer = null;
+    this.longPressId = -1;
+    const t = this.touches.get(id);
+    if (!t || this.mode !== 'draw' || !this.drawIsTouch || this.drawId !== id) return;
+    if (this.touches.size !== 1 || this.penSeen) return;
+    this.host.cancelStroke(); // the dot drawn at touch-down is removed, no undo step
+    this.mode = 'pick';
+    this.tapValid = false;
+    this.host.clientToDevice(t.x, t.y, this.pt);
+    this.host.pick(this.pt.x, this.pt.y);
   }
 
   private startMousePan(e: PointerLike): void {

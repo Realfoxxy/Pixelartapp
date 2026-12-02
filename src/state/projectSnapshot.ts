@@ -1,0 +1,62 @@
+import { selectionFromMask } from '../core/selection';
+import { celKey, newId, type Cel, type Layer, type Sprite } from '../core/sprite';
+import type { ProjectSnapshot } from '../storage/projectFormat';
+import { DocumentSession } from './documentSession';
+
+/** Copies a document's state into a self-contained snapshot (safe to send to a worker). */
+export function snapshotFromSession(doc: DocumentSession): ProjectSnapshot {
+  const { sprite } = doc;
+  const layerIndex = new Map(sprite.layers.map((l, i) => [l.id, i]));
+  return {
+    id: doc.id,
+    name: doc.name,
+    width: sprite.width,
+    height: sprite.height,
+    colorMode: sprite.colorMode,
+    layers: sprite.layers.map((l) => ({ name: l.name, visible: l.visible, opacity: l.opacity })),
+    frames: sprite.frames.map((f) => ({ duration: f.duration })),
+    cels: [...sprite.cels.values()].map((c) => ({
+      layer: layerIndex.get(c.layerId)!,
+      frame: c.frame,
+      x: c.x,
+      y: c.y,
+      width: c.image.width,
+      height: c.image.height,
+      pixels: c.image.pixels.slice(),
+    })),
+    selection: doc.selection.mask ? doc.selection.mask.slice() : null,
+    view: { zoom: doc.view.zoom, panX: doc.view.panX, panY: doc.view.panY },
+    activeLayer: Math.max(0, layerIndex.get(doc.activeLayerId) ?? 0),
+    activeFrame: doc.activeFrame,
+  };
+}
+
+/** Rebuilds a document from a snapshot. Layer ids are freshly generated (unique in this run). */
+export function sessionFromSnapshot(s: ProjectSnapshot): DocumentSession {
+  const layers: Layer[] = s.layers.map((l) => ({ id: newId('layer'), ...l }));
+  const cels = new Map<string, Cel>();
+  for (const c of s.cels) {
+    const layerId = layers[c.layer]!.id;
+    cels.set(celKey(layerId, c.frame), {
+      layerId,
+      frame: c.frame,
+      x: c.x,
+      y: c.y,
+      image: { width: c.width, height: c.height, pixels: c.pixels },
+    });
+  }
+  const sprite: Sprite = {
+    width: s.width,
+    height: s.height,
+    colorMode: s.colorMode,
+    layers,
+    frames: s.frames.map((f) => ({ ...f })),
+    cels,
+  };
+  const doc = new DocumentSession(s.name, sprite, s.id);
+  doc.activeLayerId = layers[s.activeLayer]?.id ?? layers[0]!.id;
+  doc.activeFrame = s.activeFrame;
+  if (s.selection) doc.selection = selectionFromMask(s.selection, s.width, s.height);
+  Object.assign(doc.view, s.view, { initialized: true });
+  return doc;
+}

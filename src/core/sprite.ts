@@ -26,8 +26,9 @@ export interface Cel {
 }
 
 export interface Sprite {
-  readonly width: number;
-  readonly height: number;
+  /** Changed only by canvas-size commands. */
+  width: number;
+  height: number;
   readonly colorMode: ColorMode;
   layers: Layer[];
   frames: Frame[];
@@ -67,4 +68,21 @@ export function estimateMemoryBytes(sprite: Sprite): number {
   let bytes = 0;
   for (const cel of sprite.cels.values()) bytes += cel.image.width * cel.image.height * 4;
   return bytes;
+}
+
+/** True if every cel is fully transparent (nothing would be lost by discarding the sprite). */
+export function isSpriteBlank(sprite: Sprite): boolean {
+  for (const cel of sprite.cels.values()) {
+    const px = cel.image.pixels;
+    for (let i = 0; i < px.length; i++) if (px[i] !== 0) return false;
+  }
+  return true;
+}
+
+/** New one-layer, one-frame sprite whose cel takes ownership of `image`. */
+export function createSpriteFromImage(image: PixelImage): Sprite {
+  const sprite = createSprite(image.width, image.height);
+  const cel = sprite.cels.values().next().value!;
+  cel.image = image;
+  return sprite;
 }

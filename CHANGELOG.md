@@ -2,7 +2,32 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - unreleased (Phase 1 in progress)
+## [0.2.0] - 2026-12-02 (Phase 1 complete)
+
+### Added
+- Tabs: several sprites open at once, each with its own undo history, selection and view.
+- Open PNG, GIF, JPEG and WebP as new tabs (max 20 MB, 4096×4096, checked before decoding;
+  decoded in a worker without premultiplication; clear error messages).
+- Export PNG at 1x–64x (pixel replication, encoded in a worker from the pixel data, transparent
+  background, safe file names), download or share.
+- Autosave every 10 s and when the app goes to the background; all tabs restored after reload.
+  Crash-safe two-slot saves, versioned project format (schema 1) with migrations.
+  Storage usage and "protected from clean-up" status in Settings.
+- Canvas Size: new width/height, keep ratio, 3×3 anchor; all layers, frames and the selection;
+  one undo step; memory warning above 512 MB.
+- Eyedropper: tool button, I key, hold Alt; touch long-press picks a color (when no pen is used).
+- Selection mask foundation: per-document mask; Pencil and Eraser never change pixels outside it.
+- Playwright end-to-end tests with real multi-touch and WebGL context loss, run in CI before deploy.
+
+### Fixed
+- Two browser tabs of the app could overwrite each other's autosave. Now only one tab saves
+  (Web Locks); a second tab shows a clear notice, does not save, and takes over when the first
+  tab closes.
+
+### Changed
+- "New sprite" opens a new tab instead of replacing the current sprite.
+
+## [0.1.0] - Phase 1 part 1a
 
 ### Added
 - Project scaffold: Vite, React, TypeScript (strict), Zustand, Vitest, ESLint, Prettier; strict CSP in production builds.

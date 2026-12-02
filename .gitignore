@@ -36,3 +36,6 @@ Thumbs.db
 # Claude Code local files
 .claude/settings.local.json
 CLAUDE.local.md
+dist-e2e/
+test-results/
+playwright-report/

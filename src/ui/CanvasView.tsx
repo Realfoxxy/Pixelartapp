@@ -16,9 +16,15 @@ import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import { createBrushTool } from '../tools/brushTool';
-import type { Tool } from '../tools/tool';
+import { createEyedropperTool } from '../tools/eyedropperTool';
+import type { Tool, ToolId } from '../tools/tool';
+import { pickColor } from '../core/pick';
 
-const tools = { pencil: createBrushTool('pencil'), eraser: createBrushTool('eraser') };
+const tools: Record<ToolId, Tool> = {
+  pencil: createBrushTool('pencil'),
+  eraser: createBrushTool('eraser'),
+  eyedropper: createEyedropperTool(),
+};
 
 export function CanvasView() {
   const t = useT();
@@ -40,11 +46,14 @@ export function CanvasView() {
     }
     const view = session.view;
     const sprite = session.sprite;
-    const cel = session.activeCel;
-    const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
-    renderer.setLayers(sprite.width, sprite.height, [
-      { image: cel.image, visible: layer.visible, opacity: layer.opacity },
-    ]);
+    const bindLayers = () => {
+      const cel = session.activeCel;
+      const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
+      renderer.setLayers(sprite.width, sprite.height, [
+        { image: cel.image, visible: layer.visible, opacity: layer.opacity },
+      ]);
+    };
+    bindLayers();
 
     let dpr = window.devicePixelRatio || 1;
     let rectLeft = 0;
@@ -123,7 +132,8 @@ export function CanvasView() {
             color: variant === 'secondary' ? st.secondary : st.primary,
             brushSize: st.brushSize,
             brushShape: st.brushShape,
-            mask: null,
+            mask: session.selection.mask,
+            onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
           },
           sp.x,
           sp.y,
@@ -151,6 +161,11 @@ export function CanvasView() {
           requestDraw();
         }
       },
+      pick(devX, devY) {
+        deviceToSprite(view, devX, devY, dpr, sp);
+        const c = pickColor(session.sprite, session.activeFrame, sp.x, sp.y);
+        if (c !== null) useEditor.getState().setPrimary(c);
+      },
       undo: () => session.undo(),
       redo: () => session.redo(),
     };
@@ -170,6 +185,13 @@ export function CanvasView() {
     ro.observe(wrap);
     measure();
 
+    // Canvas Size (and later layer/frame edits) replace cels: rebuild textures and refit.
+    const offStructure = session.onStructure(() => {
+      activeTool?.cancel();
+      activeTool = null;
+      bindLayers();
+      fit();
+    });
     const offPixels = session.onPixels((image, rect) => {
       renderer.invalidate(image, rect);
       requestDraw();
@@ -228,9 +250,11 @@ export function CanvasView() {
 
     return () => {
       activeTool?.cancel();
+      pc.dispose();
       unsubTool();
       setViewport(null);
       offPixels();
+      offStructure();
       ro.disconnect();
       if (frame) cancelAnimationFrame(frame);
       canvas.removeEventListener('pointerdown', onDown);
