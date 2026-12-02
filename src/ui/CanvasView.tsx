@@ -123,7 +123,7 @@ export function CanvasView() {
             color: variant === 'secondary' ? st.secondary : st.primary,
             brushSize: st.brushSize,
             brushShape: st.brushShape,
-            mask: null,
+            mask: session.selection.mask,
           },
           sp.x,
           sp.y,

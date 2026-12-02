@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getBrush } from '../core/brush';
 import { alpha, packRgba } from '../core/color';
+import { selectionFromMask } from '../core/selection';
 import { DocumentSession } from '../state/documentSession';
 import { createBrushTool } from './brushTool';
 import type { ToolContext } from './tool';
@@ -77,4 +78,42 @@ describe('pencil / eraser', () => {
     expect(s.activeCel.image.pixels.every((p) => p === 0)).toBe(true);
     expect(s.history.canUndo).toBe(false);
   });
+
+  it.each(['pencil', 'eraser'] as const)(
+    '%s changes nothing outside the document selection (any brush, fast strokes, undo/redo)',
+    (id) => {
+      const W = 16;
+      const s = DocumentSession.create('t', W, W);
+      const px = s.activeCel.image.pixels;
+      const BLUE = packRgba(0, 0, 255, 128);
+      px.fill(BLUE);
+      // Irregular mask: a ring plus a single isolated pixel.
+      const m = new Uint8Array(W * W);
+      for (let y = 3; y < 12; y++) for (let x = 3; x < 12; x++) m[y * W + x] = 1;
+      for (let y = 6; y < 9; y++) for (let x = 6; x < 9; x++) m[y * W + x] = 0;
+      m[14 * W + 1] = 1;
+      s.setSelection(selectionFromMask(m, W, W));
+      const before = px.slice();
+      const tool = createBrushTool(id);
+      for (const [size, shape] of [
+        [1, 'square'],
+        [5, 'circle'],
+        [64, 'square'],
+      ] as const) {
+        tool.down(ctx(s, { brushSize: size, brushShape: shape, mask: s.selection.mask }), -5, -5);
+        tool.move(20, 20);
+        tool.move(0, 15);
+        tool.move(15, 0);
+        tool.up();
+      }
+      const expected = id === 'pencil' ? RED : 0;
+      for (let i = 0; i < W * W; i++) expect(px[i]).toBe(m[i] ? expected : before[i]);
+      s.undo();
+      s.undo();
+      s.undo();
+      expect([...px]).toEqual([...before]);
+      s.redo();
+      for (let i = 0; i < W * W; i++) if (!m[i]) expect(px[i]).toBe(before[i]);
+    },
+  );
 });

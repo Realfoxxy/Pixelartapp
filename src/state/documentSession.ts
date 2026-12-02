@@ -1,8 +1,10 @@
 import { UndoHistory } from '../commands/history';
 import { StrokeRecorder } from '../commands/strokeRecorder';
 import type { Command } from '../commands/command';
+import { SetSelectionCommand } from '../commands/selectionCommand';
 import type { PixelImage } from '../core/image';
 import type { Rect } from '../core/rect';
+import { noSelection, type Selection } from '../core/selection';
 import { createSprite, getCel, newId, type Cel, type Sprite } from '../core/sprite';
 
 /** Per-document view: integer zoom (1–64) and pan offset in device pixels. */
@@ -28,6 +30,8 @@ export class DocumentSession {
   readonly view: ViewState = { zoom: 1, panX: 0, panY: 0, initialized: false };
   activeLayerId: string;
   activeFrame = 0;
+  /** Active selection (stays when switching frames/layers). Change it only via setSelection(). */
+  selection: Selection = noSelection();
   /** Bumped on every change React may need to show (undo state, view zoom, ...). */
   revision = 0;
 
@@ -86,6 +90,13 @@ export class DocumentSession {
   pushApplied(cmd: Command): void {
     this.history.push(cmd);
     this.emitChange();
+  }
+
+  /** Replaces the selection as one undo step (no-op if nothing changes). */
+  setSelection(next: Selection, label = 'Selection'): void {
+    const prev = this.selection;
+    if (prev.mask === null && next.mask === null) return;
+    this.execute(new SetSelectionCommand(label, this, prev, next));
   }
 
   undo(): void {
