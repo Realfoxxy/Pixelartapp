@@ -1,7 +1,7 @@
 import { bytesOf, type PixelImage } from '../core/image';
 import { emptyRect, isEmptyRect, unionInto, type Rect } from '../core/rect';
 import type { CursorShape, ToolOverlay } from '../tools/tool';
-import { CURSOR_MASK_WORDS, FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
+import { CURSOR_MASK_WORDS, EXTRA_OVERLAY_SHADER, FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
 
 /** The parts of HTMLCanvasElement the renderer uses (lets tests pass a fake). */
 export interface CanvasLike {
@@ -39,7 +39,16 @@ type Uniforms = Record<
   | 'uCursorMask'
   | 'uBrush'
   | 'uLine'
-  | 'uLineStyle'
+  | 'uLineStyle',
+  WebGLUniformLocation | null
+>;
+
+/** Uniforms of the extra overlay program (selection outline, handles, guides). */
+type ExtraUniforms = Record<
+  | 'uCanvas'
+  | 'uPan'
+  | 'uScale'
+  | 'uSprite'
   | 'uSel'
   | 'uHasSel'
   | 'uSelRect'
@@ -60,6 +69,9 @@ export class WebGLViewport {
   private gl: WebGL2RenderingContext;
   private program: WebGLProgram | null = null;
   private u: Uniforms | null = null;
+  /** Compiled on first use (a selection or tool overlay appears), not at startup. */
+  private extra: WebGLProgram | null = null;
+  private eu: ExtraUniforms | null = null;
   private layers: LayerTexture[] = [];
   private spriteW = 1;
   private spriteH = 1;
@@ -95,6 +107,8 @@ export class WebGLViewport {
     this.lost = true;
     this.program = null;
     this.u = null;
+    this.extra = null;
+    this.eu = null;
     this.selTexture = null;
     for (const l of this.layers) l.texture = null;
   };
@@ -194,15 +208,32 @@ export class WebGLViewport {
     const h = this.lineHighlight;
     gl.uniform4f(u.uLine, h.x0, h.y0, h.x1, h.y1);
     gl.uniform2f(u.uLineStyle, h.radius, h.strength);
-    gl.uniform1f(u.uPx, this.px);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.drawExtraOverlay();
+  }
+
+  /** Selection outline, selection-drag rectangle and tool handles: only when there are any. */
+  private drawExtraOverlay(): void {
     if (this.selDirty) this.uploadSelection();
+    const o = this.overlay;
     const hasSel = this.selMask !== null && this.selTexture !== null;
+    const hasTool = !!o && (o.rect.w > 0 || o.handleCount > 0 || o.guideCount > 0);
+    if (!hasSel && !hasTool) return;
+    if (!this.extra) this.initExtra();
+    const gl = this.gl;
+    const u = this.eu;
+    if (!this.extra || !u) return;
+    gl.useProgram(this.extra);
+    gl.uniform2f(u.uCanvas, this.canvas.width, this.canvas.height);
+    gl.uniform2f(u.uPan, this.panX, this.panY);
+    gl.uniform1f(u.uScale, this.scale);
+    gl.uniform2i(u.uSprite, this.spriteW, this.spriteH);
+    gl.uniform1f(u.uPx, this.px);
     gl.uniform1i(u.uHasSel, hasSel ? 1 : 0);
     gl.uniform1i(u.uSel, 1);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, hasSel ? this.selTexture : null);
     gl.activeTexture(gl.TEXTURE0);
-    const o = this.overlay;
     gl.uniform4f(u.uSelRect, o?.rect.x ?? 0, o?.rect.y ?? 0, o?.rect.w ?? 0, o?.rect.h ?? 0);
     gl.uniform1i(u.uHandleCount, o?.handleCount ?? 0);
     if (o && o.handleCount > 0) gl.uniform2fv(u.uHandles, o.handles);
@@ -218,6 +249,7 @@ export class WebGLViewport {
       for (const l of this.layers) if (l.texture) this.gl.deleteTexture(l.texture);
       if (this.selTexture) this.gl.deleteTexture(this.selTexture);
       if (this.program) this.gl.deleteProgram(this.program);
+      if (this.extra) this.gl.deleteProgram(this.extra);
     }
     this.layers = [];
   }
@@ -230,18 +262,7 @@ export class WebGLViewport {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
 
-    const vs = this.compile(gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fs = this.compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
-    const program = gl.createProgram();
-    if (!program) throw new Error('createProgram failed');
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-      throw new Error('Shader link failed: ' + gl.getProgramInfoLog(program));
-    }
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
+    const program = this.link(FRAGMENT_SHADER);
     this.program = program;
     const loc = (name: keyof Uniforms) => gl.getUniformLocation(program, name);
     this.u = {
@@ -259,6 +280,37 @@ export class WebGLViewport {
       uBrush: loc('uBrush'),
       uLine: loc('uLine'),
       uLineStyle: loc('uLineStyle'),
+    };
+  }
+
+  /** Compiles the shared vertex shader with `fragment` into a program. */
+  private link(fragment: string): WebGLProgram {
+    const gl = this.gl;
+    const vs = this.compile(gl.VERTEX_SHADER, VERTEX_SHADER);
+    const fs = this.compile(gl.FRAGMENT_SHADER, fragment);
+    const program = gl.createProgram();
+    if (!program) throw new Error('createProgram failed');
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+      throw new Error('Shader link failed: ' + gl.getProgramInfoLog(program));
+    }
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return program;
+  }
+
+  private initExtra(): void {
+    const gl = this.gl;
+    const program = this.link(EXTRA_OVERLAY_SHADER);
+    this.extra = program;
+    const loc = (name: keyof ExtraUniforms) => gl.getUniformLocation(program, name);
+    this.eu = {
+      uCanvas: loc('uCanvas'),
+      uPan: loc('uPan'),
+      uScale: loc('uScale'),
+      uSprite: loc('uSprite'),
       uSel: loc('uSel'),
       uHasSel: loc('uHasSel'),
       uSelRect: loc('uSelRect'),
