@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useEditor } from '../state/editorStore';
+import { useSettings } from '../state/settingsStore';
 import type { ToolId } from '../tools/tool';
 
 /** Desktop keyboard shortcuts (a bonus: everything is also reachable by touch). */
@@ -34,6 +35,9 @@ export function useShortcuts(): void {
         e.preventDefault();
         if (e.shiftKey) st.session.redo();
         else st.session.undo();
+      } else if (mod && e.key === "'") {
+        e.preventDefault();
+        useSettings.getState().toggleGrid();
       } else if (mod && key === 'y') {
         e.preventDefault();
         st.session.redo();

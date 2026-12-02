@@ -9,6 +9,7 @@ export interface PointerLike {
   button: number;
   buttons: number;
   timeStamp: number;
+  shiftKey?: boolean;
   getCoalescedEvents?: () => PointerLike[];
 }
 
@@ -21,11 +22,16 @@ export interface PointerHost {
   clientToDevice(clientX: number, clientY: number, out: { x: number; y: number }): void;
   getView(): { zoom: number; panX: number; panY: number };
   setView(zoom: number, panX: number, panY: number): void;
-  beginStroke(devX: number, devY: number, variant: StrokeVariant): void;
+  /** `shift`: Shift held at pointerdown (mouse/pen) = line from the previous stroke's end. */
+  beginStroke(devX: number, devY: number, variant: StrokeVariant, shift: boolean): void;
   moveStroke(devX: number, devY: number): void;
   endStroke(): void;
   cancelStroke(): void;
   hover(devX: number, devY: number, visible: boolean): void;
+  /** Hold-to-straighten delay in ms for pen/touch strokes; 0 = off. Read at stroke start. */
+  holdDelayMs(): number;
+  /** Hold-to-straighten fired: turn the current stroke into a straight line. */
+  straighten(): boolean;
   /** Eyedropper pick at a device position (long-press). */
   pick(devX: number, devY: number): void;
   undo(): void;
@@ -38,6 +44,10 @@ export const TAP_MAX_MOVE_PX = 10; // CSS px
 export const STROKE_CANCEL_MS = 300;
 /** Touch held this long without moving (> TAP_MAX_MOVE_PX) = eyedropper. */
 export const LONG_PRESS_MS = 500;
+/** Hold-to-straighten arms only after the stroke has moved this far from its start (CSS px). */
+export const HOLD_MIN_MOVE_PX = 12;
+/** Movement within this radius (CSS px) still counts as holding still. */
+export const HOLD_STILL_PX = 6;
 
 interface Touch {
   startX: number;
@@ -57,6 +67,9 @@ type Mode = 'idle' | 'draw' | 'pan' | 'pinch' | 'pick' | 'wait-release';
  *   (only if short and nearly motionless, so a pinch never counts as a tap).
  * - Long-press with one finger (no pen in use) = eyedropper: the started stroke is cancelled and
  *   the color under the finger is picked (keeps picking while the finger moves).
+ * - Hold-to-straighten (pen/touch): after a stroke has moved >= HOLD_MIN_MOVE_PX, holding still
+ *   (within HOLD_STILL_PX) for the hold delay turns it into a straight line (host.straighten()).
+ *   It never fires before the stroke moved, so a motionless long-press stays the eyedropper.
  * - Mouse: left draws, right draws secondary, middle or Space+left pans.
  * No allocations in move handlers (except the browser's coalesced-event array).
  */
@@ -88,8 +101,22 @@ export class PointerController {
   // long-press eyedropper
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private longPressId = -1;
+  // hold-to-straighten (client CSS px; times in the event timeStamp clock)
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
+  private holdDelay = 0;
+  private holdMoved = false;
+  private holdDone = false;
+  private holdOriginX = 0;
+  private holdOriginY = 0;
+  private holdAnchorX = 0;
+  private holdAnchorY = 0;
+  private holdAnchorTime = 0;
 
-  constructor(private readonly host: PointerHost) {}
+  /** `now` must use the same clock as PointerEvent.timeStamp (performance.now()). */
+  constructor(
+    private readonly host: PointerHost,
+    private readonly now: () => number = () => performance.now(),
+  ) {}
 
   /** Returns true if the pointer should be captured by the canvas. */
   down(e: PointerLike): boolean {
@@ -112,7 +139,7 @@ export class PointerController {
     else if (e.button === 0) variant = 'primary';
     else return false;
     this.host.hover(0, 0, false);
-    this.startDraw(e, variant, false);
+    this.startDraw(e, variant, false, e.shiftKey === true);
     return true;
   }
 
@@ -146,6 +173,7 @@ export class PointerController {
     }
     if (this.mode === 'draw' && e.pointerId === this.drawId) {
       this.feedStroke(e);
+      this.clearHold();
       this.host.endStroke();
       this.mode = 'idle';
       this.drawId = -1;
@@ -167,6 +195,7 @@ export class PointerController {
   /** Stops pending timers (call when the view unmounts). */
   dispose(): void {
     this.clearLongPress();
+    this.clearHold();
   }
 
   leave(): void {
@@ -204,13 +233,14 @@ export class PointerController {
         this.panLastX = this.pt.x;
         this.panLastY = this.pt.y;
       } else {
-        this.startDraw(e, 'primary', true);
+        this.startDraw(e, 'primary', true, false);
         this.armLongPress(e.pointerId);
       }
       return true;
     }
     // Second or third finger.
     this.clearLongPress();
+    if (this.drawIsTouch) this.clearHold();
     if (this.mode === 'draw') {
       if (!this.drawIsTouch) return true; // pen is drawing: touches are ignored
       if (e.timeStamp - this.strokeStart <= STROKE_CANCEL_MS) this.cancelDraw();
@@ -264,6 +294,7 @@ export class PointerController {
       if (cancelled) this.cancelDraw();
       else {
         this.feedStroke(e);
+        this.clearHold();
         this.host.endStroke();
         this.mode = 'idle';
         this.drawId = -1;
@@ -344,13 +375,25 @@ export class PointerController {
 
   // ---- drawing ----
 
-  private startDraw(e: PointerLike, variant: StrokeVariant, isTouch: boolean): void {
+  private startDraw(
+    e: PointerLike,
+    variant: StrokeVariant,
+    isTouch: boolean,
+    shift: boolean,
+  ): void {
     this.mode = 'draw';
     this.drawId = e.pointerId;
     this.drawIsTouch = isTouch;
     this.strokeStart = e.timeStamp;
     this.host.clientToDevice(e.clientX, e.clientY, this.pt);
-    this.host.beginStroke(this.pt.x, this.pt.y, variant);
+    this.host.beginStroke(this.pt.x, this.pt.y, variant, shift);
+    this.clearHold();
+    this.holdDelay = isTouch || e.pointerType === 'pen' ? this.host.holdDelayMs() : 0;
+    this.holdMoved = false;
+    this.holdDone = shift; // a Shift line is already straight
+    this.holdOriginX = this.holdAnchorX = e.clientX;
+    this.holdOriginY = this.holdAnchorY = e.clientY;
+    this.holdAnchorTime = e.timeStamp;
   }
 
   private feedStroke(e: PointerLike): void {
@@ -364,9 +407,49 @@ export class PointerController {
       this.host.clientToDevice(e.clientX, e.clientY, this.pt);
       this.host.moveStroke(this.pt.x, this.pt.y);
     }
+    this.trackHold(e);
+  }
+
+  /** Restarts the stillness window whenever the pointer leaves it. Allocates nothing per move. */
+  private trackHold(e: PointerLike): void {
+    if (this.holdDelay <= 0 || this.holdDone) return;
+    const x = e.clientX;
+    const y = e.clientY;
+    if (!this.holdMoved) {
+      if (Math.hypot(x - this.holdOriginX, y - this.holdOriginY) < HOLD_MIN_MOVE_PX) return;
+      this.holdMoved = true;
+    } else if (Math.hypot(x - this.holdAnchorX, y - this.holdAnchorY) <= HOLD_STILL_PX) return;
+    this.holdAnchorX = x;
+    this.holdAnchorY = y;
+    this.holdAnchorTime = e.timeStamp;
+    // One pending timer at a time: when it fires early it re-arms for the remaining time.
+    if (this.holdTimer === null) this.armHold(this.holdDelay);
+  }
+
+  private armHold(ms: number): void {
+    this.holdTimer = setTimeout(this.fireHold, ms);
+  }
+
+  private readonly fireHold = (): void => {
+    this.holdTimer = null;
+    if (this.mode !== 'draw' || this.holdDone || !this.holdMoved) return;
+    const remaining = this.holdAnchorTime + this.holdDelay - this.now();
+    if (remaining > 1) {
+      this.armHold(remaining);
+      return;
+    }
+    this.holdDone = true;
+    this.host.straighten();
+  };
+
+  private clearHold(): void {
+    if (this.holdTimer !== null) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+    this.holdDone = true;
   }
 
   private cancelDraw(): void {
+    this.clearHold();
     this.host.cancelStroke();
     this.mode = 'idle';
     this.drawId = -1;
@@ -391,6 +474,7 @@ export class PointerController {
     const t = this.touches.get(id);
     if (!t || this.mode !== 'draw' || !this.drawIsTouch || this.drawId !== id) return;
     if (this.touches.size !== 1 || this.penSeen) return;
+    this.clearHold();
     this.host.cancelStroke(); // the dot drawn at touch-down is removed, no undo step
     this.mode = 'pick';
     this.tapValid = false;

@@ -1,10 +1,11 @@
 import { SwatchCanvas } from './color/ColorCanvases';
 import { useEditor, useSessionRevision } from '../state/editorStore';
-import { useT } from '../state/settingsStore';
+import { useSettings, useT } from '../state/settingsStore';
 import {
   CanvasSizeIcon,
   ExportIcon,
   FitIcon,
+  GridIcon,
   NewIcon,
   OpenIcon,
   RedoIcon,
@@ -35,6 +36,8 @@ export function TopBar({
   const session = useEditor((s) => s.session);
   const viewport = useEditor((s) => s.viewport);
   const primary = useEditor((s) => s.primary);
+  const gridVisible = useSettings((s) => s.gridVisible);
+  const toggleGrid = useSettings((s) => s.toggleGrid);
   useSessionRevision(session);
   return (
     <header className="topbar">
@@ -123,6 +126,16 @@ export function TopBar({
         onClick={() => viewport?.fit()}
       >
         <FitIcon />
+      </button>
+      <button
+        type="button"
+        className={`btn icon${gridVisible ? ' active' : ''}`}
+        title={t('view.grid')}
+        aria-label={t('view.grid')}
+        aria-pressed={gridVisible}
+        onClick={toggleGrid}
+      >
+        <GridIcon />
       </button>
       <span className="spacer" />
       <button

@@ -45,6 +45,11 @@ export class DocumentSession {
   activeFrame = 0;
   /** Active selection (stays when switching frames/layers). Change it only via setSelection(). */
   selection: Selection = noSelection();
+  /**
+   * End point (sprite px) of the last committed Pencil/Eraser stroke in this document: the start
+   * of a Shift+click line. Per document (multi-document rule); not saved.
+   */
+  lastStrokePoint: { x: number; y: number } | null = null;
   /** Bumped on every change React may need to show (undo state, view zoom, ...). */
   revision = 0;
   /** Bumped on every content change (edit, undo, redo, rename): autosave saves when it moves. */

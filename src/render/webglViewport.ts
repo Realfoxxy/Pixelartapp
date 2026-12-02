@@ -34,7 +34,9 @@ type Uniforms = Record<
   | 'uOpacity'
   | 'uChecker'
   | 'uGrid'
-  | 'uCursor',
+  | 'uCursor'
+  | 'uLine'
+  | 'uLineStyle',
   WebGLUniformLocation | null
 >;
 
@@ -59,6 +61,8 @@ export class WebGLViewport {
   checkerSize = 8;
   /** Brush cursor in sprite pixels; null = hidden. */
   cursor: Rect | null = null;
+  /** Straight-line highlight (hold-to-straighten feedback), sprite px; strength 0 = hidden. */
+  readonly lineHighlight = { x0: 0, y0: 0, x1: 0, y1: 0, radius: 0.75, strength: 0 };
 
   /** Called after the context is restored, so the owner can schedule a redraw. */
   onRestored: (() => void) | null = null;
@@ -149,6 +153,9 @@ export class WebGLViewport {
     gl.uniform1i(u.uGrid, this.grid ? 1 : 0);
     const c = this.cursor;
     gl.uniform4f(u.uCursor, c?.x ?? 0, c?.y ?? 0, c?.w ?? 0, c?.h ?? 0);
+    const h = this.lineHighlight;
+    gl.uniform4f(u.uLine, h.x0, h.y0, h.x1, h.y1);
+    gl.uniform2f(u.uLineStyle, h.radius, h.strength);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -195,6 +202,8 @@ export class WebGLViewport {
       uChecker: loc('uChecker'),
       uGrid: loc('uGrid'),
       uCursor: loc('uCursor'),
+      uLine: loc('uLine'),
+      uLineStyle: loc('uLineStyle'),
     };
   }
 

@@ -2,6 +2,34 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-02
+
+### Added
+- Pixel grid on/off button in the top bar (Ctrl+' on desktop). On by default; the grid still
+  appears only from 8x zoom.
+- Hold to straighten (Pencil, Eraser; pen and finger): after a stroke has moved ~12 px, holding
+  still (within ~6 px) for 500 ms replaces it with a straight Bresenham line from the stroke
+  start. Keep moving to adjust the end point, lift to finish: one undo step, same brush,
+  clipped to the selection. A short highlight (and a haptic tick on Android) marks the snap.
+  A long-press without movement is still the eyedropper. Settings: on/off and hold time
+  300–1000 ms.
+- Shift+click (desktop) with Pencil/Eraser draws a straight line from the end of the previous
+  stroke in the same document, with live preview while dragging; one undo step.
+- Settings → "Check for updates": reads `version.json` (emitted by the build) without the HTTP
+  cache; if a different version is deployed, Reload saves autosave first, then reloads past the
+  cached page.
+- Settings are now saved on the device (schema version 1): language, grid, hold-to-straighten
+  and hold time. Missing or invalid values fall back to defaults; a file from a newer version
+  is read but never overwritten.
+
+### Tests
+- Unit: exact Bresenham result after a snap, one undo step, selection clipping for lines,
+  Shift line per document, hold timing (delay, stillness radius, mouse never, second finger),
+  settings file v1 / corrupt / newer-version handling, version.json validation.
+- Playwright: touch draw + hold 600 ms gives exactly the straight line; grid toggle at 16x
+  (button, Ctrl+', remembered after reload); Shift line; update check (latest, newer, invalid,
+  offline).
+
 ## [0.2.1] - 2026-12-02
 
 ### Fixed

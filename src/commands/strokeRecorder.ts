@@ -30,6 +30,25 @@ export class StrokeRecorder {
     unionInto(this.dirty, x, y, w, h);
   }
 
+  /**
+   * Puts every pixel touched so far back to its state at begin(), but keeps recording: the
+   * touched area stays in `dirty`, so the stroke is still one undo step. Allocates nothing.
+   */
+  restore(): void {
+    const image = this.image;
+    if (!image) return;
+    const { width, height, pixels } = image;
+    const x0 = Math.max(0, this.dirty.x);
+    const y0 = Math.max(0, this.dirty.y);
+    const x1 = Math.min(width, this.dirty.x + this.dirty.w);
+    const y1 = Math.min(height, this.dirty.y + this.dirty.h);
+    const snap = this.snapshot;
+    for (let y = y0; y < y1; y++) {
+      const row = y * width;
+      for (let i = row + x0, end = row + x1; i < end; i++) pixels[i] = snap[i]!;
+    }
+  }
+
   /** Ends the stroke. Returns a diff command, or null if no pixel actually changed. */
   finish(label: string): PixelDiffCommand | null {
     const image = this.image;
