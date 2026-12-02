@@ -31,7 +31,6 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Tabs only; side-by-side documents later (Phase 9).
 - No Canvas 2D fallback yet: browsers without WebGL2 show an error message.
 - Pen pressure is not used yet.
-- A second finger landing > 300 ms into a held (or snapped) stroke commits it, as for any stroke; it does not cancel.
 - No service worker yet: not usable offline (Phase 9).
 - The dev server (`npm run dev`) runs without the CSP; only the production build has it.
 
@@ -57,3 +56,4 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Hold-to-straighten for lines done early; Phase 13 QuickShape extends it to ellipse/rectangle/arc.
 - Settings has a manual update check until the Phase 9 service worker.
 - Settings live in localStorage (`pixelpad.settings`, schema 1, behind `SettingsStorage`): synchronous, so they apply before the first render.
+- A second finger during a hold-to-straighten (held or snapped) commits the stroke like any other stroke (> 300 ms in); it never cancels. Phase 13 QuickShape will use a second finger to constrain shapes (perfect circle/square), so a second finger must not cancel strokes.
