@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  HOLD_MIN_MOVE_PX,
   LONG_PRESS_MS,
   PointerController,
   type PointerHost,
@@ -10,9 +11,11 @@ let log: string[];
 let view: { zoom: number; panX: number; panY: number };
 let host: PointerHost;
 let pc: PointerController;
+let holdDelay: number;
 
 beforeEach(() => {
   log = [];
+  holdDelay = 0;
   view = { zoom: 4, panX: 0, panY: 0 };
   host = {
     dpr: 1,
@@ -25,16 +28,21 @@ beforeEach(() => {
       view = { zoom, panX, panY };
       log.push(`view ${zoom}`);
     },
-    beginStroke: (_x, _y, v) => log.push(`begin ${v}`),
+    beginStroke: (_x, _y, v, shift) => log.push(`begin ${v}${shift ? ' shift' : ''}`),
     moveStroke: () => {},
     endStroke: () => log.push('end'),
     cancelStroke: () => log.push('cancel'),
     hover: () => {},
+    holdDelayMs: () => holdDelay,
+    straighten: () => {
+      log.push('straighten');
+      return true;
+    },
     pick: (x, y) => log.push(`pick ${x},${y}`),
     undo: () => log.push('undo'),
     redo: () => log.push('redo'),
   };
-  pc = new PointerController(host);
+  pc = new PointerController(host, () => Date.now());
 });
 
 const ev = (
@@ -184,5 +192,112 @@ describe('long-press eyedropper', () => {
     pc.down(ev(1, 'touch', 10, 10, 100));
     vi.advanceTimersByTime(1000);
     expect(log.filter((l) => l.startsWith('pick'))).toEqual([]);
+  });
+});
+
+describe('hold-to-straighten', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 0 });
+    holdDelay = 500;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  /** Event at the fake clock's current time. */
+  const at = (id: number, type: string, x: number, y: number) => ev(id, type, x, y, Date.now());
+
+  it.each(['touch', 'pen'])('%s: moving, then holding still for the delay straightens', (type) => {
+    pc.down(at(1, type, 10, 10));
+    vi.advanceTimersByTime(100);
+    pc.move(at(1, type, 40, 30));
+    vi.advanceTimersByTime(300);
+    pc.move(at(1, type, 43, 32)); // jitter within the stillness radius
+    vi.advanceTimersByTime(199);
+    expect(log).not.toContain('straighten');
+    vi.advanceTimersByTime(1);
+    expect(log).toEqual(['begin primary', 'straighten']);
+    vi.advanceTimersByTime(2000);
+    pc.move(at(1, type, 80, 80));
+    pc.up(at(1, type, 80, 80));
+    expect(log).toEqual(['begin primary', 'straighten', 'end']);
+  });
+
+  it('moving beyond the stillness radius restarts the wait', () => {
+    pc.down(at(1, 'pen', 0, 0));
+    pc.move(at(1, 'pen', 20, 0));
+    vi.advanceTimersByTime(400);
+    pc.move(at(1, 'pen', 30, 0));
+    vi.advanceTimersByTime(400);
+    expect(log).toEqual(['begin primary']);
+    vi.advanceTimersByTime(100);
+    expect(log).toEqual(['begin primary', 'straighten']);
+  });
+
+  it('a motionless long-press stays the eyedropper; no straighten before the stroke moved', () => {
+    pc.down(at(1, 'touch', 10, 10));
+    pc.move(at(1, 'touch', 10 + HOLD_MIN_MOVE_PX - 3, 10));
+    vi.advanceTimersByTime(2000);
+    expect(log).toEqual(['begin primary', 'cancel', 'pick 19,10']);
+  });
+
+  it('respects the configured delay and the off switch, and never fires for the mouse', () => {
+    holdDelay = 800;
+    pc.down(at(1, 'pen', 0, 0));
+    pc.move(at(1, 'pen', 50, 0));
+    vi.advanceTimersByTime(700);
+    expect(log).not.toContain('straighten');
+    vi.advanceTimersByTime(100);
+    expect(log).toContain('straighten');
+    pc.up(at(1, 'pen', 50, 0));
+    log.length = 0;
+    holdDelay = 0;
+    pc.down(at(1, 'pen', 0, 0));
+    pc.move(at(1, 'pen', 50, 0));
+    vi.advanceTimersByTime(3000);
+    pc.up(at(1, 'pen', 50, 0));
+    holdDelay = 500;
+    pc.down(at(2, 'mouse', 0, 0));
+    pc.move(at(2, 'mouse', 50, 0));
+    vi.advanceTimersByTime(3000);
+    pc.up(at(2, 'mouse', 50, 0));
+    expect(log).not.toContain('straighten');
+  });
+
+  it('a second finger during the hold ends the stroke and nothing fires later', () => {
+    pc.down(at(1, 'touch', 10, 10));
+    vi.advanceTimersByTime(350);
+    pc.move(at(1, 'touch', 60, 10));
+    vi.advanceTimersByTime(200);
+    pc.down(at(2, 'touch', 200, 10));
+    vi.advanceTimersByTime(2000);
+    expect(log).toEqual(['begin primary', 'end']);
+  });
+
+  it('lifting before the delay does not straighten', () => {
+    pc.down(at(1, 'pen', 0, 0));
+    pc.move(at(1, 'pen', 50, 0));
+    vi.advanceTimersByTime(300);
+    pc.up(at(1, 'pen', 50, 0));
+    vi.advanceTimersByTime(2000);
+    expect(log).toEqual(['begin primary', 'end']);
+  });
+});
+
+describe('Shift line', () => {
+  it('passes Shift at pointerdown for mouse and pen, never for touch', () => {
+    pc.down({ ...ev(1, 'mouse', 0, 0, 0), shiftKey: true });
+    pc.up(ev(1, 'mouse', 0, 0, 10));
+    pc.down({ ...ev(2, 'pen', 0, 0, 20), shiftKey: true });
+    pc.up(ev(2, 'pen', 0, 0, 30));
+    pc.down(ev(3, 'mouse', 0, 0, 40));
+    pc.up(ev(3, 'mouse', 0, 0, 50));
+    expect(log).toEqual([
+      'begin primary shift',
+      'end',
+      'begin primary shift',
+      'end',
+      'begin primary',
+      'end',
+    ]);
   });
 });

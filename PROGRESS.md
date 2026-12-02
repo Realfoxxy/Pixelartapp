@@ -4,7 +4,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
-| 1 | Core canvas | done (v0.2.1) | Details in CHANGELOG. Not yet verified on a real tablet |
+| 1 | Core canvas | done (v0.2.2) | Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | not started | |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
@@ -31,6 +31,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Tabs only; side-by-side documents later (Phase 9).
 - No Canvas 2D fallback yet: browsers without WebGL2 show an error message.
 - Pen pressure is not used yet.
+- A second finger landing > 300 ms into a held (or snapped) stroke commits it, as for any stroke; it does not cancel.
 - No service worker yet: not usable offline (Phase 9).
 - The dev server (`npm run dev`) runs without the CSP; only the production build has it.
 
@@ -53,3 +54,6 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - e2e: `npm run test:e2e` builds `--mode e2e` (adds read-only `window.__pixelpad`, never in production) and runs Playwright with CDP multi-touch.
 - One autosave writer: Web Locks lock `pixelpad-autosave` held for the page's life. A second tab neither restores nor saves (notice + Settings say so) and takes over when the owner closes.
 - UI that shows user colors is drawn on canvas, because forced dark mode recolors CSS. The forced-dark e2e test runs full Chromium (`channel: 'chromium'`): the headless shell ignores `WebContentsForceDark`.
+- Hold-to-straighten for lines done early; Phase 13 QuickShape extends it to ellipse/rectangle/arc.
+- Settings has a manual update check until the Phase 9 service worker.
+- Settings live in localStorage (`pixelpad.settings`, schema 1, behind `SettingsStorage`): synchronous, so they apply before the first render.

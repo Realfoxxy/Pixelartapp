@@ -14,11 +14,14 @@ import {
 } from '../render/viewMath';
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
-import { useT } from '../state/settingsStore';
+import { useSettings, useT } from '../state/settingsStore';
 import { createBrushTool } from '../tools/brushTool';
 import { createEyedropperTool } from '../tools/eyedropperTool';
-import type { Tool, ToolId } from '../tools/tool';
+import type { LineInfo, Tool, ToolId } from '../tools/tool';
 import { pickColor } from '../core/pick';
+
+/** Duration of the highlight shown when hold-to-straighten snaps. */
+const SNAP_FLASH_MS = 350;
 
 const tools: Record<ToolId, Tool> = {
   pencil: createBrushTool('pencil'),
@@ -65,6 +68,26 @@ export function CanvasView() {
     let hoverX = 0;
     let hoverY = 0;
     const sp = { x: 0, y: 0 };
+    const line: LineInfo = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    let flashUntil = 0;
+
+    /** Fades the snap highlight; it follows the line's end point while it lasts. */
+    const updateFlash = () => {
+      const hl = renderer.lineHighlight;
+      if (!flashUntil) return;
+      const left = flashUntil - performance.now();
+      if (left > 0 && activeTool?.lineInfo?.(line)) {
+        hl.x0 = line.x0;
+        hl.y0 = line.y0;
+        hl.x1 = line.x1;
+        hl.y1 = line.y1;
+        hl.strength = left / SNAP_FLASH_MS;
+        requestDraw();
+      } else {
+        flashUntil = 0;
+        hl.strength = 0;
+      }
+    };
 
     const draw = () => {
       frame = 0;
@@ -72,7 +95,8 @@ export function CanvasView() {
       renderer.scale = scale;
       renderer.panX = view.panX;
       renderer.panY = view.panY;
-      renderer.grid = view.zoom >= GRID_MIN_ZOOM;
+      renderer.grid = useSettings.getState().gridVisible && view.zoom >= GRID_MIN_ZOOM;
+      updateFlash();
       // Checker squares are whole sprite pixels (>= 8 CSS px), so they line up with the grid.
       renderer.checkerSize = Math.ceil((8 * dpr) / scale) * scale;
       renderer.draw();
@@ -122,10 +146,12 @@ export function CanvasView() {
       },
       getView: () => view,
       setView,
-      beginStroke(devX, devY, variant: StrokeVariant) {
+      beginStroke(devX, devY, variant: StrokeVariant, shift) {
         const st = useEditor.getState();
         activeTool = variant === 'erase' ? tools.eraser : tools[st.tool];
         deviceToSprite(view, devX, devY, dpr, sp);
+        // Shift+click: straight line from the end of this document's previous stroke.
+        const lineFrom = shift && activeTool.straighten ? session.lastStrokePoint : null;
         activeTool.down(
           {
             session,
@@ -133,6 +159,7 @@ export function CanvasView() {
             brushSize: st.brushSize,
             brushShape: st.brushShape,
             mask: session.selection.mask,
+            lineFrom,
             onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
           },
           sp.x,
@@ -150,6 +177,22 @@ export function CanvasView() {
       cancelStroke() {
         activeTool?.cancel();
         activeTool = null;
+      },
+      holdDelayMs() {
+        const s = useSettings.getState();
+        return s.holdToStraighten ? s.holdDelayMs : 0;
+      },
+      straighten() {
+        if (!activeTool?.straighten?.()) return false;
+        renderer.lineHighlight.radius = useEditor.getState().brushSize / 2 + 0.25;
+        flashUntil = performance.now() + SNAP_FLASH_MS;
+        requestDraw();
+        try {
+          navigator.vibrate?.(12); // short haptic tick on Android
+        } catch {
+          // vibrate may be blocked by permissions policy; the highlight is enough
+        }
+        return true;
       },
       hover(devX, devY, visible) {
         hoverVisible = visible;
@@ -242,6 +285,9 @@ export function CanvasView() {
     canvas.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    const unsubSettings = useSettings.subscribe((s, prev) => {
+      if (s.gridVisible !== prev.gridVisible) requestDraw();
+    });
     const unsubTool = useEditor.subscribe((s, prev) => {
       if (hoverVisible && (s.tool !== prev.tool || s.brushSize !== prev.brushSize)) {
         updateCursor(hoverX, hoverY);
@@ -252,6 +298,7 @@ export function CanvasView() {
       activeTool?.cancel();
       pc.dispose();
       unsubTool();
+      unsubSettings();
       setViewport(null);
       offPixels();
       offStructure();

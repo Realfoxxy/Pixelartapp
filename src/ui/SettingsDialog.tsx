@@ -1,5 +1,15 @@
+import { useState } from 'react';
 import { LANGUAGES } from '../i18n';
+import { HOLD_DELAY_MAX_MS, HOLD_DELAY_MIN_MS } from '../state/settingsFormat';
 import { useSettings, useT } from '../state/settingsStore';
+import { flushAutosave } from '../state/storageStatus';
+import {
+  browserFetchText,
+  checkForUpdate,
+  reloadUrl,
+  VERSION_URL,
+  type UpdateCheckResult,
+} from '../state/updateCheck';
 import { Dialog } from './Dialog';
 import { StorageInfo } from './StorageInfo';
 
@@ -7,8 +17,12 @@ const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' } as const;
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const language = useSettings((s) => s.language);
+  const language = useSettings((s) => s.uiLanguage);
   const setLanguage = useSettings((s) => s.setLanguage);
+  const hold = useSettings((s) => s.holdToStraighten);
+  const setHold = useSettings((s) => s.setHoldToStraighten);
+  const holdDelay = useSettings((s) => s.holdDelayMs);
+  const setHoldDelay = useSettings((s) => s.setHoldDelayMs);
   return (
     <Dialog title={t('settings.title')} onClose={onClose}>
       <label className="field">
@@ -21,16 +35,93 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </select>
       </label>
+      <h3 className="section-title">{t('settings.drawing')}</h3>
+      <label className="field toggle">
+        <span>{t('settings.holdToStraighten')}</span>
+        <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} />
+      </label>
+      <label className="field">
+        <span>{t('settings.holdDelay')}</span>
+        <span className="row">
+          <input
+            type="range"
+            className="range"
+            min={HOLD_DELAY_MIN_MS}
+            max={HOLD_DELAY_MAX_MS}
+            step={50}
+            value={holdDelay}
+            disabled={!hold}
+            onChange={(e) => setHoldDelay(Number(e.target.value))}
+          />
+          <span className="mono">{t('settings.ms', { ms: holdDelay })}</span>
+        </span>
+      </label>
+      <p className="hint">{t('settings.holdHint')}</p>
       <StorageInfo />
       <p className="field">
         <span>{t('settings.version')}</span>
         <span className="mono">{__APP_VERSION__}</span>
       </p>
+      <UpdateCheck />
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>
           {t('common.close')}
         </button>
       </div>
     </Dialog>
+  );
+}
+
+function UpdateCheck() {
+  const t = useT();
+  const [state, setState] = useState<UpdateCheckResult | 'checking' | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const check = async () => {
+    setState('checking');
+    setState(await checkForUpdate(__APP_VERSION__, VERSION_URL, browserFetchText));
+  };
+  const reload = async (version: string) => {
+    setReloading(true);
+    try {
+      await flushAutosave();
+    } finally {
+      location.replace(reloadUrl(location.href, version));
+    }
+  };
+  return (
+    <div aria-live="polite">
+      <div className="field">
+        <span>
+          {state === 'checking' && t('update.checking')}
+          {state !== null && state !== 'checking' && state.kind === 'latest' && t('update.latest')}
+          {state !== null &&
+            state !== 'checking' &&
+            state.kind === 'available' &&
+            t('update.available', { version: state.version })}
+          {state !== null && state !== 'checking' && state.kind === 'error' && (
+            <span className="error-text">{t('update.error')}</span>
+          )}
+        </span>
+        {state !== null && state !== 'checking' && state.kind === 'available' ? (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={reloading}
+            onClick={() => void reload(state.version)}
+          >
+            {t('update.reload')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            disabled={state === 'checking'}
+            onClick={() => void check()}
+          >
+            {t('update.check')}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

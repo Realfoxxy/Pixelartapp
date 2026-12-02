@@ -15,8 +15,17 @@ export interface ToolContext {
   brushShape: BrushShape;
   /** Selection mask (sprite-sized) or null for the whole canvas. */
   mask: Uint8Array | null;
+  /** Shift+click: draw a straight line from this point (sprite px) instead of a freehand stroke. */
+  lineFrom?: { x: number; y: number } | null;
   /** Eyedropper result: sets the color the stroke variant targets (primary or secondary). */
   onPickColor?: (color: Rgba) => void;
+}
+
+export interface LineInfo {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 /** Options a tool exposes in the UI. */
@@ -38,6 +47,14 @@ export interface Tool {
   up(): void;
   /** Aborts the stroke: pixels restored, no undo step. */
   cancel(): void;
+  /**
+   * Hold-to-straighten: replaces the freehand stroke so far with a straight line from the stroke
+   * start to the current point; later move() calls move the end point. Returns false if the
+   * tool has no line mode (or is already in it).
+   */
+  straighten?(): boolean;
+  /** Current straight line (sprite px) into `out`; false when not in line mode. */
+  lineInfo?(out: LineInfo): boolean;
   /** Preview overlay: brush footprint in sprite pixels around (x, y). */
   preview(x: number, y: number, size: number): { x: number; y: number; w: number; h: number };
 }

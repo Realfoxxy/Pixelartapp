@@ -493,3 +493,11 @@ select {
   height: 24px;
   accent-color: var(--accent);
 }
+
+.range {
+  width: 9rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: var(--accent);
+}

@@ -59,6 +59,12 @@ export const FitIcon = () => (
     <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
   </Icon>
 );
+export const GridIcon = () => (
+  <Icon>
+    <path d="M4 4h16v16H4z" />
+    <path d="M9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" />
+  </Icon>
+);
 export const NewIcon = () => (
   <Icon>
     <path d="M6 3h8l4 4v14H6z" />

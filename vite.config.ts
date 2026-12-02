@@ -38,10 +38,25 @@ function cspMetaTag(): Plugin {
   };
 }
 
+/** Emits version.json for the in-app "Check for updates" (fetched with cache: 'no-store'). */
+function versionJson(): Plugin {
+  return {
+    name: 'pixelpad-version-json',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: pkg.version }),
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command, isPreview }) => ({
   // GitHub Pages serves the app from /<repo-name>/.
   base: command === 'build' || isPreview ? '/Pixelartapp/' : '/',
-  plugins: [react(), cspMetaTag()],
+  plugins: [react(), cspMetaTag(), versionJson()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

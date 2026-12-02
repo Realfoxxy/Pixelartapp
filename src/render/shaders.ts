@@ -8,7 +8,7 @@ void main() {
 
 /**
  * uMode 0: background + checkerboard, 1: layer (texelFetch, no filtering at all),
- * 2: overlay (pixel grid + brush cursor). Layers are straight alpha; blending is
+ * 2: overlay (pixel grid + brush cursor + straight-line highlight). Layers are straight alpha; blending is
  * SRC_ALPHA / ONE_MINUS_SRC_ALPHA onto an opaque framebuffer.
  */
 export const FRAGMENT_SHADER = `#version 300 es
@@ -24,6 +24,8 @@ uniform float uOpacity;
 uniform float uChecker;
 uniform int uGrid;
 uniform vec4 uCursor;
+uniform vec4 uLine;
+uniform vec2 uLineStyle;
 out vec4 outColor;
 
 void main() {
@@ -56,6 +58,17 @@ void main() {
     bool inInner = frag.x >= cmin.x + 1.0 && frag.y >= cmin.y + 1.0 && frag.x < cmax.x - 1.0 && frag.y < cmax.y - 1.0;
     if (inOuter && !inBox) { outColor = vec4(0.0, 0.0, 0.0, 0.85); return; }
     if (inBox && !inInner) { outColor = vec4(1.0, 1.0, 1.0, 0.85); return; }
+  }
+  // Hold-to-straighten flash: tint whole sprite pixels near the line segment.
+  if (uLineStyle.y > 0.0 && inside) {
+    vec2 cell = floor(sp) + 0.5;
+    vec2 a = uLine.xy + 0.5;
+    vec2 ab = uLine.zw + 0.5 - a;
+    float t = clamp(dot(cell - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+    if (length(cell - (a + ab * t)) <= uLineStyle.x) {
+      outColor = vec4(0.25, 0.8, 1.0, 0.6 * uLineStyle.y);
+      return;
+    }
   }
   if (uGrid == 1 && inside) {
     vec2 f = local - floor(sp) * uScale;
