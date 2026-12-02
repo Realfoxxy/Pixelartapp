@@ -5,7 +5,7 @@ import { collectErrors, expect, hook, openApp, spriteToClient } from './helpers'
 /** Loses and restores the real WebGL2 context of the viewport via WEBGL_lose_context. */
 const loseContext = (page: import('@playwright/test').Page) =>
   page.evaluate(() => {
-    const gl = document.querySelector('canvas.canvas')!.getContext('webgl2')!;
+    const gl = document.querySelector<HTMLCanvasElement>('canvas.canvas')!.getContext('webgl2')!;
     const ext = gl.getExtension('WEBGL_lose_context')!;
     (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
     ext.loseContext();
@@ -17,7 +17,11 @@ const restoreContext = async (page: import('@playwright/test').Page) => {
     (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext(),
   );
   await page.waitForFunction(
-    () => !document.querySelector('canvas.canvas')!.getContext('webgl2')!.isContextLost(),
+    () =>
+      !document
+        .querySelector<HTMLCanvasElement>('canvas.canvas')!
+        .getContext('webgl2')!
+        .isContextLost(),
   );
   await page.waitForTimeout(150); // one animation frame or two
 };
