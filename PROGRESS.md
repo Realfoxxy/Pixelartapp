@@ -5,7 +5,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
 | 1 | Core canvas | done (v0.2.6) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
-| 2 | Drawing tools | not started | |
+| 2 | Drawing tools | done (v0.3.0) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
 | 5 | Animation | not started | |
@@ -27,7 +27,9 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Autosave needs OPFS sync access handles (Chrome/Edge 108+, Safari 16.4+, Firefox 111+); Firefox private windows: autosave off (shown in Settings).
 - Undo history is not saved; only the document is restored after reload.
 - Animated GIF/WebP open as the first frame only (frames in Phase 8A). GIF/JPEG/WebP need WebGL2 in workers (OffscreenCanvas); PNG always works.
-- No selection tools or selection overlay yet (Phase 6); the mask exists and is honoured.
+- Selection: only Rectangle select (Phase 6 brings the full toolset); outline is static dashes (no marching animation, saves battery).
+- Shading ink uses its own shade ramp in Tool options until palettes exist (Phase 3 will offer palette ramps).
+- Spray, Hand, Zoom: no touch long-press eyedropper (a still finger sprays / navigates).
 - Tabs only; side-by-side documents later (Phase 9).
 - No Canvas 2D fallback yet: browsers without WebGL2 show an error message.
 - Pen pressure is not used yet.
@@ -37,7 +39,6 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Download fallback (no "Save as" picker, e.g. Firefox, Android) counts as saved once the download starts; the app cannot confirm the user kept it.
 - Reminder banner dismissal lasts for the current app run only (returns after a reload, as a banner).
 - Ctrl+1, Ctrl+PageUp/PageDown: in a normal Chrome tab the browser may switch tabs first; they work in the installed app window.
-
 - Laptop trackpad pinch arrives as Ctrl+wheel, so on a trackpad it now changes the brush size instead of zooming (use the zoom buttons, + / - or plain two-finger scroll).
 
 ## Decisions
@@ -45,7 +46,12 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - TypeScript 6.0.3, not 7.0.2: typescript-eslint 8.74 supports TS < 6.1 only. Revisit when it supports 7.
 - Strict CSP is a meta tag injected into the production build only; `scripts/check-csp.mjs` runs after every build and fails on a missing CSP, inline script/style, eval or a wrong base path.
 - Pixels: Uint32 little-endian (memory bytes R,G,B,A), straight alpha. Only `src/core/color.ts` packs/unpacks.
-- Pencil writes the color exactly (replace, no alpha blending). Blend modes to be decided in Phase 2.
+- Ink: Simple = exact replace (old Pencil behaviour), Alpha = source-over, Lock alpha, Shading. Ink is computed from the stroke-start snapshot (`Painter` in `src/core/painter.ts`), so a pixel painted twice in one stroke changes once.
+- Tools redraw whole shapes from the stroke snapshot on every move (preview = final pixels, one undo step). Curve/Polygon stay pending via `session.pendingEdit`; undo/Esc cancels, Enter/tool or tab switch commits.
+- Pixel-perfect applies only to 1 px brushes. "Even out steps" = greedy runs within 1 px of their chord redrawn with even step lengths, at stroke end (Pencil) or live (Line/Curve).
+- Bucket fills on release (so a long-press can still cancel it); worker above 512x512 px; stale worker results are dropped.
+- Line snap: 2:1 / 1:2 lines span whole steps (2k x k px), so steps are exactly even.
+- Tool options persist in settings schema 4 (`toolOptions`, validated by `sanitizeToolOptions`); brush size/shape stay per app run.
 - Zoom is an integer 1–64x; each sprite pixel is round(zoom × devicePixelRatio) device pixels, so pixels stay equal-sized on fractional DPR.
 - Gestures: a 2nd finger within 300 ms of a 1-finger stroke cancels it (pixels restored, no undo step); later it commits it. Taps count only if ≤ 300 ms and ≤ 10 CSS px movement.
 - Checkerboard squares are whole sprite pixels (≥ 8 CSS px), aligned with the grid.
@@ -61,8 +67,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - e2e: `npm run test:e2e` builds `--mode e2e` (adds read-only `window.__pixelpad`, never in production) and runs Playwright with CDP multi-touch.
 - One autosave writer: Web Locks lock `pixelpad-autosave` held for the page's life. A second tab neither restores nor saves (notice + Settings say so) and takes over when the owner closes.
 - UI that shows user colors is drawn on canvas, because forced dark mode recolors CSS. The forced-dark e2e test runs full Chromium (`channel: 'chromium'`): the headless shell ignores `WebContentsForceDark`.
-- Hold-to-straighten for lines done early; Phase 13 QuickShape extends it to ellipse/rectangle/arc.
-- Settings has a manual update check until the Phase 9 service worker.
+- Hold-to-straighten for lines done early; Phase 13 QuickShape extends it to ellipse/rectangle/arc. Manual update check in Settings until the Phase 9 service worker.
 - All panels go through the layout system - UI LAYOUT RULE. Own code (dockview / flexlayout-react: larger than the feature, weak touch). Layouts in settings schema 2; auto-collapse is derived at render, never saved. Edit layout mode is not saved (always starts off).
 - Settings live in localStorage (`pixelpad.settings`, schema 1, behind `SettingsStorage`): synchronous, so they apply before the first render.
 - A second finger during a hold-to-straighten (held or snapped) commits the stroke like any other stroke (> 300 ms in); it never cancels. Phase 13 QuickShape will use a second finger to constrain shapes (perfect circle/square), so a second finger must not cancel strokes.

@@ -2,6 +2,44 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-02
+
+Phase 2: drawing tools.
+
+### Added
+- Tools: Line (angle snap: 15° steps plus exact 1:1, 2:1, 1:2 pixel-art ratios), Curve (cubic
+  Bezier; after the drag it stays pending with 4 handles to bend it; Commit / Enter / tool
+  switch commits, Cancel / Esc / undo discards), Rectangle and Ellipse (outline or filled, from
+  corner or centre, perfect square/circle; Zingl's integer ellipse), Contour (freehand filled
+  shape), Polygon (tap vertices; tap the first one or Commit), Paint bucket (contiguous scanline
+  fill or global, tolerance 0–255, 4/8-connectivity, sample all layers; in a worker on canvases
+  over 512x512), Spray (radius, density; keeps spraying while held), Hand and Zoom (tap / drag
+  zoom), Rectangle select (drag selects, tap deselects; Ctrl+A select all, Ctrl+D deselect).
+- Eyedropper option: current layer or merged image (long-press uses it too).
+- Ink modes: Simple (exact), Alpha compositing, Lock alpha, Shading (steps along a shade ramp
+  set in the options bar: primary one step up, secondary one step down). Ink is computed from
+  the stroke-start pixels, so overlapping stamps never blend or shade twice.
+- Pixel-perfect mode (on by default, 1 px brushes, toolbar toggle, Shift+P): removes L-shaped
+  doubles while drawing; optional strength "also even out steps" redraws nearly straight
+  staircases with even steps when the stroke ends; per tool (Pencil, Eraser, Line, Curve).
+- Line brush with angle (0–179°) next to square and round.
+- "Tool options" panel (context toolbar, in the layout system, bottom zone by default): the
+  options of the current tool, wrapping rows of 44 px controls, Commit/Cancel for pending
+  shapes. Tool options are saved (settings schema 4, migration from 3).
+- Selection outline (dashed) and selection-drag rectangle; curve/polygon handles on the canvas.
+- Shortcuts: L line, Shift+L curve, U rectangle, Shift+U ellipse, O contour, Shift+O polygon,
+  G bucket, Shift+S spray, H hand, Z zoom, M rectangle select, Shift+P pixel-perfect,
+  Shift+F shape fill. New "Select" group in the shortcut help.
+
+### Changed
+- Every tool previews live while dragging (the preview is the final pixels), commits ONE undo
+  step and is clipped to the selection; the bucket fill stops at the selection border.
+- Brush size and shape moved from the Tools panel to the Tool options panel; the Tools panel is a
+  grid of all tools (default width 104 px: two columns).
+- Shape tools redraw once per pointer event instead of once per coalesced sample.
+- No long-press eyedropper while Spray, Hand or Zoom is the current tool.
+- Esc / Enter also cancel / commit a pending Curve or Polygon.
+
 ## [0.2.6] - 2026-12-02
 
 ### Changed
