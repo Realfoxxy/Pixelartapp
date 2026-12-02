@@ -40,11 +40,14 @@ export function CanvasView() {
     }
     const view = session.view;
     const sprite = session.sprite;
-    const cel = session.activeCel;
-    const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
-    renderer.setLayers(sprite.width, sprite.height, [
-      { image: cel.image, visible: layer.visible, opacity: layer.opacity },
-    ]);
+    const bindLayers = () => {
+      const cel = session.activeCel;
+      const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
+      renderer.setLayers(sprite.width, sprite.height, [
+        { image: cel.image, visible: layer.visible, opacity: layer.opacity },
+      ]);
+    };
+    bindLayers();
 
     let dpr = window.devicePixelRatio || 1;
     let rectLeft = 0;
@@ -170,6 +173,13 @@ export function CanvasView() {
     ro.observe(wrap);
     measure();
 
+    // Canvas Size (and later layer/frame edits) replace cels: rebuild textures and refit.
+    const offStructure = session.onStructure(() => {
+      activeTool?.cancel();
+      activeTool = null;
+      bindLayers();
+      fit();
+    });
     const offPixels = session.onPixels((image, rect) => {
       renderer.invalidate(image, rect);
       requestDraw();
@@ -231,6 +241,7 @@ export function CanvasView() {
       unsubTool();
       setViewport(null);
       offPixels();
+      offStructure();
       ro.disconnect();
       if (frame) cancelAnimationFrame(frame);
       canvas.removeEventListener('pointerdown', onDown);

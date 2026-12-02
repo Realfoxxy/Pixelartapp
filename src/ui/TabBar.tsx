@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { isSpriteBlank } from '../core/sprite';
 import type { DocumentSession } from '../state/documentSession';
-import { useDocuments, useEditor } from '../state/editorStore';
+import { useDocuments, useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CloseIcon } from './icons';
@@ -14,6 +14,7 @@ export function TabBar() {
   const close = useEditor((s) => s.closeDocument);
   const [confirming, setConfirming] = useState<DocumentSession | null>(null);
   const active = docs.active;
+  useSessionRevision(active); // size label follows Canvas Size / undo
 
   const requestClose = (doc: DocumentSession) => {
     if (isSpriteBlank(doc.sprite) && !doc.history.canUndo) close(doc.id);

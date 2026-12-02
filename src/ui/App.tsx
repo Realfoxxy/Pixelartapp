@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CanvasView } from './CanvasView';
+import { CanvasSizeDialog } from './CanvasSizeDialog';
 import { ColorPanel } from './color/ColorPanel';
 import { ExportDialog } from './ExportDialog';
 import { fileErrorMessage } from './fileErrorMessage';
@@ -15,7 +16,7 @@ import { useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
 
 export function App() {
-  const [dialog, setDialog] = useState<'settings' | 'new' | 'export' | null>(null);
+  const [dialog, setDialog] = useState<'settings' | 'new' | 'export' | 'canvasSize' | null>(null);
   const [colorsOpen, setColorsOpen] = useState(
     () => window.matchMedia('(min-width: 701px)').matches,
   );
@@ -29,6 +30,7 @@ export function App() {
         onNew={() => setDialog('new')}
         onOpen={() => void openImage.open()}
         onExport={() => setDialog('export')}
+        onCanvasSize={() => setDialog('canvasSize')}
         onSettings={() => setDialog('settings')}
         colorsOpen={colorsOpen}
         onToggleColors={() => setColorsOpen((o) => !o)}
@@ -40,6 +42,7 @@ export function App() {
         {colorsOpen && <ColorPanel />}
       </main>
       {dialog === 'new' && <NewSpriteDialog onClose={() => setDialog(null)} />}
+      {dialog === 'canvasSize' && <CanvasSizeDialog onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
       {openImage.error !== null && (
         <MessageDialog

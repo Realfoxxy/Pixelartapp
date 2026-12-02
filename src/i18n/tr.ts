@@ -82,4 +82,25 @@ export const tr: Record<StringKey, string> = {
   'restore.failedTitle': "Bazı sprite'lar geri yüklenemedi",
   'restore.failedBody':
     'Otomatik kaydedilmiş {count} sprite okunamadı. Depolamada olduğu gibi bırakıldılar.',
+  'image.canvasSize': 'Tuval boyutu',
+  'canvasSize.title': 'Tuval boyutu',
+  'canvasSize.current': 'Mevcut boyut',
+  'canvasSize.keepRatio': 'Oranı koru',
+  'canvasSize.anchor': 'Sabitleme noktası',
+  'canvasSize.anchorCell': 'Sabitleme: {pos}',
+  'canvasSize.hint':
+    'Büyütmek şeffaf piksel ekler; küçültmek kırpar. Tüm katmanlara, karelere ve seçime uygulanır. Tek adımda geri alınır.',
+  'canvasSize.memoryTitle': 'Büyük sprite',
+  'canvasSize.memoryBody':
+    'Bu boyut yaklaşık {mb} MB bellek gerektirir. Mobil tarayıcılar {limit} MB üzerinde sekmeyi kapatabilir. Devam edilsin mi?',
+  'common.apply': 'Uygula',
+  'anchor.0': 'sol üst',
+  'anchor.1': 'üst',
+  'anchor.2': 'sağ üst',
+  'anchor.3': 'sol',
+  'anchor.4': 'orta',
+  'anchor.5': 'sağ',
+  'anchor.6': 'sol alt',
+  'anchor.7': 'alt',
+  'anchor.8': 'sağ alt',
 };

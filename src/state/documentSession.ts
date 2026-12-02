@@ -1,7 +1,9 @@
 import { UndoHistory } from '../commands/history';
 import { StrokeRecorder } from '../commands/strokeRecorder';
 import type { Command } from '../commands/command';
+import { CanvasSizeCommand, captureCanvas } from '../commands/canvasSizeCommand';
 import { SetSelectionCommand } from '../commands/selectionCommand';
+import { resizeCanvas, type Anchor } from '../core/canvasSize';
 import type { PixelImage } from '../core/image';
 import type { Rect } from '../core/rect';
 import { noSelection, type Selection } from '../core/selection';
@@ -27,6 +29,7 @@ export interface ViewState {
 
 export type PixelsListener = (image: PixelImage, rect: Rect) => void;
 export type ChangeListener = () => void;
+export type StructureListener = () => void;
 
 /**
  * One open document: its sprite, its own undo history, view and (later) selection.
@@ -49,6 +52,7 @@ export class DocumentSession {
 
   private pixelListeners = new Set<PixelsListener>();
   private changeListeners = new Set<ChangeListener>();
+  private structureListeners = new Set<StructureListener>();
 
   constructor(
     public name: string,
@@ -79,6 +83,12 @@ export class DocumentSession {
     return () => this.changeListeners.delete(fn);
   }
 
+  /** Called when the sprite size changes or cels are replaced (views rebuild textures). */
+  onStructure(fn: StructureListener): () => void {
+    this.structureListeners.add(fn);
+    return () => this.structureListeners.delete(fn);
+  }
+
   /** Tell views that pixels inside `rect` of `image` changed. */
   emitPixels(image: PixelImage, rect: Rect): void {
     for (const fn of this.pixelListeners) fn(image, rect);
@@ -91,6 +101,7 @@ export class DocumentSession {
 
   private emitCommand(cmd: Command | undefined): void {
     if (!cmd) return;
+    if (cmd.structural) for (const fn of this.structureListeners) fn();
     if (cmd.dirty) this.emitPixels(cmd.dirty.image as PixelImage, cmd.dirty.rect);
     this.emitChange();
   }
@@ -113,6 +124,15 @@ export class DocumentSession {
     const prev = this.selection;
     if (prev.mask === null && next.mask === null) return;
     this.execute(new SetSelectionCommand(label, this, prev, next));
+  }
+
+  /** Canvas Size: all layers, frames and the selection; one undo step. */
+  resizeCanvas(width: number, height: number, anchor: Anchor): void {
+    if (this.recorder.active) return;
+    if (width === this.sprite.width && height === this.sprite.height && anchor === 4) return;
+    const before = captureCanvas(this);
+    const after = resizeCanvas(this.sprite, this.selection, width, height, anchor);
+    this.execute(new CanvasSizeCommand('Canvas size', this, before, after));
   }
 
   undo(): void {

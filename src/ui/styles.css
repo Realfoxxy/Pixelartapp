@@ -485,3 +485,18 @@ select {
 .error-text {
   color: var(--danger);
 }
+.anchor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, var(--touch));
+  gap: 4px;
+}
+.anchor-cell {
+  padding: 0;
+  font-size: 1.1rem;
+  border-color: var(--border);
+}
+.toggle input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--accent);
+}

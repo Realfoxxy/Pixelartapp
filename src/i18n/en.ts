@@ -79,6 +79,27 @@ export const en = {
   'restore.failedTitle': 'Some sprites could not be restored',
   'restore.failedBody':
     '{count} autosaved sprite(s) could not be read. They were left untouched in storage.',
+  'image.canvasSize': 'Canvas size',
+  'canvasSize.title': 'Canvas size',
+  'canvasSize.current': 'Current size',
+  'canvasSize.keepRatio': 'Keep ratio',
+  'canvasSize.anchor': 'Anchor',
+  'canvasSize.anchorCell': 'Anchor {pos}',
+  'canvasSize.hint':
+    'Enlarging adds transparent pixels; shrinking crops. Applies to all layers, frames and the selection. One undo step.',
+  'canvasSize.memoryTitle': 'Large sprite',
+  'canvasSize.memoryBody':
+    'This size needs about {mb} MB of memory. Mobile browsers may close the tab above {limit} MB. Continue?',
+  'common.apply': 'Apply',
+  'anchor.0': 'top left',
+  'anchor.1': 'top',
+  'anchor.2': 'top right',
+  'anchor.3': 'left',
+  'anchor.4': 'center',
+  'anchor.5': 'right',
+  'anchor.6': 'bottom left',
+  'anchor.7': 'bottom',
+  'anchor.8': 'bottom right',
 } as const;
 
 export type StringKey = keyof typeof en;

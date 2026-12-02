@@ -2,6 +2,7 @@ import { cssColor } from './color/cssColor';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import {
+  CanvasSizeIcon,
   ExportIcon,
   FitIcon,
   NewIcon,
@@ -17,6 +18,7 @@ export function TopBar({
   onNew,
   onOpen,
   onExport,
+  onCanvasSize,
   onSettings,
   colorsOpen,
   onToggleColors,
@@ -24,6 +26,7 @@ export function TopBar({
   onNew: () => void;
   onOpen: () => void;
   onExport: () => void;
+  onCanvasSize: () => void;
   onSettings: () => void;
   colorsOpen: boolean;
   onToggleColors: () => void;
@@ -61,6 +64,15 @@ export function TopBar({
         onClick={onExport}
       >
         <ExportIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('image.canvasSize')}
+        aria-label={t('image.canvasSize')}
+        onClick={onCanvasSize}
+      >
+        <CanvasSizeIcon />
       </button>
       <span className="sep" />
       <button

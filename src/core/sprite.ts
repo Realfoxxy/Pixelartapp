@@ -26,8 +26,9 @@ export interface Cel {
 }
 
 export interface Sprite {
-  readonly width: number;
-  readonly height: number;
+  /** Changed only by canvas-size commands. */
+  width: number;
+  height: number;
   readonly colorMode: ColorMode;
   layers: Layer[];
   frames: Frame[];
