@@ -3,15 +3,17 @@ import { FileError } from '../io/errors';
 import { zlibCompress, zlibInflateCapped } from '../io/zlib';
 
 /**
- * PixelPad project file (".pxp"). Layout (little-endian):
+ * PixelPad project file (".pixelpad"; the same bytes are used for autosave). Layout (little-endian):
  *   "PXPD" | u16 schemaVersion | u16 0 | u32 rawLength | zlib(raw)
  *   raw = u32 jsonLength | JSON (UTF-8) | binary blobs (cel pixels, selection mask)
  * The JSON carries `schemaVersion` too. Older versions are upgraded by MIGRATIONS on load;
  * files from a newer app version are refused (never partially read).
  */
-export const PROJECT_SCHEMA_VERSION = 1;
+export const PROJECT_SCHEMA_VERSION = 2;
+export const PROJECT_FILE_EXTENSION = 'pixelpad';
 const MAGIC = 0x44505850; // "PXPD"
 const HEADER = 12;
+export const PROJECT_HEADER_BYTES = HEADER;
 /** Cap on decompressed size (hostile files, mobile memory). */
 export const MAX_PROJECT_RAW_BYTES = 1024 * 1024 * 1024;
 
@@ -37,16 +39,28 @@ export interface ProjectSnapshot {
   view: { zoom: number; panX: number; panY: number };
   activeLayer: number;
   activeFrame: number;
+  /** Project-file status (schema 2+): when last saved to a file, and since when changed after. */
+  fileStatus: FileStatus;
 }
+
+export interface FileStatus {
+  /** Time (ms since epoch) of the last save to a .pixelpad file; null = never. */
+  savedAt: number | null;
+  /** First change not yet saved to a file (ms since epoch); null = no such change. */
+  dirtySince: number | null;
+}
+
+/** Progress callback: fraction done, 0–1. */
+export type Progress = (fraction: number) => void;
 
 interface BlobRef {
   offset: number;
   length: number;
 }
 
-/** JSON part of schema v1. */
-interface ProjectJsonV1 {
-  schemaVersion: 1;
+/** JSON part of schema v2 (v1 = the same without `fileStatus`). */
+interface ProjectJsonV2 {
+  schemaVersion: 2;
   app: 'pixelpad';
   document: { id: string; name: string };
   sprite: {
@@ -67,6 +81,7 @@ interface ProjectJsonV1 {
   selection: BlobRef | null;
   view: { zoom: number; panX: number; panY: number };
   active: { layer: number; frame: number };
+  fileStatus: FileStatus;
 }
 
 type Migration = (json: Record<string, unknown>) => Record<string, unknown>;
@@ -75,7 +90,10 @@ type Migration = (json: Record<string, unknown>) => Record<string, unknown>;
  * MIGRATIONS[n] upgrades the JSON of schema n to schema n + 1. Every format change adds one entry
  * plus a test that opens a file saved by the older version (see projectFormat.test.ts).
  */
-export const MIGRATIONS: Record<number, Migration> = {};
+export const MIGRATIONS: Record<number, Migration> = {
+  // 1 -> 2 (0.2.4): project-file status did not exist; v1 data was never saved to a file.
+  1: (j) => ({ ...j, fileStatus: { savedAt: null, dirtySince: null } }),
+};
 
 export function migrateProjectJson(
   json: Record<string, unknown>,
@@ -92,7 +110,10 @@ export function migrateProjectJson(
   return out;
 }
 
-export async function encodeProject(s: ProjectSnapshot): Promise<Uint8Array> {
+export async function encodeProject(
+  s: ProjectSnapshot,
+  onProgress?: Progress,
+): Promise<Uint8Array> {
   let offset = 0;
   const blobs: Uint8Array[] = [];
   const add = (b: Uint8Array): BlobRef => {
@@ -101,8 +122,8 @@ export async function encodeProject(s: ProjectSnapshot): Promise<Uint8Array> {
     offset += b.byteLength;
     return ref;
   };
-  const json: ProjectJsonV1 = {
-    schemaVersion: 1,
+  const json: ProjectJsonV2 = {
+    schemaVersion: 2,
     app: 'pixelpad',
     document: { id: s.id, name: s.name },
     sprite: {
@@ -124,6 +145,7 @@ export async function encodeProject(s: ProjectSnapshot): Promise<Uint8Array> {
     selection: s.selection ? add(s.selection) : null,
     view: { ...s.view },
     active: { layer: s.activeLayer, frame: s.activeFrame },
+    fileStatus: { savedAt: s.fileStatus.savedAt, dirtySince: s.fileStatus.dirtySince },
   };
   const jsonBytes = new TextEncoder().encode(JSON.stringify(json));
   const lenBytes = new Uint8Array(4);
@@ -133,7 +155,12 @@ export async function encodeProject(s: ProjectSnapshot): Promise<Uint8Array> {
   const z = await zlibCompress(async (push) => {
     await push(lenBytes);
     await push(jsonBytes);
-    for (const b of blobs) await push(b.slice());
+    let done = 4 + jsonBytes.length;
+    for (const b of blobs) {
+      await push(b.slice());
+      done += b.byteLength;
+      onProgress?.(done / rawLength);
+    }
   });
   const out = new Uint8Array(HEADER + z.length);
   const dv = new DataView(out.buffer);
@@ -150,17 +177,38 @@ const fail = (why: string): never => {
   throw new FileError('corrupt', why);
 };
 
-/** Parses and validates a project file (treated as hostile input). */
-export async function decodeProject(bytes: Uint8Array): Promise<ProjectSnapshot> {
+/** True if `bytes` starts with the project-file magic (used to route dropped/opened files). */
+export function isProjectFile(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 4 &&
+    new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) === MAGIC
+  );
+}
+
+/**
+ * Validates the 12-byte header without decompressing anything. `rawLength` is an upper bound of
+ * the memory the decoded project needs (inflation stops there), so callers can warn first.
+ */
+export function readProjectHeader(bytes: Uint8Array): { version: number; rawLength: number } {
   if (bytes.length < HEADER) fail('project too short');
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (dv.getUint32(0, true) !== MAGIC) throw new FileError('unsupported-format', 'not a project');
   const version = dv.getUint16(4, true);
   if (version > PROJECT_SCHEMA_VERSION) throw new FileError('newer-version', `schema ${version}`);
   if (version < 1) fail('bad schema version');
+  if (dv.getUint16(6, true) !== 0) fail('bad header');
   const rawLength = dv.getUint32(8, true);
   if (rawLength < 4 || rawLength > MAX_PROJECT_RAW_BYTES) fail('bad raw length');
-  const raw = await zlibInflateCapped([bytes.subarray(HEADER)], rawLength);
+  return { version, rawLength };
+}
+
+/** Parses and validates a project file (treated as hostile input). */
+export async function decodeProject(
+  bytes: Uint8Array,
+  onProgress?: Progress,
+): Promise<ProjectSnapshot> {
+  const { version, rawLength } = readProjectHeader(bytes);
+  const raw = await zlibInflateCapped([bytes.subarray(HEADER)], rawLength, onProgress);
   const rdv = new DataView(raw.buffer);
   const jsonLength = rdv.getUint32(0, true);
   if (4 + jsonLength > raw.length) fail('JSON length out of range');
@@ -176,7 +224,7 @@ export async function decodeProject(bytes: Uint8Array): Promise<ProjectSnapshot>
   const j = migrateProjectJson(
     parsed as Record<string, unknown>,
     version,
-  ) as unknown as ProjectJsonV1;
+  ) as unknown as ProjectJsonV2;
   const blobBase = 4 + jsonLength;
   const blob = (ref: BlobRef | undefined, expected: number): Uint8Array => {
     if (!ref || !isInt(ref.offset, 0, rawLength) || ref.length !== expected)
@@ -187,12 +235,18 @@ export async function decodeProject(bytes: Uint8Array): Promise<ProjectSnapshot>
   };
 
   const sp = j.sprite;
-  if (!sp || !isValidSpriteSize(sp.width, sp.height)) fail('bad sprite size');
+  if (!sp || typeof sp !== 'object') fail('bad sprite');
+  const overLimits = (why: string): never => {
+    throw new FileError('over-limits', why);
+  };
+  if (isInt(sp.width, 1, 0xffffffff) && isInt(sp.height, 1, 0xffffffff)) {
+    if (!isValidSpriteSize(sp.width, sp.height)) overLimits('sprite size');
+  } else fail('bad sprite size');
   if (sp.colorMode !== 'rgba') throw new FileError('unsupported-format', 'color mode');
-  if (!Array.isArray(sp.layers) || sp.layers.length < 1 || sp.layers.length > MAX_LAYERS)
-    fail('bad layers');
-  if (!Array.isArray(sp.frames) || sp.frames.length < 1 || sp.frames.length > MAX_FRAMES)
-    fail('bad frames');
+  if (!Array.isArray(sp.layers) || sp.layers.length < 1) fail('bad layers');
+  if (sp.layers.length > MAX_LAYERS) overLimits('layers');
+  if (!Array.isArray(sp.frames) || sp.frames.length < 1) fail('bad frames');
+  if (sp.frames.length > MAX_FRAMES) overLimits('frames');
   if (!Array.isArray(sp.cels) || sp.cels.length > sp.layers.length * sp.frames.length)
     fail('bad cels');
   const layers = sp.layers.map((l) => {
@@ -243,6 +297,9 @@ export async function decodeProject(bytes: Uint8Array): Promise<ProjectSnapshot>
       : { zoom: 1, panX: 0, panY: 0 };
   const doc = j.document;
   if (!doc || typeof doc.id !== 'string' || typeof doc.name !== 'string') fail('bad document');
+  const fs = j.fileStatus as Partial<FileStatus> | null | undefined;
+  const time = (t: unknown): number | null =>
+    typeof t === 'number' && Number.isFinite(t) && t >= 0 ? t : null;
   return {
     id: doc.id.slice(0, 64),
     name: doc.name.slice(0, 200),
@@ -256,5 +313,9 @@ export async function decodeProject(bytes: Uint8Array): Promise<ProjectSnapshot>
     view,
     activeLayer: isInt(j.active?.layer, 0, layers.length - 1) ? j.active.layer : 0,
     activeFrame: isInt(j.active?.frame, 0, frames.length - 1) ? j.active.frame : 0,
+    fileStatus: {
+      savedAt: time(fs && typeof fs === 'object' ? fs.savedAt : null),
+      dirtySince: time(fs && typeof fs === 'object' ? fs.dirtySince : null),
+    },
   };
 }

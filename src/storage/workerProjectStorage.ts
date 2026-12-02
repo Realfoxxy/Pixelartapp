@@ -24,3 +24,18 @@ export const workerProjectStorage: ProjectStorage = {
   writeWorkspace: (ws) => rpc.call('writeWorkspace', ws),
   readAll: () => rpc.call('readAll', undefined as never),
 };
+
+/** .pixelpad encode/decode, done in the storage worker (never on the UI thread). */
+export const projectFileCodec = {
+  /** Takes ownership of the snapshot's cel buffers (they are transferred). */
+  encode: (snapshot: ProjectSnapshot, onProgress?: (f: number) => void): Promise<Uint8Array> =>
+    rpc.call(
+      'encodeProjectFile',
+      { snapshot },
+      snapshot.cels.map((c) => c.pixels.buffer as ArrayBuffer),
+      onProgress,
+    ),
+  /** Takes ownership of `bytes` (transferred). Rejects with a FileError on any bad input. */
+  decode: (bytes: Uint8Array, onProgress?: (f: number) => void): Promise<ProjectSnapshot> =>
+    rpc.call('decodeProjectFile', { bytes }, [bytes.buffer as ArrayBuffer], onProgress),
+};

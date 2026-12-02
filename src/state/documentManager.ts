@@ -87,7 +87,7 @@ export class DocumentManager {
     const d = this.get(id);
     if (!d || d.name === name) return;
     d.name = name;
-    d.contentVersion++;
+    d.markChanged();
     this.emit();
   }
 }

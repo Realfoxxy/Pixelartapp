@@ -910,3 +910,47 @@ select {
   cursor: default;
   outline: none;
 }
+.progress {
+  flex: 1;
+  width: 100%;
+  min-width: 200px;
+  height: 12px;
+  accent-color: var(--accent);
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+.banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tab-unsaved {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.saved-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.saved-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.hint-inline {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}

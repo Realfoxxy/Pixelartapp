@@ -6,9 +6,10 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * Persisted app settings (view and input preferences; never undo steps).
  * Schema history: 1 = first persisted version (0.2.2). Before 0.2.2 nothing was saved.
  * 2 = adds `layouts` (one per orientation) and `sections` (open/closed panel sections) (0.2.3).
+ * 3 = adds `fileReminder` (banner after 3 days of changes not saved to a project file) (0.2.4).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 2;
+export const SETTINGS_SCHEMA_VERSION = 3;
 
 export const HOLD_DELAY_MIN_MS = 300;
 export const HOLD_DELAY_MAX_MS = 1000;
@@ -26,6 +27,8 @@ export interface PersistedSettings {
   layouts: Record<Orientation, Layout>;
   /** Open (true) or collapsed (false) state of collapsible panel sections. */
   sections: Record<SectionId, boolean>;
+  /** Reminder banner for documents with changes not saved to a project file for days. */
+  fileReminder: boolean;
 }
 
 export const defaultSections = (): Record<SectionId, boolean> => ({ 'color.picker': true });
@@ -37,6 +40,7 @@ export const defaultSettings = (): PersistedSettings => ({
   holdDelayMs: HOLD_DELAY_DEFAULT_MS,
   layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
   sections: defaultSections(),
+  fileReminder: true,
 });
 
 /** Default values (a fresh copy for each use comes from defaultSettings()). */
@@ -48,6 +52,8 @@ type Raw = Record<string, unknown>;
 const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
   // 1 -> 2: layouts and sections did not exist; start from the default layout.
   1: (o) => ({ ...o, layouts: {}, sections: {} }),
+  // 2 -> 3: the project-file reminder did not exist; it starts on.
+  2: (o) => ({ ...o, fileReminder: true }),
 };
 
 export function clampHoldDelay(ms: number): number {
@@ -90,6 +96,7 @@ export function parseSettings(text: string | null): LoadedSettings {
   if (typeof o.gridVisible === 'boolean') s.gridVisible = o.gridVisible;
   if (typeof o.holdToStraighten === 'boolean') s.holdToStraighten = o.holdToStraighten;
   if (typeof o.holdDelayMs === 'number') s.holdDelayMs = clampHoldDelay(o.holdDelayMs);
+  if (typeof o.fileReminder === 'boolean') s.fileReminder = o.fileReminder;
   const layouts = o.layouts;
   if (typeof layouts === 'object' && layouts !== null && !Array.isArray(layouts)) {
     const l = layouts as Raw;
@@ -117,5 +124,6 @@ export function serializeSettings(s: PersistedSettings): string {
     holdDelayMs: clampHoldDelay(s.holdDelayMs),
     layouts: s.layouts,
     sections: s.sections,
+    fileReminder: s.fileReminder,
   });
 }

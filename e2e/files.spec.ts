@@ -33,7 +33,7 @@ async function exportPng(page: Page, scale: number) {
   await page.getByRole('button', { name: `${scale}x`, exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Save' }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   return {
     name: download.suggestedFilename(),

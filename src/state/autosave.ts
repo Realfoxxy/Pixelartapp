@@ -1,3 +1,4 @@
+import { isSpriteBlank } from '../core/sprite';
 import type { ProjectStorage } from '../storage/projectStorage';
 import type { DocumentManager } from './documentManager';
 import type { DocumentSession } from './documentSession';
@@ -36,8 +37,15 @@ export class Autosave {
   async restore(): Promise<{ restored: number; failed: number }> {
     const { docs, active, failed } = await this.storage.readAll();
     if (docs.length === 0) return { restored: 0, failed };
-    const sessions = docs.map(sessionFromSnapshot);
-    for (const s of sessions) this.saved.set(s.id, s.contentVersion);
+    const now = Date.now();
+    const sessions = docs.map((d) => {
+      const s = sessionFromSnapshot(d);
+      // Autosaved before 0.2.4 (or never saved to a file): drawings live only in browser storage.
+      if (s.fileSavedAt === null && s.dirtySince === null && !isSpriteBlank(s.sprite))
+        s.dirtySince = now;
+      return s;
+    });
+    for (const s of sessions) this.saved.set(s.id, s.persistVersion);
     const open = this.docs.documents;
     const untouched = open.length === 1 && open[0]!.contentVersion === 0;
     if (untouched) this.docs.replaceAll(sessions, active);
@@ -91,7 +99,7 @@ export class Autosave {
   }
 
   private async saveDoc(doc: DocumentSession): Promise<void> {
-    const version = doc.contentVersion;
+    const version = doc.persistVersion;
     await this.storage.writeDocument(snapshotFromSession(doc));
     // Only mark as saved if the tab is still open (it may have been closed meanwhile).
     if (this.docs.get(doc.id)) this.saved.set(doc.id, version);
@@ -103,7 +111,7 @@ export class Autosave {
     let firstError: unknown = null;
     for (const doc of [...this.docs.documents]) {
       const known = this.saved.get(doc.id);
-      const dirty = known === undefined ? doc.contentVersion > 0 : known !== doc.contentVersion;
+      const dirty = known === undefined ? doc.persistVersion > 0 : known !== doc.persistVersion;
       if (!dirty || doc.recorder.active) continue; // mid-stroke: next tick
       try {
         await this.saveDoc(doc);

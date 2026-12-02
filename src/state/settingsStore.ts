@@ -26,6 +26,7 @@ interface SettingsState extends PersistedSettings {
   toggleGrid: () => void;
   setHoldToStraighten: (on: boolean) => void;
   setHoldDelayMs: (ms: number) => void;
+  setFileReminder: (on: boolean) => void;
   /** Applies a layout action to the layout of ctx.orientation. */
   dispatchLayout: (action: LayoutAction, ctx: LayoutContext) => void;
   /** Both orientations back to the default layout. */
@@ -55,6 +56,7 @@ export function createSettingsStore(storage: SettingsStorage) {
     toggleGrid: () => set((s) => ({ gridVisible: !s.gridVisible })),
     setHoldToStraighten: (holdToStraighten) => set({ holdToStraighten }),
     setHoldDelayMs: (ms) => set({ holdDelayMs: clampHoldDelay(ms) }),
+    setFileReminder: (fileReminder) => set({ fileReminder }),
     dispatchLayout: (action, ctx) =>
       set((s) => {
         const next = layoutReducer(s.layouts[ctx.orientation], action, ctx);
@@ -78,7 +80,8 @@ export function createSettingsStore(storage: SettingsStorage) {
         s.language !== prev.language ||
         s.gridVisible !== prev.gridVisible ||
         s.holdToStraighten !== prev.holdToStraighten ||
-        s.holdDelayMs !== prev.holdDelayMs
+        s.holdDelayMs !== prev.holdDelayMs ||
+        s.fileReminder !== prev.fileReminder
       ) {
         saveNow();
       } else if (s.layouts !== prev.layouts || s.sections !== prev.sections) {

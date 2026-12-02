@@ -1,7 +1,12 @@
 import { FileError, isFileError, type FileErrorCode } from '../io/errors';
 
 /** Minimal typed request/response protocol between the UI thread and a worker. */
-export type Handlers = Record<string, (args: never) => unknown>;
+export type Handlers = Record<string, (args: never, ctx: RpcContext) => unknown>;
+
+/** Given to every handler: reports progress (fraction 0–1) of the current call. */
+export interface RpcContext {
+  progress(fraction: number): void;
+}
 
 interface Request {
   id: number;
@@ -9,6 +14,7 @@ interface Request {
   args: unknown;
 }
 type Response =
+  | { id: number; progress: number }
   | { id: number; ok: true; result: unknown }
   | { id: number; ok: false; error: { name: string; code?: FileErrorCode; message: string } };
 
@@ -36,7 +42,17 @@ export function serveRpc(handlers: Handlers): void {
     try {
       const fn = handlers[op];
       if (!fn) throw new Error(`unknown op ${op}`);
-      const result = await (fn as (a: unknown) => unknown)(args);
+      let sent = -1;
+      const ctx: RpcContext = {
+        // At most ~100 messages per call: only whole-percent changes are posted.
+        progress: (f) => {
+          const pct = Math.max(0, Math.min(100, Math.floor(f * 100)));
+          if (pct === sent) return;
+          sent = pct;
+          scope.postMessage({ id, progress: pct / 100 }, []);
+        },
+      };
+      const result = await (fn as (a: unknown, c: RpcContext) => unknown)(args, ctx);
       scope.postMessage({ id, ok: true, result }, transferables(result));
     } catch (err) {
       const error = isFileError(err)
@@ -47,8 +63,8 @@ export function serveRpc(handlers: Handlers): void {
   };
 }
 
-type Args<F> = F extends (a: infer A) => unknown ? A : never;
-type Result<F> = F extends (a: never) => infer R ? Awaited<R> : never;
+type Args<F> = F extends (a: infer A, c: RpcContext) => unknown ? A : never;
+type Result<F> = F extends (a: never, c: RpcContext) => infer R ? Awaited<R> : never;
 
 /** UI side: lazily starts the worker; rejects pending calls if the worker dies. */
 export class RpcClient<H extends Handlers> {
@@ -56,7 +72,11 @@ export class RpcClient<H extends Handlers> {
   private nextId = 1;
   private pending = new Map<
     number,
-    { resolve: (v: unknown) => void; reject: (e: unknown) => void }
+    {
+      resolve: (v: unknown) => void;
+      reject: (e: unknown) => void;
+      onProgress?: (fraction: number) => void;
+    }
   >();
 
   constructor(private readonly create: () => Worker) {}
@@ -67,6 +87,10 @@ export class RpcClient<H extends Handlers> {
     w.onmessage = (e: MessageEvent<Response>) => {
       const p = this.pending.get(e.data.id);
       if (!p) return;
+      if ('progress' in e.data) {
+        p.onProgress?.(e.data.progress);
+        return;
+      }
       this.pending.delete(e.data.id);
       if (e.data.ok) p.resolve(e.data.result);
       else {
@@ -93,11 +117,12 @@ export class RpcClient<H extends Handlers> {
     op: K,
     args: Args<H[K]>,
     transfer: Transferable[] = [],
+    onProgress?: (fraction: number) => void,
   ): Promise<Result<H[K]>> {
     const w = this.start();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, onProgress });
       w.postMessage({ id, op, args } satisfies Request, transfer);
     });
   }

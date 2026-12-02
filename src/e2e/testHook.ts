@@ -18,6 +18,8 @@ export interface TestHook {
   docCount(): number;
   docNames(): string[];
   hasSelection(): boolean;
+  /** Active document has changes not saved to a project file. */
+  unsavedToFile(): boolean;
   primary(): number;
   tool(): string;
   flushAutosave(): Promise<void>;
@@ -36,6 +38,7 @@ export function installTestHook(): void {
     docCount: () => useEditor.getState().docs.documents.length,
     docNames: () => useEditor.getState().docs.documents.map((d) => d.name),
     hasSelection: () => s().selection.mask !== null,
+    unsavedToFile: () => s().unsavedToFile,
     primary: () => useEditor.getState().primary,
     tool: () => useEditor.getState().tool,
     flushAutosave,
