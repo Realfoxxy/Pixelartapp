@@ -14,7 +14,8 @@ import {
 } from '../../core/color';
 import { useEditor } from '../../state/editorStore';
 import { useSettings, useT } from '../../state/settingsStore';
-import { ChevronDownIcon, SwapIcon } from '../icons';
+import { ActionButton } from '../ActionButton';
+import { ChevronDownIcon } from '../icons';
 import { AlphaCanvas, HueCanvas, SvCanvas, SwatchCanvas } from './ColorCanvases';
 import { DragArea } from './Slider';
 
@@ -43,7 +44,6 @@ export function ColorPanel() {
   const secondary = useEditor((s) => s.secondary);
   const setPrimary = useEditor((s) => s.setPrimary);
   const setSecondary = useEditor((s) => s.setSecondary);
-  const swap = useEditor((s) => s.swapColors);
   const [slot, setSlot] = useState<'primary' | 'secondary'>('primary');
   const color = slot === 'primary' ? primary : secondary;
   const setColor = slot === 'primary' ? setPrimary : setSecondary;
@@ -83,15 +83,7 @@ export function ColorPanel() {
         >
           <SwatchCanvas color={secondary} />
         </button>
-        <button
-          type="button"
-          className="btn icon"
-          aria-label={t('color.swap')}
-          title={t('color.swap')}
-          onClick={swap}
-        >
-          <SwapIcon />
-        </button>
+        <ActionButton id="color.swap" />
       </div>
 
       <div className="panel-section">

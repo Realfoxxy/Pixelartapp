@@ -50,6 +50,8 @@ export interface MemoryQuestion {
  * message and never touches the open tabs.
  */
 export function useOpenFiles(): {
+  /** Images and project files in one picker (Ctrl+O). */
+  pickAny: () => Promise<void>;
   pickImages: () => Promise<void>;
   pickProject: () => Promise<void>;
   openFiles: (picked: File[]) => Promise<void>;
@@ -133,6 +135,11 @@ export function useOpenFiles(): {
     [openImage, openProject],
   );
 
+  const pickAny = useCallback(
+    async () =>
+      openFiles(await files.pickFiles([...OPEN_IMAGE_ACCEPT, ...OPEN_PROJECT_ACCEPT], true)),
+    [openFiles],
+  );
   const pickImages = useCallback(
     async () => openFiles(await files.pickFiles(OPEN_IMAGE_ACCEPT, true)),
     [openFiles],
@@ -143,6 +150,7 @@ export function useOpenFiles(): {
   );
 
   return {
+    pickAny,
     pickImages,
     pickProject,
     openFiles,

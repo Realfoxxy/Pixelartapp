@@ -12,7 +12,9 @@ import {
   VERSION_URL,
   type UpdateCheckResult,
 } from '../state/updateCheck';
+import { useAppUi } from './appUiStore';
 import { Dialog } from './Dialog';
+import { KeyboardIcon } from './icons';
 import { StorageInfo } from './StorageInfo';
 
 const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' } as const;
@@ -59,6 +61,17 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </span>
       </label>
       <p className="hint">{t('settings.holdHint')}</p>
+      <p className="field">
+        <span>{t('action.shortcuts')}</span>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => useAppUi.getState().openDialog('shortcuts')}
+        >
+          <KeyboardIcon />
+          <span>{t('action.shortcuts')}</span>
+        </button>
+      </p>
       <ProjectFiles />
       <StorageInfo />
       <p className="field">

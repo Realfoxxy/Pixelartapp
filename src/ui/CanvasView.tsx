@@ -11,6 +11,7 @@ import {
   GRID_MIN_ZOOM,
   stepZoom,
   zoomAt,
+  zoomAtCenter,
 } from '../render/viewMath';
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
@@ -127,7 +128,19 @@ export function CanvasView() {
       zoomAt(view, stepZoom(view.zoom, dir), ax, ay, dpr);
       setView(view.zoom, view.panX, view.panY);
     };
-    setViewport({ fit, zoomStep: (dir) => zoomStepAt(dir, canvas.width / 2, canvas.height / 2) });
+    // The pointer controller is created below; setPanKey only runs after this effect.
+    let panCtl: PointerController | null = null;
+    setViewport({
+      fit,
+      zoomStep: (dir) => zoomStepAt(dir, canvas.width / 2, canvas.height / 2),
+      zoomTo: (zoom) => {
+        zoomAtCenter(view, zoom, canvas.width, canvas.height, dpr);
+        setView(view.zoom, view.panX, view.panY);
+      },
+      setPanKey: (down) => {
+        if (panCtl) panCtl.spaceDown = down;
+      },
+    });
 
     const updateCursor = (devX: number, devY: number) => {
       const st = useEditor.getState();
@@ -213,6 +226,7 @@ export function CanvasView() {
       redo: () => session.redo(),
     };
     const pc = new PointerController(host);
+    panCtl = pc;
 
     const measure = () => {
       dpr = window.devicePixelRatio || 1;
@@ -274,17 +288,6 @@ export function CanvasView() {
       wheelAcc = 0;
       zoomStepAt(dir, (e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);
     };
-    const isTyping = (e: KeyboardEvent) =>
-      e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !isTyping(e)) {
-        pc.spaceDown = true;
-        e.preventDefault();
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') pc.spaceDown = false;
-    };
 
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
@@ -293,8 +296,6 @@ export function CanvasView() {
     canvas.addEventListener('pointerleave', onLeave);
     canvas.addEventListener('contextmenu', onContext);
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
     const unsubSettings = useSettings.subscribe((s, prev) => {
       if (s.gridVisible !== prev.gridVisible) requestDraw();
     });
@@ -321,8 +322,6 @@ export function CanvasView() {
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('contextmenu', onContext);
       canvas.removeEventListener('wheel', onWheel);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
       renderer.dispose();
     };
     // t is only used for the error message; re-creating the renderer on language change is not wanted.

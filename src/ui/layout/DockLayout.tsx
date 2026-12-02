@@ -103,14 +103,7 @@ export function DockLayout({ children }: { children: ReactNode }) {
     if (overlay && !r.isCollapsed(overlay)) setOverlay(null);
   }, [overlay, r, setOverlay]);
 
-  useEffect(() => {
-    if (!overlay) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOverlay(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [overlay, setOverlay]);
+  // Esc closes the overlay: action 'dialog.close' in the action registry.
 
   const limits = (z: ZoneId) => {
     const lim = zoneLimits(z, r.zones[z].expanded);

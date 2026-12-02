@@ -54,6 +54,13 @@ export class DocumentManager {
     this.emit();
   }
 
+  /** Activates the tab `delta` places away (wraps around). */
+  activateRelative(delta: number): void {
+    const n = this.docs.length;
+    const i = (((this.activeIndex + delta) % n) + n) % n;
+    this.activate(this.docs[i]!.id);
+  }
+
   /**
    * Closes a tab. Closing the last tab replaces it with `replacement()` so there is always one
    * document. Returns the closed session (or undefined if the id is unknown).

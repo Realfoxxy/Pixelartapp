@@ -115,6 +115,20 @@ describe('layout reducer', () => {
     expect(l).toEqual(defaultLayout('landscape'));
   });
 
+  it('sets the whole collapsed list (collapse/expand all), known ids only', () => {
+    const base = run(defaultLayout('landscape'), {
+      type: 'collapse',
+      id: 'color',
+      collapsed: true,
+    });
+    const all = run(base, { type: 'setCollapsed', ids: PANEL_IDS });
+    expect([...all.collapsed].sort()).toEqual([...PANEL_IDS].sort());
+    expect(run(all, { type: 'setCollapsed', ids: [...PANEL_IDS].reverse() })).toBe(all);
+    const back = run(all, { type: 'setCollapsed', ids: ['color'] });
+    expect(back.collapsed).toEqual(['color']);
+    expect(back.zones).toEqual(base.zones);
+  });
+
   it('resizes a floating panel within its limits and the workspace', () => {
     const l = run(
       defaultLayout('landscape'),

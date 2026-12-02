@@ -46,4 +46,16 @@ describe('DocumentManager', () => {
     expect(m.active.name).toBe('fresh');
     expect(m.close('nope', () => make('x'))).toBeUndefined();
   });
+
+  it('activateRelative moves to the previous/next tab and wraps around', () => {
+    const [a, b, c] = [make('a'), make('b'), make('c')];
+    const m = new DocumentManager([a, b, c]);
+    m.activateRelative(1);
+    expect(m.active).toBe(b);
+    m.activateRelative(-1);
+    m.activateRelative(-1);
+    expect(m.active).toBe(c);
+    m.activateRelative(1);
+    expect(m.active).toBe(a);
+  });
 });

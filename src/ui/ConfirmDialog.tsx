@@ -19,7 +19,14 @@ export function ConfirmDialog({
 }) {
   const t = useT();
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog
+      title={title}
+      onClose={onClose}
+      onConfirm={() => {
+        onConfirm();
+        onClose();
+      }}
+    >
       <p className="dialog-text">{message}</p>
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>

@@ -1,3 +1,4 @@
+import { ACTIONS } from '../actions/registry';
 import { flattenFrame } from '../core/flatten';
 import { useEditor } from '../state/editorStore';
 import { flushAutosave, useStorageStatus } from '../state/storageStatus';
@@ -24,6 +25,11 @@ export interface TestHook {
   tool(): string;
   flushAutosave(): Promise<void>;
   autosaveState(): string;
+  /** Registry actions that have a keyboard shortcut. */
+  shortcutActionIds(): string[];
+  /** The registry has this action and it has a handler function. */
+  actionHasHandler(id: string): boolean;
+  brushSize(): number;
 }
 
 export function installTestHook(): void {
@@ -43,6 +49,9 @@ export function installTestHook(): void {
     tool: () => useEditor.getState().tool,
     flushAutosave,
     autosaveState: () => useStorageStatus.getState().autosave,
+    shortcutActionIds: () => ACTIONS.filter((a) => a.shortcuts.length > 0).map((a) => a.id),
+    actionHasHandler: (id) => typeof ACTIONS.find((a) => a.id === id)?.run === 'function',
+    brushSize: () => useEditor.getState().brushSize,
   };
   (window as unknown as { __pixelpad: TestHook }).__pixelpad = hook;
 }

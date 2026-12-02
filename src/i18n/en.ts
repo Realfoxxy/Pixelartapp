@@ -12,7 +12,7 @@ export const en = {
   'view.zoomIn': 'Zoom in',
   'view.zoomOut': 'Zoom out',
   'view.fit': 'Fit to screen',
-  'view.grid': "Pixel grid (Ctrl+')",
+  'view.grid': 'Pixel grid',
   'settings.drawing': 'Drawing',
   'settings.holdToStraighten': 'Hold to draw a straight line',
   'settings.holdDelay': 'Hold time',
@@ -133,14 +133,14 @@ export const en = {
   'anchor.6': 'bottom left',
   'anchor.7': 'bottom',
   'anchor.8': 'bottom right',
-  'tool.eyedropper': 'Eyedropper (hold Alt)',
+  'tool.eyedropper': 'Eyedropper',
   'autosave.locked': 'Off: PixelPad is open in another tab',
   'autosave.lockedTitle': 'PixelPad is open in another tab',
   'autosave.lockedBody':
     'To protect your work, only one tab saves. Changes in THIS tab are not saved. Close this tab and continue in the other one. If you close the other tab instead, this tab takes over saving.',
   'fileError.over-limits':
     'The project is larger than this app allows ({max}×{max} pixels, {frames} frames, {layers} layers).',
-  'file.saveProject': 'Save project file (Ctrl+S)',
+  'file.saveProject': 'Save project file',
   'file.openProject': 'Open project file',
   'project.saveTitle': 'Save project file',
   'project.saveNote':
@@ -174,6 +174,31 @@ export const en = {
   'settings.fileReminder': 'Remind me to save project files',
   'settings.fileReminderHint':
     'Shows a small banner when a sprite has had changes for {days} days that are only in browser storage.',
+  'action.eyedropperHold': 'Eyedropper while held',
+  'action.previousTool': 'Previous tool',
+  'action.brushBigger5': 'Brush size +5',
+  'action.brushSmaller5': 'Brush size −5',
+  'action.defaultColors': 'Default colors (black/white)',
+  'action.zoom100': 'Zoom 100% (1x)',
+  'action.togglePanels': 'Hide/show all panels',
+  'action.panHold': 'Pan (hold, then drag)',
+  'action.shortcuts': 'Keyboard shortcuts',
+  'action.openAny': 'Open image or project',
+  'action.closeTab': 'Close tab',
+  'action.prevTab': 'Previous tab',
+  'action.nextTab': 'Next tab',
+  'action.closeDialog': 'Close dialog or panel overlay',
+  'action.confirmDialog': 'Confirm dialog',
+  'shortcuts.search': 'Search',
+  'shortcuts.none': 'No matching actions.',
+  'shortcuts.hold': 'hold',
+  'shortcuts.hint':
+    'Shortcuts pause while a text field has focus. Hold a tool key for more than a moment to use that tool only while it is held. On macOS, Cmd works as Ctrl.',
+  'group.tools': 'Tools',
+  'group.view': 'View',
+  'group.color': 'Color',
+  'group.file': 'File',
+  'group.edit': 'Edit',
 } as const;
 
 export type StringKey = keyof typeof en;
