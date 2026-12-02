@@ -19,6 +19,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Selection mask foundation: per-document mask; Pencil and Eraser never change pixels outside it.
 - Playwright end-to-end tests with real multi-touch and WebGL context loss, run in CI before deploy.
 
+### Fixed
+- Two browser tabs of the app could overwrite each other's autosave. Now only one tab saves
+  (Web Locks); a second tab shows a clear notice, does not save, and takes over when the first
+  tab closes.
+
 ### Changed
 - "New sprite" opens a new tab instead of replacing the current sprite.
 

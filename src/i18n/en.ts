@@ -101,6 +101,10 @@ export const en = {
   'anchor.7': 'bottom',
   'anchor.8': 'bottom right',
   'tool.eyedropper': 'Eyedropper (hold Alt)',
+  'autosave.locked': 'Off: PixelPad is open in another tab',
+  'autosave.lockedTitle': 'PixelPad is open in another tab',
+  'autosave.lockedBody':
+    'To protect your work, only one tab saves. Changes in THIS tab are not saved. Close this tab and continue in the other one. If you close the other tab instead, this tab takes over saving.',
 } as const;
 
 export type StringKey = keyof typeof en;

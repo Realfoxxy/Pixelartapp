@@ -22,7 +22,8 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 ## Known issues
 
 - CSP `frame-ancestors` cannot be set in a meta tag and GitHub Pages cannot send headers, so the app can be framed by other sites (low risk: no accounts, no data leaves the device).
-- Two browser tabs of the app at once share one autosave folder and can overwrite each other's workspace list (fix with Web Locks in Phase 8A).
+- Browsers without the Web Locks API (older than Chrome 69 / Safari 15.4 / Firefox 96) cannot detect a second app tab; there both tabs would autosave.
+- When the autosave-owning tab closes, its last ≤10 s of edits may be lost if the final save is cut off by the close (unchanged from before).
 - Autosave needs OPFS sync access handles (Chrome/Edge 108+, Safari 16.4+, Firefox 111+); Firefox private windows: autosave off (shown in Settings).
 - Undo history is not saved; only the document is restored after reload.
 - Animated GIF/WebP open as the first frame only (frames in Phase 8A). GIF/JPEG/WebP need WebGL2 in workers (OffscreenCanvas); PNG always works.
@@ -50,4 +51,4 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Project format `.pxp` schema 1: header + zlib(JSON + blobs); MIGRATIONS[n] upgrades n→n+1; frozen v1 file in `projectFormat.test.ts`.
 - Export output capped at 16384 px per side; eyedropper samples the visible (composited) image; long-press disabled once a pen is seen.
 - e2e: `npm run test:e2e` builds `--mode e2e` (adds read-only `window.__pixelpad`, never in production) and runs Playwright with CDP multi-touch.
-
+- One autosave writer: Web Locks lock `pixelpad-autosave` held for the page's life. A second tab neither restores nor saves (notice + Settings say so) and takes over when the owner closes.

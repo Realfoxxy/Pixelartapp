@@ -104,4 +104,8 @@ export const tr: Record<StringKey, string> = {
   'anchor.7': 'alt',
   'anchor.8': 'sağ alt',
   'tool.eyedropper': 'Damlalık (Alt basılı tut)',
+  'autosave.locked': 'Kapalı: PixelPad başka bir sekmede açık',
+  'autosave.lockedTitle': 'PixelPad başka bir sekmede açık',
+  'autosave.lockedBody':
+    'Çalışmanızı korumak için yalnızca bir sekme kaydeder. BU sekmedeki değişiklikler kaydedilmez. Bu sekmeyi kapatıp diğerinde devam edin. Diğer sekmeyi kapatırsanız kaydetme bu sekmeye geçer.',
 };

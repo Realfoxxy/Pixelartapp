@@ -23,6 +23,7 @@ export function App() {
   const t = useT();
   const openImage = useOpenImage();
   const restoreFailed = useStorageStatus((s) => s.restoreFailed);
+  const lockedNotice = useStorageStatus((s) => s.showLockedNotice);
   useShortcuts();
   return (
     <div className="app">
@@ -49,6 +50,13 @@ export function App() {
           title={t('open.failedTitle')}
           message={fileErrorMessage(t, openImage.error)}
           onClose={openImage.clearError}
+        />
+      )}
+      {lockedNotice && (
+        <MessageDialog
+          title={t('autosave.lockedTitle')}
+          message={t('autosave.lockedBody')}
+          onClose={() => useStorageStatus.setState({ showLockedNotice: false })}
         />
       )}
       {restoreFailed > 0 && (
