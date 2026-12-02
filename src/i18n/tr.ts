@@ -55,4 +55,11 @@ export const tr: Record<StringKey, string> = {
   'export.maxScale':
     'Bu sprite için en fazla {max}x (resimler kenar başına {limit} px ile sınırlıdır).',
   'export.note': 'Geçerli karenin görünür katmanları, şeffaf arka plan, keskin pikseller.',
+  'open.failedTitle': 'Dosya açılamadı',
+  'fileError.unsupported-format':
+    'Bu dosya türü desteklenmiyor. PNG, GIF, JPEG veya WebP resmi açın.',
+  'fileError.corrupt': 'Dosya bozuk ya da geçerli bir resim değil.',
+  'fileError.too-large-file': "Dosya {mb} MB'tan büyük.",
+  'fileError.too-large-dimensions': 'Resim {max}×{max} pikselden büyük.',
+  'fileError.decode-failed': 'Bu tarayıcı resmi çözemedi.',
 };

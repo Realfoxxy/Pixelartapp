@@ -5,6 +5,7 @@ import {
   ExportIcon,
   FitIcon,
   NewIcon,
+  OpenIcon,
   RedoIcon,
   SettingsIcon,
   UndoIcon,
@@ -14,12 +15,14 @@ import {
 
 export function TopBar({
   onNew,
+  onOpen,
   onExport,
   onSettings,
   colorsOpen,
   onToggleColors,
 }: {
   onNew: () => void;
+  onOpen: () => void;
   onExport: () => void;
   onSettings: () => void;
   colorsOpen: boolean;
@@ -40,6 +43,15 @@ export function TopBar({
         onClick={onNew}
       >
         <NewIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('file.open')}
+        aria-label={t('file.open')}
+        onClick={onOpen}
+      >
+        <OpenIcon />
       </button>
       <button
         type="button"

@@ -52,6 +52,13 @@ export const en = {
   'export.failed': 'Export failed. Please try again.',
   'export.maxScale': 'Max {max}x for this sprite (images are limited to {limit} px per side).',
   'export.note': 'Visible layers of the current frame, transparent background, sharp pixels.',
+  'open.failedTitle': 'Could not open the file',
+  'fileError.unsupported-format':
+    'This file type is not supported. Open a PNG, GIF, JPEG or WebP image.',
+  'fileError.corrupt': 'The file is damaged or is not a valid image.',
+  'fileError.too-large-file': 'The file is larger than {mb} MB.',
+  'fileError.too-large-dimensions': 'The image is larger than {max}×{max} pixels.',
+  'fileError.decode-failed': 'This browser could not decode the image.',
 } as const;
 
 export type StringKey = keyof typeof en;

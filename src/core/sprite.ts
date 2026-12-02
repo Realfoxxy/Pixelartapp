@@ -77,3 +77,11 @@ export function isSpriteBlank(sprite: Sprite): boolean {
   }
   return true;
 }
+
+/** New one-layer, one-frame sprite whose cel takes ownership of `image`. */
+export function createSpriteFromImage(image: PixelImage): Sprite {
+  const sprite = createSprite(image.width, image.height);
+  const cel = sprite.cels.values().next().value!;
+  cel.image = image;
+  return sprite;
+}
