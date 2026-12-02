@@ -30,3 +30,60 @@ export function bresenhamLine(
     }
   }
 }
+
+/** Snap directions for lines: every 15°, plus the pixel-art ratios 2:1 and 1:2 (exact steps). */
+const SNAP_DIRS: { x: number; y: number; exact: boolean }[] = (() => {
+  const dirs: { x: number; y: number; exact: boolean }[] = [];
+  for (let deg = 0; deg < 360; deg += 15) {
+    const a = (deg * Math.PI) / 180;
+    const x = Math.round(Math.cos(a) * 1e9) / 1e9;
+    const y = Math.round(Math.sin(a) * 1e9) / 1e9;
+    // 0°, 45°, 90°, ... are exact integer directions too (1:0, 1:1).
+    const exact = deg % 45 === 0;
+    dirs.push(exact ? { x: Math.sign(x), y: Math.sign(y), exact } : { x, y, exact });
+  }
+  for (const sx of [1, -1]) {
+    for (const sy of [1, -1]) {
+      dirs.push({ x: 2 * sx, y: sy, exact: true }, { x: sx, y: 2 * sy, exact: true });
+    }
+  }
+  return dirs;
+})();
+
+/**
+ * Angle snap for a line from (x0, y0) towards (x1, y1): the end point moves to the nearest
+ * direction in 15° steps or the pixel-art ratios 1:1, 2:1 and 1:2. Ratio directions land on
+ * exact multiples (so a 2:1 line has perfectly even 2-pixel steps). Allocates nothing.
+ */
+export function snapLineEnd(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  out: { x: number; y: number },
+): void {
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  out.x = x1;
+  out.y = y1;
+  if (vx === 0 && vy === 0) return;
+  const vlen = Math.hypot(vx, vy);
+  let best = SNAP_DIRS[0]!;
+  let bestCos = -2;
+  for (const d of SNAP_DIRS) {
+    const c = (vx * d.x + vy * d.y) / (vlen * Math.hypot(d.x, d.y));
+    if (c > bestCos + 1e-12) {
+      bestCos = c;
+      best = d;
+    }
+  }
+  if (best.exact) {
+    const k = Math.round((vx * best.x + vy * best.y) / (best.x * best.x + best.y * best.y));
+    out.x = x0 + k * best.x;
+    out.y = y0 + k * best.y;
+  } else {
+    const t = vx * best.x + vy * best.y;
+    out.x = x0 + Math.round(t * best.x);
+    out.y = y0 + Math.round(t * best.y);
+  }
+}
