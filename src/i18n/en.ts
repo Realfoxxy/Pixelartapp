@@ -59,6 +59,26 @@ export const en = {
   'fileError.too-large-file': 'The file is larger than {mb} MB.',
   'fileError.too-large-dimensions': 'The image is larger than {max}×{max} pixels.',
   'fileError.decode-failed': 'This browser could not decode the image.',
+  'fileError.newer-version':
+    'This file was saved by a newer version of PixelPad. Update the app to open it.',
+  'settings.storage': 'Storage',
+  'settings.autosave': 'Autosave',
+  'autosave.on': 'On (every 10 s)',
+  'autosave.starting': 'Starting…',
+  'autosave.unavailable': 'Not available in this browser',
+  'autosave.error': 'Last save failed',
+  'settings.usage': 'Space used',
+  'settings.usageValue': '{used} of {quota}',
+  'settings.unknown': 'Unknown',
+  'settings.persistent': 'Protected from clean-up',
+  'settings.persistHint':
+    'If not protected, the browser may delete saved sprites when the device runs low on space.',
+  'settings.persistButton': 'Protect',
+  'common.yes': 'Yes',
+  'common.no': 'No',
+  'restore.failedTitle': 'Some sprites could not be restored',
+  'restore.failedBody':
+    '{count} autosaved sprite(s) could not be read. They were left untouched in storage.',
 } as const;
 
 export type StringKey = keyof typeof en;

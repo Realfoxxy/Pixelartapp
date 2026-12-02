@@ -44,6 +44,8 @@ export class DocumentSession {
   selection: Selection = noSelection();
   /** Bumped on every change React may need to show (undo state, view zoom, ...). */
   revision = 0;
+  /** Bumped on every content change (edit, undo, redo, rename): autosave saves when it moves. */
+  contentVersion = 0;
 
   private pixelListeners = new Set<PixelsListener>();
   private changeListeners = new Set<ChangeListener>();
@@ -95,12 +97,14 @@ export class DocumentSession {
 
   execute(cmd: Command): void {
     this.history.execute(cmd);
+    this.contentVersion++;
     this.emitCommand(cmd);
   }
 
   /** Records an already-applied command (pixels are already on screen). */
   pushApplied(cmd: Command): void {
     this.history.push(cmd);
+    this.contentVersion++;
     this.emitChange();
   }
 
@@ -113,11 +117,15 @@ export class DocumentSession {
 
   undo(): void {
     if (this.recorder.active) return;
-    this.emitCommand(this.history.undo());
+    const cmd = this.history.undo();
+    if (cmd) this.contentVersion++;
+    this.emitCommand(cmd);
   }
 
   redo(): void {
     if (this.recorder.active) return;
-    this.emitCommand(this.history.redo());
+    const cmd = this.history.redo();
+    if (cmd) this.contentVersion++;
+    this.emitCommand(cmd);
   }
 }

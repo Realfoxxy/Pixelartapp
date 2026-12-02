@@ -62,4 +62,24 @@ export const tr: Record<StringKey, string> = {
   'fileError.too-large-file': "Dosya {mb} MB'tan büyük.",
   'fileError.too-large-dimensions': 'Resim {max}×{max} pikselden büyük.',
   'fileError.decode-failed': 'Bu tarayıcı resmi çözemedi.',
+  'fileError.newer-version':
+    "Bu dosya PixelPad'in daha yeni bir sürümüyle kaydedilmiş. Açmak için uygulamayı güncelleyin.",
+  'settings.storage': 'Depolama',
+  'settings.autosave': 'Otomatik kayıt',
+  'autosave.on': "Açık (10 sn'de bir)",
+  'autosave.starting': 'Başlatılıyor…',
+  'autosave.unavailable': 'Bu tarayıcıda kullanılamıyor',
+  'autosave.error': 'Son kayıt başarısız oldu',
+  'settings.usage': 'Kullanılan alan',
+  'settings.usageValue': '{quota} alanın {used} kadarı',
+  'settings.unknown': 'Bilinmiyor',
+  'settings.persistent': 'Temizlemeye karşı korumalı',
+  'settings.persistHint':
+    "Korumalı değilse tarayıcı, cihazda yer azaldığında kayıtlı sprite'ları silebilir.",
+  'settings.persistButton': 'Koru',
+  'common.yes': 'Evet',
+  'common.no': 'Hayır',
+  'restore.failedTitle': "Bazı sprite'lar geri yüklenemedi",
+  'restore.failedBody':
+    'Otomatik kaydedilmiş {count} sprite okunamadı. Depolamada olduğu gibi bırakıldılar.',
 };

@@ -1,5 +1,6 @@
 import { flattenFrame } from '../core/flatten';
 import { useEditor } from '../state/editorStore';
+import { flushAutosave, useStorageStatus } from '../state/storageStatus';
 
 /**
  * Read-only state probe for Playwright. Installed ONLY in the `e2e` build mode (see main.tsx);
@@ -19,6 +20,8 @@ export interface TestHook {
   hasSelection(): boolean;
   primary(): number;
   tool(): string;
+  flushAutosave(): Promise<void>;
+  autosaveState(): string;
 }
 
 export function installTestHook(): void {
@@ -35,6 +38,8 @@ export function installTestHook(): void {
     hasSelection: () => s().selection.mask !== null,
     primary: () => useEditor.getState().primary,
     tool: () => useEditor.getState().tool,
+    flushAutosave,
+    autosaveState: () => useStorageStatus.getState().autosave,
   };
   (window as unknown as { __pixelpad: TestHook }).__pixelpad = hook;
 }

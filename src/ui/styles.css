@@ -472,3 +472,16 @@ select {
   min-height: var(--touch);
   accent-color: var(--accent);
 }
+.section-title {
+  margin: 16px 0 4px;
+  font-size: 0.95rem;
+  color: var(--text-dim);
+}
+.row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.error-text {
+  color: var(--danger);
+}

@@ -12,6 +12,7 @@ import { TopBar } from './TopBar';
 import { useOpenImage } from './useOpenImage';
 import { useShortcuts } from './useShortcuts';
 import { useT } from '../state/settingsStore';
+import { useStorageStatus } from '../state/storageStatus';
 
 export function App() {
   const [dialog, setDialog] = useState<'settings' | 'new' | 'export' | null>(null);
@@ -20,6 +21,7 @@ export function App() {
   );
   const t = useT();
   const openImage = useOpenImage();
+  const restoreFailed = useStorageStatus((s) => s.restoreFailed);
   useShortcuts();
   return (
     <div className="app">
@@ -44,6 +46,13 @@ export function App() {
           title={t('open.failedTitle')}
           message={fileErrorMessage(t, openImage.error)}
           onClose={openImage.clearError}
+        />
+      )}
+      {restoreFailed > 0 && (
+        <MessageDialog
+          title={t('restore.failedTitle')}
+          message={t('restore.failedBody', { count: restoreFailed })}
+          onClose={() => useStorageStatus.setState({ restoreFailed: 0 })}
         />
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}

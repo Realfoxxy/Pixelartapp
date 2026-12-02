@@ -72,10 +72,22 @@ export class DocumentManager {
     return closed;
   }
 
+  /** Replaces all tabs (e.g. with restored documents). */
+  replaceAll(docs: DocumentSession[], activeId: string | null): void {
+    if (docs.length === 0) return;
+    this.docs = [...docs];
+    this.activeIndex = Math.max(
+      0,
+      docs.findIndex((d) => d.id === activeId),
+    );
+    this.emit();
+  }
+
   rename(id: string, name: string): void {
     const d = this.get(id);
     if (!d || d.name === name) return;
     d.name = name;
+    d.contentVersion++;
     this.emit();
   }
 }
