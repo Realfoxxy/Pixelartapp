@@ -5,6 +5,30 @@ import type { DocumentSession } from '../state/documentSession';
 import type { ToolContext } from './tool';
 import { DEFAULT_TOOL_OPTIONS, type ToolOptions } from './toolOptions';
 
+/**
+ * Coalesces redraws of whole-shape tools: with batching on (the canvas view), move() only marks
+ * the shape dirty and flush() redraws once per pointer event, however many coalesced samples it
+ * carried. Without batching (tests), every request redraws at once.
+ */
+export class RedrawBatch {
+  batch = false;
+  private dirty = false;
+  constructor(private readonly redraw: () => void) {}
+  request(): void {
+    if (this.batch) this.dirty = true;
+    else this.redraw();
+  }
+  flush(): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.redraw();
+  }
+  reset(batch: boolean): void {
+    this.batch = batch;
+    this.dirty = false;
+  }
+}
+
 export const optionsOf = (ctx: ToolContext): ToolOptions => ctx.options ?? DEFAULT_TOOL_OPTIONS;
 
 /**

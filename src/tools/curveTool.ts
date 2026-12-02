@@ -4,7 +4,7 @@ import { PathBuffer } from '../core/path';
 import type { PendingEdit } from '../state/documentSession';
 import { brushCursor } from './brushTool';
 import { PathDrawer, pixelPerfectMode, type PixelPerfectMode } from './pathDraw';
-import { optionsOf, Stroke } from './stroke';
+import { optionsOf, RedrawBatch, Stroke } from './stroke';
 import { addGuide, addHandle, type Tool, type ToolContext, type ToolOverlay } from './tool';
 
 /**
@@ -37,6 +37,7 @@ export function createCurveTool(): Tool {
     drawer.draw(stroke.painter, path, brush, pp);
     stroke.flushRedraw();
   };
+  const batch = new RedrawBatch(redraw);
 
   const setPending = (on: boolean) => {
     pending = on;
@@ -83,6 +84,7 @@ export function createCurveTool(): Tool {
       pixelPerfect: true,
     },
     down(ctx: ToolContext, x: number, y: number) {
+      batch.reset(!!ctx.batchMoves);
       if (pending && stroke.session === ctx.session) {
         const h = hitHandle(x, y, ctx.handleRadius ?? 1.5);
         if (h >= 0) {
@@ -121,15 +123,18 @@ export function createCurveTool(): Tool {
         pts[dragging * 2] = x;
         pts[dragging * 2 + 1] = y;
       }
-      redraw();
+      batch.request();
     },
+    flush: () => batch.flush(),
     up() {
       if (!stroke.active) return;
+      batch.flush();
       dragging = -2;
       setPending(true);
     },
     /** Aborts the current gesture: a handle drag puts the handle back (still pending). */
     cancel() {
+      batch.reset(false);
       if (pending && dragging >= 0) {
         pts[dragging * 2] = grabX;
         pts[dragging * 2 + 1] = grabY;

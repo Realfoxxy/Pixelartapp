@@ -2,7 +2,7 @@ import { getBrush, MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, type Brush } from '../core/br
 import { emptyRect } from '../core/rect';
 import { dragRect, fillEllipse, plotEllipse, plotRect } from '../core/shapes';
 import { brushCursor } from './brushTool';
-import { optionsOf, Stroke } from './stroke';
+import { optionsOf, RedrawBatch, Stroke } from './stroke';
 import type { Tool, ToolContext } from './tool';
 
 /**
@@ -27,10 +27,8 @@ export function createShapeTool(kind: 'rectangle' | 'ellipse'): Tool {
   const stamp = (x: number, y: number) => painter.stamp(x, y, brush);
   const span = (y: number, a: number, b: number) => painter.span(y, a, b);
 
-  const redraw = (x: number, y: number) => {
-    lastX = x;
-    lastY = y;
-    dragRect(x0, y0, x, y, fromCenter, square, r);
+  const redraw = () => {
+    dragRect(x0, y0, lastX, lastY, fromCenter, square, r);
     stroke.restore();
     if (kind === 'rectangle') {
       if (filled) for (let yy = r.y; yy < r.y + r.h; yy++) span(yy, r.x, r.x + r.w - 1);
@@ -47,6 +45,7 @@ export function createShapeTool(kind: 'rectangle' | 'ellipse'): Tool {
     }
     stroke.flushRedraw();
   };
+  const batch = new RedrawBatch(redraw);
 
   return {
     id: kind,
@@ -64,14 +63,20 @@ export function createShapeTool(kind: 'rectangle' | 'ellipse'): Tool {
       fromCenter = o.shapeFromCenter;
       square = o.shapeSquare;
       stroke.begin(ctx);
-      x0 = x;
-      y0 = y;
-      redraw(x, y);
+      batch.reset(!!ctx.batchMoves);
+      x0 = lastX = x;
+      y0 = lastY = y;
+      redraw();
     },
     move(x: number, y: number) {
-      if (stroke.active && (x !== lastX || y !== lastY)) redraw(x, y);
+      if (!stroke.active || (x === lastX && y === lastY)) return;
+      lastX = x;
+      lastY = y;
+      batch.request();
     },
+    flush: () => batch.flush(),
     up() {
+      batch.flush();
       stroke.finish(kind === 'rectangle' ? 'Rectangle' : 'Ellipse');
     },
     cancel() {

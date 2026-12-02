@@ -57,6 +57,21 @@ describe('Line tool', () => {
     expect(img(s)).toEqual(blank());
   });
 
+  it('with batched moves redraws once per flush (and up flushes)', () => {
+    const t = createTools().line;
+    const s = doc();
+    t.down(ctx(s, {}, { batchMoves: true }), 0, 0);
+    t.move(3, 0);
+    t.move(6, 0);
+    expect(img(s)[0]).toBe('#'.padEnd(16, '.'));
+    t.flush!();
+    expect(img(s)[0]).toBe('#######'.padEnd(16, '.'));
+    t.move(9, 0);
+    t.up();
+    expect(img(s)[0]).toBe('##########'.padEnd(16, '.'));
+    expect(s.history.undoCount).toBe(1);
+  });
+
   it('angle snap lands on 2:1 exactly', () => {
     const t = createTools().line;
     const s = doc();

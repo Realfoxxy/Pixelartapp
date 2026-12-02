@@ -75,6 +75,8 @@ export interface ToolContext {
   runFill?: FillRunner;
   /** Random source in [0, 1) (Spray; tests pass a seeded one). */
   random?: () => number;
+  /** Shape tools redraw on flush() instead of on every move() (one redraw per pointer event). */
+  batchMoves?: boolean;
 }
 
 export interface LineInfo {
@@ -168,6 +170,8 @@ export interface Tool {
   up(): void;
   /** Aborts the stroke (and a pending shape): pixels restored, no undo step. */
   cancel(): void;
+  /** Applies moves batched since the last flush (ctx.batchMoves); up() flushes too. */
+  flush?(): void;
   /** Called every animation frame while a stroke is active (Spray). */
   tick?(dtMs: number): void;
   /** True while a shape waits for more input or Commit (Curve, Polygon). */

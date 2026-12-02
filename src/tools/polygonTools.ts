@@ -3,7 +3,7 @@ import { PathBuffer } from '../core/path';
 import { fillPolygon } from '../core/polygon';
 import type { PendingEdit } from '../state/documentSession';
 import { brushCursor } from './brushTool';
-import { optionsOf, Stroke } from './stroke';
+import { optionsOf, RedrawBatch, Stroke } from './stroke';
 import { addGuide, addHandle, type Tool, type ToolContext, type ToolOverlay } from './tool';
 
 /** Shared drawing of a closed polygon through `verts`: optional fill, then the brush outline. */
@@ -38,6 +38,7 @@ export function createContourTool(): Tool {
   const verts = new PathBuffer();
   const drawer = new PolygonDrawer();
   let brush: Brush = getBrush(1, 'square');
+  const batch = new RedrawBatch(() => drawer.draw(stroke, verts, brush, true));
   return {
     id: 'contour',
     options: {
@@ -48,14 +49,17 @@ export function createContourTool(): Tool {
     down(ctx: ToolContext, x: number, y: number) {
       brush = getBrush(ctx.brushSize, ctx.brushShape, optionsOf(ctx).brushAngle);
       stroke.begin(ctx);
+      batch.reset(!!ctx.batchMoves);
       verts.reset();
       verts.push(x, y);
       drawer.draw(stroke, verts, brush, true);
     },
     move(x: number, y: number) {
-      if (stroke.active && verts.push(x, y)) drawer.draw(stroke, verts, brush, true);
+      if (stroke.active && verts.push(x, y)) batch.request();
     },
+    flush: () => batch.flush(),
     up() {
+      batch.flush();
       stroke.finish('Contour');
     },
     cancel() {
@@ -78,6 +82,7 @@ export function createPolygonTool(): Tool {
   let filled = true;
   let pending = false;
   let dragging = false;
+  const batch = new RedrawBatch(() => drawer.draw(stroke, verts, brush, filled));
 
   const setPending = (on: boolean) => {
     pending = on;
@@ -106,6 +111,7 @@ export function createPolygonTool(): Tool {
       fill: true,
     },
     down(ctx: ToolContext, x: number, y: number) {
+      batch.reset(!!ctx.batchMoves);
       if (pending && stroke.session !== ctx.session) commit();
       if (pending) {
         const r = ctx.handleRadius ?? 1.5;
@@ -137,15 +143,18 @@ export function createPolygonTool(): Tool {
         verts.xs[i] = x;
         verts.ys[i] = y;
       }
-      drawer.draw(stroke, verts, brush, filled);
+      batch.request();
     },
+    flush: () => batch.flush(),
     up() {
       if (!stroke.active) return;
+      batch.flush();
       dragging = false;
       setPending(true);
     },
     /** Aborts the current gesture; with vertices already placed the polygon stays pending. */
     cancel() {
+      batch.reset(false);
       if (pending && dragging && verts.n > 1) {
         verts.n--;
         dragging = false;

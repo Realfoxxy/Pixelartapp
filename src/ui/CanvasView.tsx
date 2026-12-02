@@ -237,6 +237,7 @@ export function CanvasView() {
           handleRadius: (HANDLE_GRAB_CSS_PX * dpr) / deviceScale(view.zoom, dpr),
           view: viewControl,
           runFill,
+          batchMoves: true,
         };
         tool.down(ctx, sp.x, sp.y, devX, devY);
         if (tool.tick) {
@@ -293,6 +294,10 @@ export function CanvasView() {
         const mode = useSettings.getState().toolOptions.eyedropperSample;
         const c = sampleColor(session, sp.x, sp.y, mode);
         if (c !== null) useEditor.getState().setPrimary(c);
+      },
+      longPressAllowed: () => {
+        const id = useEditor.getState().tool;
+        return id !== 'spray' && id !== 'hand' && id !== 'zoom';
       },
       undo: () => session.undo(),
       redo: () => session.redo(),
@@ -353,7 +358,11 @@ export function CanvasView() {
       if (pc.down(e)) canvas.setPointerCapture(e.pointerId);
       if (e.pointerType !== 'touch') e.preventDefault();
     };
-    const onMove = (e: PointerEvent) => pc.move(e);
+    const onMove = (e: PointerEvent) => {
+      pc.move(e);
+      // Shape tools redraw once per event, not once per coalesced sample.
+      activeTool?.flush?.();
+    };
     const onUp = (e: PointerEvent) => {
       pc.up(e);
       if (hoverVisible) updateCursor((e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);

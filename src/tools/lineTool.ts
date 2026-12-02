@@ -3,7 +3,7 @@ import { snapLineEnd } from '../core/line';
 import { PathBuffer } from '../core/path';
 import { brushCursor } from './brushTool';
 import { PathDrawer, pixelPerfectMode, type PixelPerfectMode } from './pathDraw';
-import { optionsOf, Stroke } from './stroke';
+import { optionsOf, RedrawBatch, Stroke } from './stroke';
 import type { LineInfo, Tool, ToolContext } from './tool';
 
 /**
@@ -24,13 +24,11 @@ export function createLineTool(): Tool {
   let lastX = 0;
   let lastY = 0;
 
-  const redraw = (x: number, y: number) => {
-    lastX = x;
-    lastY = y;
-    if (snap) snapLineEnd(x0, y0, x, y, end);
+  const redraw = () => {
+    if (snap) snapLineEnd(x0, y0, lastX, lastY, end);
     else {
-      end.x = x;
-      end.y = y;
+      end.x = lastX;
+      end.y = lastY;
     }
     stroke.restore();
     path.reset();
@@ -39,6 +37,7 @@ export function createLineTool(): Tool {
     drawer.draw(stroke.painter, path, brush, pp);
     stroke.flushRedraw();
   };
+  const batch = new RedrawBatch(redraw);
 
   return {
     id: 'line',
@@ -55,14 +54,20 @@ export function createLineTool(): Tool {
       pp = pixelPerfectMode(o, 'line', brush);
       snap = o.lineSnap;
       stroke.begin(ctx, false, false);
-      x0 = x;
-      y0 = y;
-      redraw(x, y);
+      batch.reset(!!ctx.batchMoves);
+      x0 = lastX = x;
+      y0 = lastY = y;
+      redraw();
     },
     move(x: number, y: number) {
-      if (stroke.active && (x !== lastX || y !== lastY)) redraw(x, y);
+      if (!stroke.active || (x === lastX && y === lastY)) return;
+      lastX = x;
+      lastY = y;
+      batch.request();
     },
+    flush: () => batch.flush(),
     up() {
+      batch.flush();
       const s = stroke.session;
       stroke.finish('Line');
       if (s) s.lastStrokePoint = { x: end.x, y: end.y };
