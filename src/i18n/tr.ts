@@ -42,4 +42,17 @@ export const tr: Record<StringKey, string> = {
   'common.closeSprite': "Sprite'ı kapat",
   'common.ok': 'Tamam',
   'common.continue': 'Yine de devam et',
+  'file.open': 'Resim aç',
+  'file.export': 'PNG dışa aktar',
+  'export.title': 'PNG dışa aktar',
+  'export.scale': 'Ölçek',
+  'export.outputSize': 'Çıktı boyutu',
+  'export.fileName': 'Dosya adı',
+  'export.save': 'Kaydet',
+  'export.share': 'Paylaş',
+  'export.busy': 'Dışa aktarılıyor…',
+  'export.failed': 'Dışa aktarma başarısız oldu. Lütfen tekrar deneyin.',
+  'export.maxScale':
+    'Bu sprite için en fazla {max}x (resimler kenar başına {limit} px ile sınırlıdır).',
+  'export.note': 'Geçerli karenin görünür katmanları, şeffaf arka plan, keskin pikseller.',
 };

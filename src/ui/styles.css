@@ -426,7 +426,7 @@ select {
 }
 .tab-main {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   min-height: var(--touch);
   min-width: 0;
@@ -437,7 +437,6 @@ select {
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
-  align-self: center;
 }
 .tab.active .tab-main {
   color: var(--text);
@@ -467,4 +466,9 @@ select {
 .tab-close svg {
   width: 18px;
   height: 18px;
+}
+.range {
+  flex: 1;
+  min-height: var(--touch);
+  accent-color: var(--accent);
 }

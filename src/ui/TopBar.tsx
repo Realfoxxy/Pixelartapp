@@ -2,6 +2,7 @@ import { cssColor } from './color/cssColor';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import {
+  ExportIcon,
   FitIcon,
   NewIcon,
   RedoIcon,
@@ -13,11 +14,13 @@ import {
 
 export function TopBar({
   onNew,
+  onExport,
   onSettings,
   colorsOpen,
   onToggleColors,
 }: {
   onNew: () => void;
+  onExport: () => void;
   onSettings: () => void;
   colorsOpen: boolean;
   onToggleColors: () => void;
@@ -37,6 +40,15 @@ export function TopBar({
         onClick={onNew}
       >
         <NewIcon />
+      </button>
+      <button
+        type="button"
+        className="btn icon"
+        title={t('file.export')}
+        aria-label={t('file.export')}
+        onClick={onExport}
+      >
+        <ExportIcon />
       </button>
       <span className="sep" />
       <button

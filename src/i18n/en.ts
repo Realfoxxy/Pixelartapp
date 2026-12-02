@@ -40,6 +40,18 @@ export const en = {
   'common.closeSprite': 'Close sprite',
   'common.ok': 'OK',
   'common.continue': 'Continue anyway',
+  'file.open': 'Open image',
+  'file.export': 'Export PNG',
+  'export.title': 'Export PNG',
+  'export.scale': 'Scale',
+  'export.outputSize': 'Output size',
+  'export.fileName': 'File name',
+  'export.save': 'Save',
+  'export.share': 'Share',
+  'export.busy': 'Exporting…',
+  'export.failed': 'Export failed. Please try again.',
+  'export.maxScale': 'Max {max}x for this sprite (images are limited to {limit} px per side).',
+  'export.note': 'Visible layers of the current frame, transparent background, sharp pixels.',
 } as const;
 
 export type StringKey = keyof typeof en;
