@@ -145,7 +145,7 @@ export function CanvasView() {
     const updateCursor = (devX: number, devY: number) => {
       const st = useEditor.getState();
       deviceToSprite(view, devX, devY, dpr, sp);
-      renderer.cursor = tools[st.tool].preview(sp.x, sp.y, st.brushSize);
+      renderer.cursor = tools[st.tool].preview(sp.x, sp.y, st.brushSize, st.brushShape);
       requestDraw();
     };
 
@@ -280,13 +280,21 @@ export function CanvasView() {
     const onLeave = () => pc.leave();
     const onContext = (e: Event) => e.preventDefault();
     let wheelAcc = 0;
+    let wheelBrush = false;
     const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
+      e.preventDefault(); // never scroll or zoom the page (Ctrl+wheel is browser zoom)
+      // Ctrl (Cmd on macOS) + wheel = brush size; plain wheel = zoom. One notch = one step.
+      const brush = e.ctrlKey || e.metaKey;
+      if (brush !== wheelBrush) {
+        wheelBrush = brush;
+        wheelAcc = 0;
+      }
       wheelAcc += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
       if (Math.abs(wheelAcc) < 40) return;
       const dir = wheelAcc < 0 ? 1 : -1;
       wheelAcc = 0;
-      zoomStepAt(dir, (e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);
+      if (brush) useEditor.getState().stepBrushSize(dir);
+      else zoomStepAt(dir, (e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);
     };
 
     canvas.addEventListener('pointerdown', onDown);
@@ -300,7 +308,10 @@ export function CanvasView() {
       if (s.gridVisible !== prev.gridVisible) requestDraw();
     });
     const unsubTool = useEditor.subscribe((s, prev) => {
-      if (hoverVisible && (s.tool !== prev.tool || s.brushSize !== prev.brushSize)) {
+      if (
+        hoverVisible &&
+        (s.tool !== prev.tool || s.brushSize !== prev.brushSize || s.brushShape !== prev.brushShape)
+      ) {
         updateCursor(hoverX, hoverY);
       }
     });

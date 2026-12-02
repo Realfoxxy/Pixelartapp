@@ -2,6 +2,18 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.6] - 2026-12-02
+
+### Changed
+- Circle brush grows dot (1), 3-pixel plus (2), full 3x3 (3), then the circle masks (4+), so
+  small round brushes step up smoothly. Square brush unchanged. Masks can now be wider than the
+  nominal size (`Brush.span`); the hot spot stays at the centre for every size.
+- The brush cursor outlines the exact brush mask (plus, circle) instead of a square box.
+
+### Added
+- Ctrl+wheel (Cmd+wheel on macOS) over the canvas changes the brush size by 1 per notch; the
+  plain wheel still zooms. Buttons, [ ] keys and the wheel share one size step (1–64).
+
 ## [0.2.5] - 2026-12-02
 
 ### Added

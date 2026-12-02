@@ -4,7 +4,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
-| 1 | Core canvas | done (v0.2.5) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
+| 1 | Core canvas | done (v0.2.6) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | not started | |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
@@ -38,6 +38,8 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Reminder banner dismissal lasts for the current app run only (returns after a reload, as a banner).
 - Ctrl+1, Ctrl+PageUp/PageDown: in a normal Chrome tab the browser may switch tabs first; they work in the installed app window.
 
+- Laptop trackpad pinch arrives as Ctrl+wheel, so on a trackpad it now changes the brush size instead of zooming (use the zoom buttons, + / - or plain two-finger scroll).
+
 ## Decisions
 
 - TypeScript 6.0.3, not 7.0.2: typescript-eslint 8.74 supports TS < 6.1 only. Revisit when it supports 7.
@@ -68,3 +70,4 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Shortcut keys: [ ] by physical key (e.code); + and - by the typed character, because on a Turkish Q keyboard the physical US "=" key types "-" (e.code would make "-" zoom in). Numpad +/- by code. Letters by character, with physical-key fallback for non-Latin output.
 - Tab (full canvas) collapses all panels to their icons (still reachable by touch) instead of hiding them; the panels open before are restored by the next Tab (not saved across reloads).
 - Ctrl+O opens images and project files in one picker; the top bar keeps separate "Open image" / "Open project file" buttons.
+- Circle brush grows dot, plus, 3x3, then circle; Ctrl+wheel changes brush size. One shared size step (`stepBrushSize` in `src/core/brush.ts`). The cursor shows the mask (bit-packed uniform, max 64x64).

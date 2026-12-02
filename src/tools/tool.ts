@@ -56,5 +56,15 @@ export interface Tool {
   /** Current straight line (sprite px) into `out`; false when not in line mode. */
   lineInfo?(out: LineInfo): boolean;
   /** Preview overlay: brush footprint in sprite pixels around (x, y). */
-  preview(x: number, y: number, size: number): { x: number; y: number; w: number; h: number };
+  preview(x: number, y: number, size: number, shape: BrushShape): CursorShape;
+}
+
+/** Brush cursor: a w x h box in sprite pixels; `mask` (w*h, 1 = painted) outlines its shape. */
+export interface CursorShape {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** null = the whole box. */
+  mask: Uint8Array | null;
 }

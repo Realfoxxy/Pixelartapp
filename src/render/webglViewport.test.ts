@@ -98,6 +98,7 @@ function createFakeGL() {
     'uniform2f',
     'uniform2i',
     'uniform4f',
+    'uniform4uiv',
     'enable',
     'disable',
     'blendFuncSeparate',

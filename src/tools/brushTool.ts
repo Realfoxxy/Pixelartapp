@@ -1,4 +1,10 @@
-import { getBrush, MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, type Brush } from '../core/brush';
+import {
+  getBrush,
+  MAX_BRUSH_SIZE,
+  MIN_BRUSH_SIZE,
+  type Brush,
+  type BrushShape,
+} from '../core/brush';
 import { TRANSPARENT, type Rgba } from '../core/color';
 import type { PixelImage } from '../core/image';
 import { bresenhamLine } from '../core/line';
@@ -123,9 +129,10 @@ export function createBrushTool(id: Extract<ToolId, 'pencil' | 'eraser'>): Tool 
       return true;
     },
 
-    preview(x: number, y: number, size: number) {
-      const b = getBrush(size, 'square');
-      return { x: x - b.offset, y: y - b.offset, w: b.size, h: b.size };
+    preview(x: number, y: number, size: number, shape: BrushShape) {
+      // The same mask and hot spot the stroke stamps.
+      const b = getBrush(size, shape);
+      return { x: x - b.offset, y: y - b.offset, w: b.span, h: b.span, mask: b.mask };
     },
   };
 }

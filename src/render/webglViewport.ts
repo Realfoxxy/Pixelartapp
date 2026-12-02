@@ -1,6 +1,7 @@
 import { bytesOf, type PixelImage } from '../core/image';
 import { emptyRect, isEmptyRect, unionInto, type Rect } from '../core/rect';
-import { FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
+import type { CursorShape } from '../tools/tool';
+import { CURSOR_MASK_WORDS, FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
 
 /** The parts of HTMLCanvasElement the renderer uses (lets tests pass a fake). */
 export interface CanvasLike {
@@ -35,6 +36,8 @@ type Uniforms = Record<
   | 'uChecker'
   | 'uGrid'
   | 'uCursor'
+  | 'uCursorMask'
+  | 'uBrush'
   | 'uLine'
   | 'uLineStyle',
   WebGLUniformLocation | null
@@ -59,8 +62,11 @@ export class WebGLViewport {
   panY = 0;
   grid = false;
   checkerSize = 8;
-  /** Brush cursor in sprite pixels; null = hidden. */
-  cursor: Rect | null = null;
+  /** Brush cursor in sprite pixels; null = hidden. Its mask (if any) is outlined exactly. */
+  cursor: CursorShape | Rect | null = null;
+  /** Cursor mask packed as bits (row-major, bit i of word i>>5), max 64x64. Reused, no allocation. */
+  private readonly cursorBits = new Uint32Array(CURSOR_MASK_WORDS);
+  private packedMask: Uint8Array | null = null;
   /** Straight-line highlight (hold-to-straighten feedback), sprite px; strength 0 = hidden. */
   readonly lineHighlight = { x0: 0, y0: 0, x1: 0, y1: 0, radius: 0.75, strength: 0 };
 
@@ -153,6 +159,13 @@ export class WebGLViewport {
     gl.uniform1i(u.uGrid, this.grid ? 1 : 0);
     const c = this.cursor;
     gl.uniform4f(u.uCursor, c?.x ?? 0, c?.y ?? 0, c?.w ?? 0, c?.h ?? 0);
+    const mask = c && 'mask' in c ? c.mask : null;
+    const useMask = mask !== null && c!.w * c!.h <= CURSOR_MASK_WORDS * 32;
+    gl.uniform1i(u.uCursorMask, useMask ? 1 : 0);
+    if (useMask) {
+      if (mask !== this.packedMask) this.packMask(mask);
+      gl.uniform4uiv(u.uBrush, this.cursorBits);
+    }
     const h = this.lineHighlight;
     gl.uniform4f(u.uLine, h.x0, h.y0, h.x1, h.y1);
     gl.uniform2f(u.uLineStyle, h.radius, h.strength);
@@ -202,9 +215,18 @@ export class WebGLViewport {
       uChecker: loc('uChecker'),
       uGrid: loc('uGrid'),
       uCursor: loc('uCursor'),
+      uCursorMask: loc('uCursorMask'),
+      uBrush: loc('uBrush'),
       uLine: loc('uLine'),
       uLineStyle: loc('uLineStyle'),
     };
+  }
+
+  private packMask(mask: Uint8Array): void {
+    const bits = this.cursorBits;
+    bits.fill(0);
+    for (let i = 0; i < mask.length; i++) if (mask[i]) bits[i >> 5]! |= 1 << (i & 31);
+    this.packedMask = mask;
   }
 
   private compile(type: number, source: string): WebGLShader {
