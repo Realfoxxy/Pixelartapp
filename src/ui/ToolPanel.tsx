@@ -32,7 +32,7 @@ export function ToolPanel() {
   const setShape = useEditor((s) => s.setBrushShape);
 
   return (
-    <aside className="toolpanel">
+    <div className="toolpanel">
       {TOOL_BUTTONS.map(({ id, icon: Icon, key }) => (
         <button
           key={id}
@@ -100,6 +100,6 @@ export function ToolPanel() {
       >
         <CircleIcon />
       </button>
-    </aside>
+    </div>
   );
 }

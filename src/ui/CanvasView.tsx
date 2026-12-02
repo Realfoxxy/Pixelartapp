@@ -219,10 +219,20 @@ export function CanvasView() {
       const r = wrap.getBoundingClientRect();
       rectLeft = r.left;
       rectTop = r.top;
+      const oldW = canvas.width;
+      const oldH = canvas.height;
       canvas.width = Math.max(1, Math.round(r.width * dpr));
       canvas.height = Math.max(1, Math.round(r.height * dpr));
       if (!view.initialized) fit();
-      else requestDraw();
+      else {
+        // Panel resize/move or rotation: keep the sprite point at the canvas centre in place.
+        view.panX += Math.round((canvas.width - oldW) / 2);
+        view.panY += Math.round((canvas.height - oldH) / 2);
+      }
+      // Resizing cleared the canvas: redraw now (ResizeObserver runs before paint), not on
+      // the next frame, so live panel resizing never flashes an empty canvas.
+      if (frame) cancelAnimationFrame(frame);
+      draw();
     };
     const ro = new ResizeObserver(measure);
     ro.observe(wrap);

@@ -49,6 +49,11 @@ MULTI-DOCUMENT RULE
 - Several sprites can be open at once, in tabs and side by side. Each has its own undo history, selection, palette and view. No code may assume a single global document.
 - One app-wide clipboard carries pixels + mask + source palette between documents.
 
+UI LAYOUT RULE
+- Every panel (tools, tool options, color, palette, layers, timeline, preview, reference) is registered in the layout system in /src/ui/layout and can be moved, resized, collapsed and floated by the user. No panel is fixed in place with its own positioning code.
+- Panel sections some users do not need (e.g. the color picker for palette-only work) are collapsible, and the choice is saved.
+- Layouts are saved per orientation, schema-versioned, validated on load (untrusted input) and resettable; the canvas always keeps a minimum area. Panels only move or resize in "Edit layout" mode, so a stylus stroke never moves a panel by accident.
+
 PIXEL FIDELITY RULE
 - Pixel values must round-trip exactly (import -> edit -> save -> export). Decode images with createImageBitmap(..., {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}) or a JS PNG decoder. Never read pixels back from a 2D canvas: premultiplied alpha corrupts semi-transparent colors. In WebGL set UNPACK_PREMULTIPLY_ALPHA_WEBGL = false and UNPACK_COLORSPACE_CONVERSION_WEBGL = NONE. Encode PNGs from the typed arrays, not with canvas.toBlob.
 - Unit test: a PNG with semi-transparent and edge-case colors survives import + export with identical pixel data.

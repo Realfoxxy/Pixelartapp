@@ -4,7 +4,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
-| 1 | Core canvas | done (v0.2.2) | Details in CHANGELOG. Not yet verified on a real tablet |
+| 1 | Core canvas | done (v0.2.3) | Incl. customizable layout. Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | not started | |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
@@ -33,6 +33,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Pen pressure is not used yet.
 - No service worker yet: not usable offline (Phase 9).
 - The dev server (`npm run dev`) runs without the CSP; only the production build has it.
+- Layout: a panel dropped on a zone is added at its end; no reordering inside a zone yet.
 
 ## Decisions
 
@@ -55,5 +56,6 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - UI that shows user colors is drawn on canvas, because forced dark mode recolors CSS. The forced-dark e2e test runs full Chromium (`channel: 'chromium'`): the headless shell ignores `WebContentsForceDark`.
 - Hold-to-straighten for lines done early; Phase 13 QuickShape extends it to ellipse/rectangle/arc.
 - Settings has a manual update check until the Phase 9 service worker.
+- All panels go through the layout system - UI LAYOUT RULE. Own code (dockview / flexlayout-react: larger than the feature, weak touch). Layouts in settings schema 2; auto-collapse is derived at render, never saved. Edit layout mode is not saved (always starts off).
 - Settings live in localStorage (`pixelpad.settings`, schema 1, behind `SettingsStorage`): synchronous, so they apply before the first render.
 - A second finger during a hold-to-straighten (held or snapped) commits the stroke like any other stroke (> 300 ms in); it never cancels. Phase 13 QuickShape will use a second finger to constrain shapes (perfect circle/square), so a second finger must not cancel strokes.

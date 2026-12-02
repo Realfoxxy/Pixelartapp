@@ -7,6 +7,16 @@ import {
   serializeSettings,
   type PersistedSettings,
 } from './settingsFormat';
+import {
+  defaultLayout,
+  layoutReducer,
+  type LayoutAction,
+  type LayoutContext,
+} from '../ui/layout/layoutModel';
+import type { SectionId } from '../ui/layout/registry';
+
+/** Layout and section changes are saved this long after the last change (never mid-drag). */
+export const LAYOUT_SAVE_DELAY_MS = 300;
 
 interface SettingsState extends PersistedSettings {
   /** Effective UI language (stored choice, else the browser's). */
@@ -16,6 +26,13 @@ interface SettingsState extends PersistedSettings {
   toggleGrid: () => void;
   setHoldToStraighten: (on: boolean) => void;
   setHoldDelayMs: (ms: number) => void;
+  /** Applies a layout action to the layout of ctx.orientation. */
+  dispatchLayout: (action: LayoutAction, ctx: LayoutContext) => void;
+  /** Both orientations back to the default layout. */
+  resetLayouts: () => void;
+  setSection: (id: SectionId, open: boolean) => void;
+  /** Writes a pending (debounced) save now, e.g. when the page is hidden. */
+  flushSave: () => void;
 }
 
 const browserLanguage = () =>
@@ -24,6 +41,12 @@ const browserLanguage = () =>
 /** Creates a settings store backed by `storage` (exported for tests). */
 export function createSettingsStore(storage: SettingsStorage) {
   const loaded = parseSettings(storage.load());
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const saveNow = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (loaded.writable) storage.save(serializeSettings(store.getState()));
+  };
   const store = create<SettingsState>((set) => ({
     ...loaded.settings,
     uiLanguage: loaded.settings.language ?? browserLanguage(),
@@ -32,6 +55,22 @@ export function createSettingsStore(storage: SettingsStorage) {
     toggleGrid: () => set((s) => ({ gridVisible: !s.gridVisible })),
     setHoldToStraighten: (holdToStraighten) => set({ holdToStraighten }),
     setHoldDelayMs: (ms) => set({ holdDelayMs: clampHoldDelay(ms) }),
+    dispatchLayout: (action, ctx) =>
+      set((s) => {
+        const next = layoutReducer(s.layouts[ctx.orientation], action, ctx);
+        return next === s.layouts[ctx.orientation]
+          ? s
+          : { layouts: { ...s.layouts, [ctx.orientation]: next } };
+      }),
+    resetLayouts: () =>
+      set({
+        layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
+      }),
+    setSection: (id, open) =>
+      set((s) => (s.sections[id] === open ? s : { sections: { ...s.sections, [id]: open } })),
+    flushSave: () => {
+      if (timer !== null) saveNow();
+    },
   }));
   if (loaded.writable) {
     store.subscribe((s, prev) => {
@@ -41,7 +80,10 @@ export function createSettingsStore(storage: SettingsStorage) {
         s.holdToStraighten !== prev.holdToStraighten ||
         s.holdDelayMs !== prev.holdDelayMs
       ) {
-        storage.save(serializeSettings(s));
+        saveNow();
+      } else if (s.layouts !== prev.layouts || s.sections !== prev.sections) {
+        if (timer !== null) clearTimeout(timer);
+        timer = setTimeout(saveNow, LAYOUT_SAVE_DELAY_MS);
       }
     });
   }
@@ -49,6 +91,14 @@ export function createSettingsStore(storage: SettingsStorage) {
 }
 
 export const useSettings = createSettingsStore(localSettingsStorage);
+
+if (typeof window !== 'undefined') {
+  // A layout change made just before closing or backgrounding the app is not lost.
+  window.addEventListener('pagehide', () => useSettings.getState().flushSave());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') useSettings.getState().flushSave();
+  });
+}
 
 /** React hook returning a translate function for the current UI language. */
 export function useT(): (key: StringKey, params?: Record<string, string | number>) => string {

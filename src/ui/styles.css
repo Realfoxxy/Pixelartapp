@@ -59,9 +59,14 @@ body {
 }
 .workspace {
   flex: 1;
-  display: flex;
   min-height: 0;
   position: relative;
+  display: grid;
+  grid-template-columns: var(--z-left, 0px) minmax(0, 1fr) var(--z-right, 0px);
+  grid-template-rows: minmax(0, 1fr) var(--z-bottom, 0px);
+  grid-template-areas:
+    'left canvas right'
+    'left bottom right';
 }
 .mono {
   font-family: ui-monospace, Menlo, Consolas, monospace;
@@ -184,11 +189,15 @@ select {
   align-items: center;
   gap: 4px;
   padding: 6px 4px;
-  padding-left: max(4px, env(safe-area-inset-left));
-  background: var(--panel);
-  border-right: 1px solid var(--border);
-  overflow-y: auto;
-  flex-shrink: 0;
+}
+[data-axis='row'] .toolpanel {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+[data-axis='row'] .toolpanel .hsep {
+  width: 1px;
+  height: 32px;
+  margin: 0 4px;
 }
 .panel-label {
   font-size: 0.75rem;
@@ -208,9 +217,10 @@ select {
 }
 
 .canvas-wrap {
+  grid-area: canvas;
   position: relative;
-  flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
   background: var(--bg);
 }
@@ -231,16 +241,71 @@ select {
 }
 
 .colorpanel {
-  width: 232px;
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 10px;
-  padding-right: max(10px, env(safe-area-inset-right));
-  background: var(--panel);
-  border-left: 1px solid var(--border);
-  overflow-y: auto;
+}
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* Very wide panel (bottom zone): current colors in a column left of the picker. */
+@container panel (min-width: 560px) {
+  .colorpanel {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .colorpanel .swatches {
+    flex-direction: column;
+  }
+}
+/* Wide panel (bottom zone, wide float): picker square left, sliders right. */
+@container panel (min-width: 440px) {
+  .picker {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+  }
+  .picker .sv-area {
+    grid-row: span 3;
+  }
+}
+.panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.section-toggle:hover {
+  background: var(--panel-2);
+}
+.chevron {
+  display: inline-flex;
+  transition: transform 0.15s;
+}
+.chevron svg {
+  width: 20px;
+  height: 20px;
+}
+.chevron.closed {
+  transform: rotate(-90deg);
 }
 /* User colors are painted on canvas (forced dark mode recolors CSS backgrounds, not canvas). */
 .paint-canvas {
@@ -279,6 +344,7 @@ select {
 .sv-area {
   position: relative;
   width: 100%;
+  max-width: 320px;
   aspect-ratio: 1;
   touch-action: none;
   cursor: crosshair;
@@ -339,16 +405,6 @@ select {
 .bar:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-@media (max-width: 700px) {
-  .colorpanel {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    z-index: 5;
-    box-shadow: -4px 0 16px rgb(0 0 0 / 40%);
-  }
 }
 .swatch-mini {
   position: relative;
@@ -500,4 +556,357 @@ select {
   border: none;
   background: transparent;
   accent-color: var(--accent);
+}
+
+/* ---------- Layout system (src/ui/layout) ---------- */
+.zone {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.zone[data-axis='col'] {
+  flex-direction: column;
+}
+.zone-left {
+  grid-area: left;
+  border-right: 1px solid var(--border);
+  padding-left: env(safe-area-inset-left);
+}
+.zone-right {
+  grid-area: right;
+  border-left: 1px solid var(--border);
+  padding-right: env(safe-area-inset-right);
+}
+.zone-bottom {
+  grid-area: bottom;
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  flex-shrink: 0;
+}
+.zone-bottom .strip {
+  flex-direction: column;
+}
+.zone:has(.zone-main) .strip {
+  border-bottom: 1px solid var(--border);
+}
+.zone-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.zone-panels {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.zone-bottom .zone-panels {
+  flex-direction: row;
+}
+.zone-tabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.zone-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.zone-tab svg {
+  width: 20px;
+  height: 20px;
+}
+.zone-tab.active {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.panel {
+  container: panel / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.zone-panels .panel + .panel {
+  border-top: 1px solid var(--border);
+}
+.zone-bottom .zone-panels .panel + .panel {
+  border-top: 0;
+  border-left: 1px solid var(--border);
+}
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--touch);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+.panel-grip {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 8px;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+.panel-grip svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.panel-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Narrow panel (e.g. Tools at 60 px): buttons only; in Edit layout the whole header drags. */
+@container panel (max-width: 120px) {
+  .panel-grip {
+    display: none;
+  }
+}
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.panel-floating,
+.panel-overlay {
+  position: absolute;
+  z-index: 6;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+}
+.panel-overlay {
+  z-index: 8;
+  height: auto;
+}
+.overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  touch-action: none;
+}
+.strip-btn {
+  border-color: var(--border);
+  z-index: 5;
+}
+.float-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--touch);
+  height: var(--touch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  touch-action: none;
+  cursor: nwse-resize;
+}
+.float-resize svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Edit layout mode: headers and splitters are clearly marked as movable. */
+.workspace.editing .panel-header.movable {
+  touch-action: none;
+  cursor: grab;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(76 201 240 / 18%) 0 6px,
+    rgb(76 201 240 / 6%) 6px 12px
+  );
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.workspace.editing .panel-header.movable .panel-grip {
+  color: var(--text);
+}
+.workspace.editing .panel-floating,
+.workspace.editing .zone {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+.edit-hint {
+  grid-area: canvas;
+  align-self: start;
+  justify-self: center;
+  z-index: 3;
+  margin-top: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #0b0c10;
+  font-size: 0.85rem;
+  text-align: center;
+  pointer-events: none;
+}
+.splitter {
+  position: absolute;
+  z-index: 4;
+  touch-action: none;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.zone-left > .splitter,
+.zone-right > .splitter {
+  top: 0;
+  bottom: 0;
+  width: var(--touch);
+  cursor: col-resize;
+}
+.zone-left > .splitter {
+  right: calc(var(--touch) / -2);
+}
+.zone-right > .splitter {
+  left: calc(var(--touch) / -2);
+}
+.zone-left > .splitter::after,
+.zone-right > .splitter::after {
+  top: calc(50% - 28px);
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 56px;
+}
+.zone-bottom > .splitter {
+  left: 0;
+  right: 0;
+  top: calc(var(--touch) / -2);
+  height: var(--touch);
+  cursor: row-resize;
+}
+.zone-bottom > .splitter::after {
+  left: calc(50% - 28px);
+  top: calc(50% - 3px);
+  width: 56px;
+  height: 6px;
+}
+.splitter:focus-visible::after {
+  box-shadow: 0 0 0 3px var(--text);
+}
+.drop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+.drop-zone {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: rgb(76 201 240 / 8%);
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+.drop-left {
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 88px;
+}
+.drop-right {
+  right: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 88px;
+}
+.drop-bottom {
+  left: 100px;
+  right: 100px;
+  bottom: 4px;
+  height: 88px;
+}
+.drop-layer[data-target='left'] .drop-left,
+.drop-layer[data-target='right'] .drop-right,
+.drop-layer[data-target='bottom'] .drop-bottom {
+  background: rgb(76 201 240 / 35%);
+  border-style: solid;
+  color: var(--text);
+}
+.drag-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: rgb(76 201 240 / 20%);
+  will-change: transform;
+}
+.layout-toggle span {
+  font-size: 0.9rem;
+}
+.menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+}
+.menu-item {
+  min-height: var(--touch);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--panel);
+  outline: 2px solid var(--accent);
+}
+.menu-item:disabled {
+  color: var(--text-dim);
+  cursor: default;
+  outline: none;
 }

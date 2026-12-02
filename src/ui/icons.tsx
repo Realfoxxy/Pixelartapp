@@ -140,3 +140,31 @@ export const EyedropperIcon = () => (
     <path d="M12 6l6 6" />
   </Icon>
 );
+export const ChevronDownIcon = () => (
+  <Icon>
+    <path d="M6 9l6 6 6-6" />
+  </Icon>
+);
+export const LayoutIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16M9 14h12" />
+  </Icon>
+);
+export const MoveIcon = () => (
+  <Icon>
+    <path d="M12 3v18M3 12h18" />
+    <path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+  </Icon>
+);
+export const ResetLayoutIcon = () => (
+  <Icon>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+    <path d="M4 4v4h4" />
+  </Icon>
+);
+export const ResizeCornerIcon = () => (
+  <Icon>
+    <path d="M20 10L10 20M20 16l-4 4" />
+  </Icon>
+);
