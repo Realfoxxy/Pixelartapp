@@ -20,6 +20,14 @@ export const green = (c: Rgba): number => (c >>> 8) & 0xff;
 export const blue = (c: Rgba): number => (c >>> 16) & 0xff;
 export const alpha = (c: Rgba): number => c >>> 24;
 
+/** [r, g, b, a] of a packed color, exact straight-alpha values. */
+export const unpackRgba = (c: Rgba): [number, number, number, number] => [
+  red(c),
+  green(c),
+  blue(c),
+  alpha(c),
+];
+
 /** Same color with a different alpha (0–255). */
 export function withAlpha(c: Rgba, a: number): Rgba {
   return ((c & 0x00ffffff) | ((a & 0xff) << 24)) >>> 0;
