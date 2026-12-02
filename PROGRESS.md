@@ -4,7 +4,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
-| 1 | Core canvas | in progress | 1a done (items 1–7 + CI/Pages). 1b left: 8 export PNG, 9 autosave, 10 selection mask, 12 multi-document tabs, 13 open image, Playwright e2e |
+| 1 | Core canvas | done (v0.2.0) | Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | not started | |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
@@ -22,8 +22,12 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 ## Known issues
 
 - CSP `frame-ancestors` cannot be set in a meta tag and GitHub Pages cannot send headers, so the app can be framed by other sites (low risk: no accounts, no data leaves the device).
-- No autosave yet (1b): reloading or "New sprite" loses the current drawing.
-- Only one document at a time (tabs in 1b).
+- Two browser tabs of the app at once share one autosave folder and can overwrite each other's workspace list (fix with Web Locks in Phase 8A).
+- Autosave needs OPFS sync access handles (Chrome/Edge 108+, Safari 16.4+, Firefox 111+); Firefox private windows: autosave off (shown in Settings).
+- Undo history is not saved; only the document is restored after reload.
+- Animated GIF/WebP open as the first frame only (frames in Phase 8A). GIF/JPEG/WebP need WebGL2 in workers (OffscreenCanvas); PNG always works.
+- No selection tools or selection overlay yet (Phase 6); the mask exists and is honoured.
+- Tabs only; side-by-side documents later (Phase 9).
 - No Canvas 2D fallback yet: browsers without WebGL2 show an error message.
 - Pen pressure is not used yet.
 - No service worker yet: not usable offline (Phase 9).
@@ -41,3 +45,9 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Extra folders: `src/state` (Zustand stores, DocumentSession per open document), `src/input` (pointer/gesture controller, DOM-free and unit-tested).
 - Markdown files are excluded from Prettier so CLAUDE.md stays verbatim.
 - CI: actions pinned to commit SHAs; workflow is read-only, only the deploy job gets `pages: write` + `id-token: write`.
+- PNG codec is our own (W3C spec) on CompressionStream/DecompressionStream: exact values, no canvas. GIF/JPEG/WebP: createImageBitmap (no premultiply/colour conversion) + WebGL2 readPixels in the IO worker.
+- Autosave: OPFS `autosave/<docId>/project.{a,b}` + `autosave/workspace.{a,b}`; two slots, CRC + sequence, newest valid wins (no renames). Every stored doc is restored (never dropped).
+- Project format `.pxp` schema 1: header + zlib(JSON + blobs); MIGRATIONS[n] upgrades n→n+1; frozen v1 file in `projectFormat.test.ts`.
+- Export output capped at 16384 px per side; eyedropper samples the visible (composited) image; long-press disabled once a pen is seen.
+- e2e: `npm run test:e2e` builds `--mode e2e` (adds read-only `window.__pixelpad`, never in production) and runs Playwright with CDP multi-touch.
+
