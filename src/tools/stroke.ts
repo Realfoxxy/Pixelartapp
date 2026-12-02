@@ -1,0 +1,114 @@
+import { TRANSPARENT, type Rgba } from '../core/color';
+import type { PixelImage } from '../core/image';
+import { Painter } from '../core/painter';
+import type { DocumentSession } from '../state/documentSession';
+import type { ToolContext } from './tool';
+import { DEFAULT_TOOL_OPTIONS, type ToolOptions } from './toolOptions';
+
+/**
+ * Coalesces redraws of whole-shape tools: with batching on (the canvas view), move() only marks
+ * the shape dirty and flush() redraws once per pointer event, however many coalesced samples it
+ * carried. Without batching (tests), every request redraws at once.
+ */
+export class RedrawBatch {
+  batch = false;
+  private dirty = false;
+  constructor(private readonly redraw: () => void) {}
+  request(): void {
+    if (this.batch) this.dirty = true;
+    else this.redraw();
+  }
+  flush(): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.redraw();
+  }
+  reset(batch: boolean): void {
+    this.batch = batch;
+    this.dirty = false;
+  }
+}
+
+export const optionsOf = (ctx: ToolContext): ToolOptions => ctx.options ?? DEFAULT_TOOL_OPTIONS;
+
+/**
+ * One live edit of the active cel: a StrokeRecorder (one undo step, cancelable) plus a Painter
+ * (ink, selection clipping). Tools either paint incrementally (flush after each move) or
+ * redraw their whole shape from the stroke-start pixels on every move (restore + flush).
+ */
+export class Stroke {
+  session: DocumentSession | null = null;
+  image: PixelImage | null = null;
+  readonly painter = new Painter();
+
+  get active(): boolean {
+    return this.session !== null;
+  }
+
+  /** `erase`: writes transparent pixels with Simple ink (Eraser). */
+  begin(ctx: ToolContext, erase = false, trackCounts = false): void {
+    const session = ctx.session;
+    const image = session.activeCel.image;
+    const o = optionsOf(ctx);
+    session.recorder.begin(image);
+    const color: Rgba = erase ? TRANSPARENT : ctx.color;
+    this.painter.begin(
+      image,
+      session.recorder.base,
+      ctx.mask,
+      color,
+      erase ? 'simple' : o.ink,
+      o.shadeRamp,
+      ctx.variant === 'secondary' ? -1 : 1,
+      trackCounts,
+    );
+    this.session = session;
+    this.image = image;
+  }
+
+  /** Records and shows what the painter touched since the last flush. */
+  flush(): void {
+    const d = this.painter.dirty;
+    if (!this.session || d.w <= 0) return;
+    this.session.recorder.touch(d.x, d.y, d.w, d.h);
+    this.session.emitPixels(this.image!, d);
+    this.painter.resetDirty();
+  }
+
+  /** Puts every touched pixel back to its stroke-start value (still one recording). */
+  restore(): void {
+    if (!this.session) return;
+    this.session.recorder.restore();
+    this.painter.resetCounts();
+  }
+
+  /** After restore() + redraw: records the new pixels and redraws everything touched. */
+  flushRedraw(): void {
+    const s = this.session;
+    if (!s) return;
+    const d = this.painter.dirty;
+    if (d.w > 0) s.recorder.touch(d.x, d.y, d.w, d.h);
+    this.painter.resetDirty();
+    if (s.recorder.dirty.w > 0) s.emitPixels(this.image!, s.recorder.dirty);
+  }
+
+  /** Ends the stroke as one undo step (none if nothing changed). */
+  finish(label: string): void {
+    const s = this.session;
+    if (!s) return;
+    const cmd = s.recorder.finish(label);
+    if (cmd) s.pushApplied(cmd);
+    this.session = null;
+    this.image = null;
+  }
+
+  /** Aborts: every touched pixel restored, no undo step. */
+  cancel(): void {
+    const s = this.session;
+    if (!s) return;
+    const rect = s.recorder.cancel();
+    if (rect.w > 0) s.emitPixels(this.image!, rect);
+    this.session = null;
+    this.image = null;
+  }
+}

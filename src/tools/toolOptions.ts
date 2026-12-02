@@ -1,0 +1,115 @@
+import { MAX_BRUSH_SIZE } from '../core/brush';
+import { INK_MODES, MAX_RAMP, type InkMode } from '../core/ink';
+import type { Rgba } from '../core/color';
+
+/** Tools that can use pixel-perfect mode. */
+export const PIXEL_PERFECT_TOOLS = ['pencil', 'eraser', 'line', 'curve'] as const;
+export type PixelPerfectTool = (typeof PIXEL_PERFECT_TOOLS)[number];
+
+export const SPRAY_RADIUS_MAX = MAX_BRUSH_SIZE;
+
+/** Options of every tool (persisted in settings, validated on load). */
+export interface ToolOptions {
+  ink: InkMode;
+  /** Line brush angle, degrees 0–179. */
+  brushAngle: number;
+  /** Pixel-perfect mode (applies to 1 px brushes only). */
+  pixelPerfect: boolean;
+  /** 'corners': remove L-shaped doubles; 'staircase': also even out staircase steps. */
+  pixelPerfectStrength: 'corners' | 'staircase';
+  pixelPerfectTools: Record<PixelPerfectTool, boolean>;
+  /** Line tool: snap to 15° steps and the 1:1, 2:1, 1:2 ratios. */
+  lineSnap: boolean;
+  /** Rectangle, Ellipse, Polygon: filled instead of outline. */
+  shapeFilled: boolean;
+  /** Rectangle, Ellipse: drag from the centre instead of a corner. */
+  shapeFromCenter: boolean;
+  /** Rectangle, Ellipse: perfect square / circle. */
+  shapeSquare: boolean;
+  bucketContiguous: boolean;
+  /** 0–255 per channel. */
+  bucketTolerance: number;
+  bucketConnectivity: 4 | 8;
+  /** Match colors on the visible (merged) image, paint on the current layer. */
+  bucketSampleAll: boolean;
+  /** 1–64 px. */
+  sprayRadius: number;
+  /** 1–100 %. */
+  sprayDensity: number;
+  eyedropperSample: 'layer' | 'merged';
+  /** Zoom tool: a tap zooms out instead of in. */
+  zoomOut: boolean;
+  /** Shading ink: ordered color ramp (dark to light by convention). */
+  shadeRamp: Rgba[];
+}
+
+export const defaultToolOptions = (): ToolOptions => ({
+  ink: 'simple',
+  brushAngle: 45,
+  pixelPerfect: true,
+  pixelPerfectStrength: 'corners',
+  pixelPerfectTools: { pencil: true, eraser: true, line: true, curve: true },
+  lineSnap: false,
+  shapeFilled: false,
+  shapeFromCenter: false,
+  shapeSquare: false,
+  bucketContiguous: true,
+  bucketTolerance: 0,
+  bucketConnectivity: 4,
+  bucketSampleAll: false,
+  sprayRadius: 8,
+  sprayDensity: 30,
+  eyedropperSample: 'merged',
+  zoomOut: false,
+  shadeRamp: [],
+});
+
+export const DEFAULT_TOOL_OPTIONS: Readonly<ToolOptions> = defaultToolOptions();
+
+const int = (v: unknown, lo: number, hi: number, def: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def;
+const bool = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def);
+const oneOf = <T extends string | number>(v: unknown, list: readonly T[], def: T): T =>
+  list.includes(v as T) ? (v as T) : def;
+
+/** Validates untrusted stored options; anything missing or invalid takes its default. */
+export function sanitizeToolOptions(raw: unknown): ToolOptions {
+  const d = defaultToolOptions();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return d;
+  const o = raw as Record<string, unknown>;
+  const ppt = typeof o.pixelPerfectTools === 'object' && o.pixelPerfectTools !== null;
+  const tools = (ppt ? o.pixelPerfectTools : {}) as Record<string, unknown>;
+  const ramp = Array.isArray(o.shadeRamp) ? o.shadeRamp : [];
+  return {
+    ink: oneOf(o.ink, INK_MODES, d.ink),
+    brushAngle: int(o.brushAngle, 0, 179, d.brushAngle),
+    pixelPerfect: bool(o.pixelPerfect, d.pixelPerfect),
+    pixelPerfectStrength: oneOf(
+      o.pixelPerfectStrength,
+      ['corners', 'staircase'] as const,
+      d.pixelPerfectStrength,
+    ),
+    pixelPerfectTools: {
+      pencil: bool(tools.pencil, true),
+      eraser: bool(tools.eraser, true),
+      line: bool(tools.line, true),
+      curve: bool(tools.curve, true),
+    },
+    lineSnap: bool(o.lineSnap, d.lineSnap),
+    shapeFilled: bool(o.shapeFilled, d.shapeFilled),
+    shapeFromCenter: bool(o.shapeFromCenter, d.shapeFromCenter),
+    shapeSquare: bool(o.shapeSquare, d.shapeSquare),
+    bucketContiguous: bool(o.bucketContiguous, d.bucketContiguous),
+    bucketTolerance: int(o.bucketTolerance, 0, 255, d.bucketTolerance),
+    bucketConnectivity: oneOf(o.bucketConnectivity, [4, 8] as const, d.bucketConnectivity),
+    bucketSampleAll: bool(o.bucketSampleAll, d.bucketSampleAll),
+    sprayRadius: int(o.sprayRadius, 1, SPRAY_RADIUS_MAX, d.sprayRadius),
+    sprayDensity: int(o.sprayDensity, 1, 100, d.sprayDensity),
+    eyedropperSample: oneOf(o.eyedropperSample, ['layer', 'merged'] as const, d.eyedropperSample),
+    zoomOut: bool(o.zoomOut, d.zoomOut),
+    shadeRamp: ramp
+      .filter((c): c is number => typeof c === 'number' && Number.isInteger(c))
+      .map((c) => c >>> 0)
+      .slice(0, MAX_RAMP),
+  };
+}

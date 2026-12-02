@@ -35,8 +35,9 @@ describe('default layouts', () => {
     const l = defaultLayout('landscape');
     expect(l.zones.left.panels).toEqual(['tools']);
     expect(l.zones.right.panels).toEqual(['color']);
+    expect(l.zones.bottom.panels).toEqual(['toolOptions']);
     const p = defaultLayout('portrait');
-    expect(p.zones.bottom.panels).toEqual(['color']);
+    expect(p.zones.bottom.panels).toEqual(['toolOptions', 'color']);
     expect(p.zones.bottom.size).toBe(PANELS.color.defaultH);
   });
   it('canvas minimum is half of the shorter screen side', () => {
@@ -56,13 +57,13 @@ describe('layout reducer', () => {
     expectEachPanelOnce(l);
   });
 
-  it('docks into an empty zone with the default size and inserts at an index', () => {
+  it('docks into another zone and inserts at an index', () => {
     const l = run(
       defaultLayout('landscape'),
       { type: 'dock', id: 'tools', zone: 'bottom' },
       { type: 'dock', id: 'color', zone: 'bottom', index: 0 },
     );
-    expect(l.zones.bottom.panels).toEqual(['color', 'tools']);
+    expect(l.zones.bottom.panels).toEqual(['color', 'toolOptions', 'tools']);
     expect(l.zones.left.panels).toEqual([]);
     expectEachPanelOnce(l);
   });
@@ -99,7 +100,7 @@ describe('layout reducer', () => {
       { type: 'resizeZone', zone: 'right', size: 420 },
       narrow,
     );
-    expect(n.zones.right.size).toBe(800 - 400 - 60);
+    expect(n.zones.right.size).toBe(800 - 400 - PANELS.tools.defaultW);
     // Double-tap: back to the default size.
     l = run(l, { type: 'resetZoneSize', zone: 'right' });
     expect(l.zones.right.size).toBe(PANELS.color.defaultW);
@@ -223,16 +224,16 @@ describe('sanitizeLayout (untrusted input)', () => {
 describe('resolveLayout (space runs out)', () => {
   it('keeps the saved sizes when everything fits', () => {
     const r = resolveLayout(defaultLayout('landscape'), { w: 1280, h: 700 }, 400);
-    expect(r.zones.left.size).toBe(60);
+    expect(r.zones.left.size).toBe(PANELS.tools.defaultW);
     expect(r.zones.right.size).toBe(240);
     expect(r.autoCollapsed).toEqual([]);
   });
 
   it('shrinks zones to their minimum first, then auto-collapses the lowest priority', () => {
     const l = run(defaultLayout('landscape'), { type: 'resizeZone', zone: 'right', size: 400 });
-    // 700 wide, canvas min 300: 60 + 400 does not fit; color shrinks only as far as needed.
+    // 700 wide, canvas min 300: tools + 400 does not fit; color shrinks only as far as needed.
     let r = resolveLayout(l, { w: 700, h: 600 }, 300);
-    expect(r.zones.right.size).toBe(700 - 60 - 300);
+    expect(r.zones.right.size).toBe(700 - PANELS.tools.defaultW - 300);
     expect(r.autoCollapsed).toEqual([]);
     // 500 wide, canvas min 300: color (priority 50) collapses to its icon, tools stays.
     r = resolveLayout(l, { w: 500, h: 600 }, 300);
@@ -250,10 +251,15 @@ describe('resolveLayout (space runs out)', () => {
     expect(
       resolveLayout(defaultLayout('portrait'), { w: 360, h: 400 }, 180).zones.bottom.size,
     ).toBe(220);
-    // 300 high: even its minimum does not leave 180 for the canvas, so it collapses.
+    // 300 high: color's minimum does not leave 180 for the canvas, so it collapses; the
+    // smaller, more important tool options stay open.
     const r = resolveLayout(defaultLayout('portrait'), { w: 360, h: 300 }, 180);
     expect(r.autoCollapsed).toEqual(['color']);
-    expect(r.zones.bottom.size).toBe(STRIP);
+    expect(r.zones.bottom.expanded).toEqual(['toolOptions']);
+    expect(r.zones.bottom.size).toBe(300 - 180);
+    // 250 high: both collapse to icons.
+    const r2 = resolveLayout(defaultLayout('portrait'), { w: 360, h: 250 }, 180);
+    expect(r2.zones.bottom.size).toBe(STRIP);
     expect(300 - r.zones.bottom.size).toBeGreaterThanOrEqual(180);
     for (const id of PANEL_IDS) {
       const inZone = ZONE_IDS.some(

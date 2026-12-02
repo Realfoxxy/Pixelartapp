@@ -76,6 +76,8 @@ function createFakeGL() {
       }
     },
     drawArrays: () => calls.push({ name: 'drawArrays', args: [] }),
+    createProgram: () => (calls.push({ name: 'createProgram', args: [] }), {}),
+    texImage2D: (...args: unknown[]) => calls.push({ name: 'texImage2D', args }),
     getShaderParameter: () => true,
     getProgramParameter: () => true,
   };
@@ -84,7 +86,6 @@ function createFakeGL() {
     'createShader',
     'shaderSource',
     'compileShader',
-    'createProgram',
     'attachShader',
     'linkProgram',
     'deleteShader',
@@ -99,6 +100,8 @@ function createFakeGL() {
     'uniform2i',
     'uniform4f',
     'uniform4uiv',
+    'uniform2fv',
+    'uniform4fv',
     'enable',
     'disable',
     'blendFuncSeparate',
@@ -154,6 +157,39 @@ describe('WebGLViewport', () => {
       [4, 3, 2, 1],
     ]);
     expect([...gl.textures.values()][0]).toEqual(bytesOf(img));
+  });
+
+  it('compiles the selection/handle overlay program only once one is shown', () => {
+    const gl = createFakeGL();
+    const canvas = createFakeCanvas(gl);
+    const vp = new WebGLViewport(canvas);
+    vp.setLayers(8, 8, [{ image: createImage(8, 8), visible: true, opacity: 255 }]);
+    const count = (name: string) => gl.calls.filter((c) => c.name === name).length;
+    vp.draw();
+    expect(count('createProgram')).toBe(1);
+    expect(count('drawArrays')).toBe(3); // background, layer, overlay
+    const mask = new Uint8Array(64);
+    mask[9] = 1;
+    vp.setSelection(mask);
+    gl.calls.length = 0;
+    vp.draw();
+    expect(count('createProgram')).toBe(1); // the extra program, compiled now
+    expect(count('texImage2D')).toBe(1); // selection mask uploaded
+    expect(count('drawArrays')).toBe(4);
+    gl.calls.length = 0;
+    vp.draw();
+    expect(count('createProgram') + count('texImage2D')).toBe(0); // reused
+    // Context loss: the mask texture is rebuilt from the typed array.
+    canvas.fire('webglcontextlost');
+    canvas.fire('webglcontextrestored');
+    gl.calls.length = 0;
+    vp.draw();
+    expect(count('texImage2D')).toBe(1);
+    expect(count('drawArrays')).toBe(4);
+    vp.setSelection(null);
+    gl.calls.length = 0;
+    vp.draw();
+    expect(count('drawArrays')).toBe(3);
   });
 
   it('survives a context loss: textures are rebuilt from the typed arrays', () => {

@@ -172,6 +172,14 @@ describe('long-press eyedropper', () => {
     expect(log).toEqual(['begin primary', 'cancel', 'pick 13,12', 'pick 40,40']);
   });
 
+  it('is off while the tool needs a still hold itself (Spray, Hand, Zoom)', () => {
+    host.longPressAllowed = () => false;
+    pc.down(ev(1, 'touch', 10, 10, 0));
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    pc.up(ev(1, 'touch', 10, 10, 1200));
+    expect(log).toEqual(['begin primary', 'end']);
+  });
+
   it('moving, lifting or a second finger before 500 ms prevents the pick', () => {
     pc.down(ev(1, 'touch', 10, 10, 0));
     pc.move(ev(1, 'touch', 30, 10, 100));

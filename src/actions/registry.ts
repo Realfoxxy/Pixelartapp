@@ -3,12 +3,30 @@ import { packRgba } from '../core/color';
 import type { StringKey } from '../i18n';
 import { useEditor } from '../state/editorStore';
 import { useSettings } from '../state/settingsStore';
+import { noSelection, selectAll } from '../core/selection';
 import type { ToolId } from '../tools/tool';
 import { useAppUi } from '../ui/appUiStore';
 import { dialogStack } from '../ui/dialogStack';
 import {
+  BucketIcon,
   CanvasSizeIcon,
+  CheckIcon,
   CircleIcon,
+  CloseIcon,
+  ContourIcon,
+  CurveIcon,
+  DeselectIcon,
+  EllipseIcon,
+  HandIcon,
+  LineBrushIcon,
+  LineIcon,
+  PixelPerfectIcon,
+  PolygonIcon,
+  RectangleIcon,
+  RectSelectIcon,
+  SelectAllIcon,
+  SprayIcon,
+  ZoomToolIcon,
   ExportIcon,
   EraserIcon,
   EyedropperIcon,
@@ -41,7 +59,7 @@ import type { Shortcut } from './shortcut';
  * read from it. A new tool or command adds its action here.
  */
 
-export const ACTION_GROUPS = ['tools', 'view', 'color', 'file', 'edit'] as const;
+export const ACTION_GROUPS = ['tools', 'view', 'color', 'file', 'edit', 'select'] as const;
 export type ActionGroup = (typeof ACTION_GROUPS)[number];
 
 export interface ActionDef {
@@ -76,13 +94,31 @@ export type ActionId =
   | 'tool.eraser'
   | 'tool.eyedropper'
   | 'tool.eyedropperHold'
+  | 'tool.line'
+  | 'tool.curve'
+  | 'tool.rectangle'
+  | 'tool.ellipse'
+  | 'tool.contour'
+  | 'tool.polygon'
+  | 'tool.bucket'
+  | 'tool.spray'
+  | 'tool.hand'
+  | 'tool.zoom'
+  | 'tool.rectSelect'
   | 'tool.previous'
+  | 'tool.pixelPerfect'
+  | 'tool.shapeFill'
+  | 'shape.commit'
+  | 'shape.cancel'
   | 'brush.bigger'
   | 'brush.smaller'
   | 'brush.bigger5'
   | 'brush.smaller5'
   | 'brush.square'
   | 'brush.circle'
+  | 'brush.line'
+  | 'select.all'
+  | 'select.none'
   | 'color.swap'
   | 'color.default'
   | 'view.zoomIn'
@@ -118,6 +154,15 @@ const hasViewport = () => viewport() !== null;
 const k = (key: string, extra: Omit<Shortcut, 'key'> = {}): Shortcut => ({ key, ...extra });
 const c = (code: string, extra: Omit<Shortcut, 'code'> = {}): Shortcut => ({ code, ...extra });
 const tool = (id: ToolId) => () => ed().setTool(id);
+const opts = () => useSettings.getState();
+const pending = () => ed().session.pendingEdit;
+/** A registry entry for a tool with its default shortcut. */
+const toolDef = (
+  id: ToolId,
+  label: Omit<ActionDef, 'id'>['label'],
+  icon: () => JSX.Element,
+  shortcuts: readonly Shortcut[],
+): Omit<ActionDef, 'id'> => ({ group: 'tools', label, icon, shortcuts, tool: id, run: tool(id) });
 
 type Defs = { [K in ActionId]: Omit<ActionDef, 'id'> };
 
@@ -155,6 +200,46 @@ const DEFS: Defs = {
     tool: 'eyedropper',
     holdOnly: true,
     run: tool('eyedropper'),
+  },
+  'tool.line': toolDef('line', 'tool.line', LineIcon, [k('l')]),
+  'tool.curve': toolDef('curve', 'tool.curve', CurveIcon, [k('l', { shift: true })]),
+  'tool.rectangle': toolDef('rectangle', 'tool.rectangle', RectangleIcon, [k('u')]),
+  'tool.ellipse': toolDef('ellipse', 'tool.ellipse', EllipseIcon, [k('u', { shift: true })]),
+  'tool.contour': toolDef('contour', 'tool.contour', ContourIcon, [k('o')]),
+  'tool.polygon': toolDef('polygon', 'tool.polygon', PolygonIcon, [k('o', { shift: true })]),
+  'tool.bucket': toolDef('bucket', 'tool.bucket', BucketIcon, [k('g')]),
+  'tool.spray': toolDef('spray', 'tool.spray', SprayIcon, [k('s', { shift: true })]),
+  'tool.hand': toolDef('hand', 'tool.hand', HandIcon, [k('h')]),
+  'tool.zoom': toolDef('zoom', 'tool.zoom', ZoomToolIcon, [k('z')]),
+  'tool.rectSelect': toolDef('rectSelect', 'tool.rectSelect', RectSelectIcon, [k('m')]),
+  'tool.pixelPerfect': {
+    group: 'tools',
+    label: 'action.togglePixelPerfect',
+    icon: PixelPerfectIcon,
+    shortcuts: [k('p', { shift: true })],
+    run: () => opts().setToolOptions({ pixelPerfect: !opts().toolOptions.pixelPerfect }),
+  },
+  'tool.shapeFill': {
+    group: 'tools',
+    label: 'action.toggleShapeFill',
+    shortcuts: [k('f', { shift: true })],
+    run: () => opts().setToolOptions({ shapeFilled: !opts().toolOptions.shapeFilled }),
+  },
+  'shape.commit': {
+    group: 'tools',
+    label: 'shape.commit',
+    icon: CheckIcon,
+    shortcuts: [],
+    enabled: () => pending() !== null,
+    run: () => pending()?.commit(),
+  },
+  'shape.cancel': {
+    group: 'tools',
+    label: 'shape.cancel',
+    icon: CloseIcon,
+    shortcuts: [],
+    enabled: () => pending() !== null,
+    run: () => pending()?.cancel(),
   },
   'tool.previous': {
     group: 'tools',
@@ -205,6 +290,32 @@ const DEFS: Defs = {
     icon: CircleIcon,
     shortcuts: [],
     run: () => ed().setBrushShape('circle'),
+  },
+  'brush.line': {
+    group: 'tools',
+    label: 'brush.line',
+    icon: LineBrushIcon,
+    shortcuts: [],
+    run: () => ed().setBrushShape('line'),
+  },
+  // Selection (basic; the full toolset comes in Phase 6)
+  'select.all': {
+    group: 'select',
+    label: 'select.all',
+    icon: SelectAllIcon,
+    shortcuts: [k('a', { mod: true })],
+    run: () => {
+      const s = ed().session;
+      s.setSelection(selectAll(s.sprite.width, s.sprite.height), 'Select all');
+    },
+  },
+  'select.none': {
+    group: 'select',
+    label: 'select.none',
+    icon: DeselectIcon,
+    shortcuts: [k('d', { mod: true })],
+    enabled: () => ed().session.selection.mask !== null,
+    run: () => ed().session.setSelection(noSelection(), 'Deselect'),
   },
   // Color
   'color.swap': {
@@ -408,11 +519,13 @@ const DEFS: Defs = {
     label: 'action.closeDialog',
     shortcuts: [k('Escape', { shift: 'any' })],
     inDialog: true,
-    enabled: () => dialogStack.open || useLayoutUi.getState().overlay !== null,
+    enabled: () =>
+      dialogStack.open || useLayoutUi.getState().overlay !== null || pending() !== null,
     run: () => {
       const top = dialogStack.top();
       if (top) top.close();
-      else useLayoutUi.getState().setOverlay(null);
+      else if (useLayoutUi.getState().overlay !== null) useLayoutUi.getState().setOverlay(null);
+      else pending()?.cancel();
     },
   },
   'dialog.confirm': {
@@ -421,8 +534,12 @@ const DEFS: Defs = {
     shortcuts: [k('Enter')],
     inDialog: true,
     yieldToControl: 'any',
-    enabled: () => dialogStack.open,
-    run: () => void dialogStack.top()?.confirm(),
+    enabled: () => dialogStack.open || pending() !== null,
+    run: () => {
+      const top = dialogStack.top();
+      if (top) void top.confirm();
+      else pending()?.commit();
+    },
   },
 };
 

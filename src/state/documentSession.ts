@@ -27,6 +27,12 @@ export interface ViewState {
   initialized: boolean;
 }
 
+/** A shape that waits for more input or Commit (Curve, Polygon); holds the stroke open. */
+export interface PendingEdit {
+  commit(): void;
+  cancel(): void;
+}
+
 export type PixelsListener = (image: PixelImage, rect: Rect) => void;
 export type ChangeListener = () => void;
 export type StructureListener = () => void;
@@ -50,6 +56,8 @@ export class DocumentSession {
    * of a Shift+click line. Per document (multi-document rule); not saved.
    */
   lastStrokePoint: { x: number; y: number } | null = null;
+  /** Uncommitted Curve / Polygon in this document. Set only via setPendingEdit(). */
+  pendingEdit: PendingEdit | null = null;
   /** Bumped on every change React may need to show (undo state, view zoom, ...). */
   revision = 0;
   /** Bumped on every content change (edit, undo, redo, rename). */
@@ -153,6 +161,12 @@ export class DocumentSession {
     this.emitChange();
   }
 
+  setPendingEdit(p: PendingEdit | null): void {
+    if (this.pendingEdit === p) return;
+    this.pendingEdit = p;
+    this.emitChange();
+  }
+
   /** Replaces the selection as one undo step (no-op if nothing changes). */
   setSelection(next: Selection, label = 'Selection'): void {
     const prev = this.selection;
@@ -169,7 +183,12 @@ export class DocumentSession {
     this.execute(new CanvasSizeCommand('Canvas size', this, before, after));
   }
 
+  /** Undo while a shape is pending discards the shape (it was never an undo step). */
   undo(): void {
+    if (this.pendingEdit) {
+      this.pendingEdit.cancel();
+      return;
+    }
     if (this.recorder.active) return;
     const cmd = this.history.undo();
     if (cmd) this.markChanged();

@@ -1,73 +1,78 @@
-import {
-  getBrush,
-  MAX_BRUSH_SIZE,
-  MIN_BRUSH_SIZE,
-  type Brush,
-  type BrushShape,
-} from '../core/brush';
-import { TRANSPARENT, type Rgba } from '../core/color';
-import type { PixelImage } from '../core/image';
+import { getBrush, MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, type Brush } from '../core/brush';
 import { bresenhamLine } from '../core/line';
-import { stampBrush } from '../core/paint';
-import { emptyRect } from '../core/rect';
-import type { DocumentSession } from '../state/documentSession';
-import type { LineInfo, Tool, ToolContext, ToolId } from './tool';
+import { PathBuffer } from '../core/path';
+import { evenStaircase, tailIsLCorner } from '../core/pixelPerfect';
+import { PathDrawer, pixelPerfectMode, type PixelPerfectMode } from './pathDraw';
+import { optionsOf, Stroke } from './stroke';
+import type { LineInfo, PreviewOptions, Tool, ToolContext, ToolId } from './tool';
+
+/** Cursor of brush-based tools: the same mask and hot spot the stroke stamps. */
+export function brushCursor(x: number, y: number, o: PreviewOptions) {
+  const b = getBrush(o.brushSize, o.brushShape, o.brushAngle);
+  return { x: x - b.offset, y: y - b.offset, w: b.span, h: b.span, mask: b.mask };
+}
 
 /**
  * Pencil and Eraser. Consecutive pointer samples are joined with Bresenham lines, so fast strokes
- * have no gaps. Line mode (Shift+click from the previous stroke's end, or hold-to-straighten)
- * draws one Bresenham line from a start point to the current point; moving redraws it.
- * Either way the stroke is one undo step and clipped to the selection mask.
- * No allocations in move().
+ * have no gaps. Pixel-perfect mode (1 px brush) removes L-shaped doubles while drawing; its
+ * staircase strength evens out the steps when the stroke ends. Line mode (Shift+click from the
+ * previous stroke's end, or hold-to-straighten) draws one line from a start point to the current
+ * point; moving redraws it. Either way the stroke is one undo step, clipped to the selection,
+ * and uses the ink mode (Eraser always writes transparent). No allocations in move() (the path
+ * buffer grows by doubling).
  */
 export function createBrushTool(id: Extract<ToolId, 'pencil' | 'eraser'>): Tool {
-  let session: DocumentSession | null = null;
-  let image: PixelImage | null = null;
+  const stroke = new Stroke();
+  const painter = stroke.painter;
+  const path = new PathBuffer();
+  const even = new PathBuffer();
+  const drawer = new PathDrawer();
   let brush: Brush = getBrush(1, 'square');
-  let color: Rgba = 0;
-  let mask: Uint8Array | null = null;
+  let pp: PixelPerfectMode = 'off';
   let lastX = 0;
   let lastY = 0;
   let startX = 0;
   let startY = 0;
   let lineMode = false;
-  const frameDirty = emptyRect();
 
-  const plot = (x: number, y: number) => {
-    stampBrush(image!, x, y, brush, color, mask, frameDirty);
-  };
-
-  const flush = () => {
-    if (!session || !image || frameDirty.w <= 0) return;
-    session.recorder.touch(frameDirty.x, frameDirty.y, frameDirty.w, frameDirty.h);
-    session.emitPixels(image, frameDirty);
-    frameDirty.x = frameDirty.y = frameDirty.w = frameDirty.h = 0;
+  /** Freehand: next pixel of the path. */
+  const addPoint = (x: number, y: number) => {
+    if (!path.push(x, y)) return;
+    painter.stamp(x, y, brush);
+    if (pp !== 'off' && tailIsLCorner(path)) {
+      const i = path.n - 2;
+      painter.unplot(path.xs[i]!, path.ys[i]!);
+      path.removeAt(i);
+    }
   };
 
   /** Restores everything this stroke touched and draws the line start -> (x, y). */
   const drawLine = (x: number, y: number) => {
-    const rec = session!.recorder;
-    rec.restore();
-    bresenhamLine(startX, startY, x, y, plot);
-    if (frameDirty.w > 0) rec.touch(frameDirty.x, frameDirty.y, frameDirty.w, frameDirty.h);
-    frameDirty.x = frameDirty.y = frameDirty.w = frameDirty.h = 0;
-    // Redraw the whole touched area: the previous line or freehand pixels were restored too.
-    if (rec.dirty.w > 0) session!.emitPixels(image!, rec.dirty);
+    stroke.restore();
+    path.reset();
+    path.push(startX, startY);
+    path.lineTo(x, y);
+    drawer.draw(painter, path, brush, pp);
+    stroke.flushRedraw();
     lastX = x;
     lastY = y;
   };
 
   return {
     id,
-    options: { brushSize: { min: MIN_BRUSH_SIZE, max: MAX_BRUSH_SIZE }, brushShape: true },
+    options: {
+      brushSize: { min: MIN_BRUSH_SIZE, max: MAX_BRUSH_SIZE },
+      brushShape: true,
+      ink: id === 'pencil',
+      pixelPerfect: true,
+    },
 
     down(ctx: ToolContext, x: number, y: number) {
-      session = ctx.session;
-      image = session.activeCel.image;
-      brush = getBrush(ctx.brushSize, ctx.brushShape);
-      color = id === 'eraser' ? TRANSPARENT : ctx.color;
-      mask = ctx.mask;
-      session.recorder.begin(image);
+      const o = optionsOf(ctx);
+      brush = getBrush(ctx.brushSize, ctx.brushShape, o.brushAngle);
+      pp = pixelPerfectMode(o, id, brush);
+      stroke.begin(ctx, id === 'eraser', pp !== 'off');
+      path.reset();
       const from = ctx.lineFrom;
       lineMode = !!from;
       startX = from ? from.x : x;
@@ -78,50 +83,50 @@ export function createBrushTool(id: Extract<ToolId, 'pencil' | 'eraser'>): Tool 
         drawLine(x, y);
         return;
       }
-      plot(x, y);
-      flush();
+      addPoint(x, y);
+      stroke.flush();
     },
 
     move(x: number, y: number) {
-      if (!session || (x === lastX && y === lastY)) return;
+      if (!stroke.active || (x === lastX && y === lastY)) return;
       if (lineMode) {
         drawLine(x, y);
         return;
       }
-      bresenhamLine(lastX, lastY, x, y, plot);
+      bresenhamLine(lastX, lastY, x, y, addPoint);
       lastX = x;
       lastY = y;
-      flush();
+      stroke.flush();
     },
 
     up() {
+      const session = stroke.session;
       if (!session) return;
-      const cmd = session.recorder.finish(id === 'eraser' ? 'Eraser' : 'Pencil');
-      if (cmd) session.pushApplied(cmd);
+      if (!lineMode && pp === 'staircase' && path.n > 2) {
+        evenStaircase(path, even);
+        stroke.restore();
+        for (let i = 0; i < even.n; i++) painter.stamp(even.xs[i]!, even.ys[i]!, brush);
+        stroke.flushRedraw();
+      }
+      stroke.finish(id === 'eraser' ? 'Eraser' : 'Pencil');
       session.lastStrokePoint = { x: lastX, y: lastY };
       lineMode = false;
-      session = null;
-      image = null;
     },
 
     cancel() {
-      if (!session || !image) return;
-      const rect = session.recorder.cancel();
-      if (rect.w > 0) session.emitPixels(image, rect);
-      session = null;
-      image = null;
+      stroke.cancel();
       lineMode = false;
     },
 
     straighten() {
-      if (!session || lineMode) return false;
+      if (!stroke.active || lineMode) return false;
       lineMode = true;
       drawLine(lastX, lastY);
       return true;
     },
 
     lineInfo(out: LineInfo) {
-      if (!session || !lineMode) return false;
+      if (!stroke.active || !lineMode) return false;
       out.x0 = startX;
       out.y0 = startY;
       out.x1 = lastX;
@@ -129,10 +134,6 @@ export function createBrushTool(id: Extract<ToolId, 'pencil' | 'eraser'>): Tool 
       return true;
     },
 
-    preview(x: number, y: number, size: number, shape: BrushShape) {
-      // The same mask and hot spot the stroke stamps.
-      const b = getBrush(size, shape);
-      return { x: x - b.offset, y: y - b.offset, w: b.span, h: b.span, mask: b.mask };
-    },
+    preview: brushCursor,
   };
 }

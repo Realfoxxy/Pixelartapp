@@ -12,6 +12,11 @@ export class StrokeRecorder {
   private image: PixelImage | null = null;
   readonly dirty: Rect = emptyRect();
 
+  /** The image as it was at begin() (valid while active). Tools compute ink from it. */
+  get base(): Uint32Array {
+    return this.snapshot;
+  }
+
   get active(): boolean {
     return this.image !== null;
   }

@@ -30,6 +30,10 @@ export interface TestHook {
   /** The registry has this action and it has a handler function. */
   actionHasHandler(id: string): boolean;
   brushSize(): number;
+  /** A Curve / Polygon waits for Commit. */
+  pendingShape(): boolean;
+  /** Selection bounding box, null = no selection. */
+  selectionBounds(): { x: number; y: number; w: number; h: number } | null;
 }
 
 export function installTestHook(): void {
@@ -52,6 +56,8 @@ export function installTestHook(): void {
     shortcutActionIds: () => ACTIONS.filter((a) => a.shortcuts.length > 0).map((a) => a.id),
     actionHasHandler: (id) => typeof ACTIONS.find((a) => a.id === id)?.run === 'function',
     brushSize: () => useEditor.getState().brushSize,
+    pendingShape: () => s().pendingEdit !== null,
+    selectionBounds: () => (s().selection.mask ? { ...s().selection.bounds } : null),
   };
   (window as unknown as { __pixelpad: TestHook }).__pixelpad = hook;
 }

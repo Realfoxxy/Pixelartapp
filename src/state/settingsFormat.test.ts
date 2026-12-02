@@ -1,3 +1,4 @@
+import { defaultToolOptions } from '../tools/toolOptions';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultLayout } from '../ui/layout/layoutModel';
 import {
@@ -34,6 +35,7 @@ describe('settings format', () => {
       layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
       sections: { 'color.picker': true },
       fileReminder: true,
+      toolOptions: defaultToolOptions(),
     });
     expect(writable).toBe(true);
   });
@@ -61,9 +63,50 @@ describe('settings format', () => {
     expect(settings.fileReminder).toBe(false);
     expect(parseSettings('{"version":3,"fileReminder":"no"}').settings.fileReminder).toBe(true);
     expect(JSON.parse(serializeSettings(settings))).toMatchObject({
-      version: 3,
+      version: SETTINGS_SCHEMA_VERSION,
       fileReminder: false,
     });
+  });
+
+  it('opens a schema-3 file saved by 0.2.6: tool options start at their defaults', () => {
+    const { settings } = parseSettings('{"version":3,"gridVisible":false,"fileReminder":false}');
+    expect(settings.gridVisible).toBe(false);
+    expect(settings.fileReminder).toBe(false);
+    expect(settings.toolOptions).toEqual(defaultToolOptions());
+  });
+
+  it('schema 4 (0.3.0) round-trips tool options and validates hostile values', () => {
+    const { settings } = parseSettings(
+      JSON.stringify({
+        version: 4,
+        toolOptions: {
+          ink: 'shading',
+          bucketTolerance: 999,
+          bucketConnectivity: 6,
+          sprayRadius: -3,
+          shapeFilled: true,
+          eyedropperSample: 'layer',
+          pixelPerfectStrength: 'evil',
+          pixelPerfectTools: { pencil: false, curve: 'x' },
+          shadeRamp: [1, 'red', 4294967295, 2.5, ...Array(40).fill(7)],
+        },
+      }),
+    );
+    const o = settings.toolOptions;
+    expect(o.ink).toBe('shading');
+    expect(o.bucketTolerance).toBe(255);
+    expect(o.bucketConnectivity).toBe(4);
+    expect(o.sprayRadius).toBe(1);
+    expect(o.shapeFilled).toBe(true);
+    expect(o.eyedropperSample).toBe('layer');
+    expect(o.pixelPerfectStrength).toBe('corners');
+    expect(o.pixelPerfectTools).toEqual({ pencil: false, eraser: true, line: true, curve: true });
+    expect(o.shadeRamp.slice(0, 3)).toEqual([1, 4294967295, 7]);
+    expect(o.shadeRamp).toHaveLength(32);
+    expect(parseSettings(serializeSettings(settings)).settings.toolOptions).toEqual(o);
+    expect(parseSettings('{"version":4,"toolOptions":"x"}').settings.toolOptions).toEqual(
+      defaultToolOptions(),
+    );
   });
 
   it('hostile layout values fall back to safe defaults', () => {

@@ -34,6 +34,11 @@ export interface PointerHost {
   straighten(): boolean;
   /** Eyedropper pick at a device position (long-press). */
   pick(devX: number, devY: number): void;
+  /**
+   * False while the current tool needs a motionless hold itself (Spray keeps spraying, Hand and
+   * Zoom navigate): then a long-press is not the eyedropper. Default: allowed.
+   */
+  longPressAllowed?(): boolean;
   undo(): void;
   redo(): void;
 }
@@ -234,7 +239,7 @@ export class PointerController {
         this.panLastY = this.pt.y;
       } else {
         this.startDraw(e, 'primary', true, false);
-        this.armLongPress(e.pointerId);
+        if (this.host.longPressAllowed?.() ?? true) this.armLongPress(e.pointerId);
       }
       return true;
     }
