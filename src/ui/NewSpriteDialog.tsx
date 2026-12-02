@@ -9,7 +9,6 @@ const PRESETS = [16, 32, 64, 128, 256] as const;
 export function NewSpriteDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const newDocument = useEditor((s) => s.newDocument);
-  const hasChanges = useEditor((s) => s.session.history.canUndo);
   const [w, setW] = useState('32');
   const [h, setH] = useState('32');
   const width = parseDimension(w);
@@ -67,7 +66,6 @@ export function NewSpriteDialog({ onClose }: { onClose: () => void }) {
           />
         </label>
         {!valid && <p className="hint error">{t('newSprite.invalid', { max: MAX_SPRITE_SIZE })}</p>}
-        {hasChanges && <p className="hint">{t('newSprite.replaces')}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}

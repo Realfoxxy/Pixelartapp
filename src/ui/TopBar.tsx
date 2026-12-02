@@ -89,9 +89,6 @@ export function TopBar({
         <FitIcon />
       </button>
       <span className="spacer" />
-      <span className="doc-title">
-        {session.name} · {session.sprite.width}×{session.sprite.height}
-      </span>
       <button
         type="button"
         className={`btn icon${colorsOpen ? ' active' : ''}`}

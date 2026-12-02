@@ -34,6 +34,12 @@ export const tr: Record<StringKey, string> = {
   'newSprite.width': 'Genişlik (px)',
   'newSprite.height': 'Yükseklik (px)',
   'newSprite.invalid': 'Genişlik ve yükseklik 1 ile {max} arasında tam sayı olmalıdır.',
-  'newSprite.replaces': 'Bu, mevcut sprite’ın yerini alır. Çizimi kaybolacak.',
   'error.webgl': 'Bu tarayıcı, PixelPad tuvalinin ihtiyaç duyduğu WebGL2’yi başlatamıyor.',
+  'tabs.label': "Açık sprite'lar",
+  'tabs.close': '{name} kapat',
+  'tabs.confirmTitle': 'Sprite kapatılsın mı?',
+  'tabs.confirmBody': '"{name}" kapatılacak ve otomatik kaydı silinecek. Bu işlem geri alınamaz.',
+  'common.closeSprite': "Sprite'ı kapat",
+  'common.ok': 'Tamam',
+  'common.continue': 'Yine de devam et',
 };

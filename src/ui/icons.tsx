@@ -97,3 +97,40 @@ export const PlusIcon = () => (
     <path d="M6 12h12M12 6v12" />
   </Icon>
 );
+
+export const CloseIcon = () => (
+  <Icon>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Icon>
+);
+
+export const OpenIcon = () => (
+  <Icon>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Icon>
+);
+
+export const ExportIcon = () => (
+  <Icon>
+    <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+  </Icon>
+);
+
+export const MenuIcon = () => (
+  <Icon>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Icon>
+);
+
+export const CanvasSizeIcon = () => (
+  <Icon>
+    <path d="M6 2v16h16M2 6h16v16" />
+  </Icon>
+);
+
+export const EyedropperIcon = () => (
+  <Icon>
+    <path d="M14 4l6 6M17 7l-10 10-4 1 1-4L14 4" />
+    <path d="M12 6l6 6" />
+  </Icon>
+);

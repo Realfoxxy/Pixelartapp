@@ -68,3 +68,12 @@ export function estimateMemoryBytes(sprite: Sprite): number {
   for (const cel of sprite.cels.values()) bytes += cel.image.width * cel.image.height * 4;
   return bytes;
 }
+
+/** True if every cel is fully transparent (nothing would be lost by discarding the sprite). */
+export function isSpriteBlank(sprite: Sprite): boolean {
+  for (const cel of sprite.cels.values()) {
+    const px = cel.image.pixels;
+    for (let i = 0; i < px.length; i++) if (px[i] !== 0) return false;
+  }
+  return true;
+}

@@ -3,6 +3,7 @@ import { CanvasView } from './CanvasView';
 import { ColorPanel } from './color/ColorPanel';
 import { NewSpriteDialog } from './NewSpriteDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { TabBar } from './TabBar';
 import { ToolPanel } from './ToolPanel';
 import { TopBar } from './TopBar';
 import { useShortcuts } from './useShortcuts';
@@ -21,6 +22,7 @@ export function App() {
         colorsOpen={colorsOpen}
         onToggleColors={() => setColorsOpen((o) => !o)}
       />
+      <TabBar />
       <main className="workspace">
         <ToolPanel />
         <CanvasView />

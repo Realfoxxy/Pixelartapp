@@ -5,7 +5,16 @@ import { SetSelectionCommand } from '../commands/selectionCommand';
 import type { PixelImage } from '../core/image';
 import type { Rect } from '../core/rect';
 import { noSelection, type Selection } from '../core/selection';
-import { createSprite, getCel, newId, type Cel, type Sprite } from '../core/sprite';
+import { createSprite, getCel, type Cel, type Sprite } from '../core/sprite';
+
+/** Random id (UUID v4 where available). */
+export function newDocumentId(): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  const b = new Uint8Array(16);
+  c.getRandomValues(b);
+  return Array.from(b, (v) => v.toString(16).padStart(2, '0')).join('');
+}
 
 /** Per-document view: integer zoom (1–64) and pan offset in device pixels. */
 export interface ViewState {
@@ -24,7 +33,8 @@ export type ChangeListener = () => void;
  * Nothing here is global; the app may hold many sessions at once.
  */
 export class DocumentSession {
-  readonly id = newId('doc');
+  /** Stable across reloads (autosave key). */
+  readonly id: string;
   readonly history = new UndoHistory();
   readonly recorder = new StrokeRecorder();
   readonly view: ViewState = { zoom: 1, panX: 0, panY: 0, initialized: false };
@@ -41,7 +51,9 @@ export class DocumentSession {
   constructor(
     public name: string,
     readonly sprite: Sprite,
+    id?: string,
   ) {
+    this.id = id ?? newDocumentId();
     this.activeLayerId = sprite.layers[0]!.id;
   }
 

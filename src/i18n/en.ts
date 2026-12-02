@@ -32,8 +32,14 @@ export const en = {
   'newSprite.width': 'Width (px)',
   'newSprite.height': 'Height (px)',
   'newSprite.invalid': 'Width and height must be whole numbers from 1 to {max}.',
-  'newSprite.replaces': 'This replaces the current sprite. Its drawing will be lost.',
   'error.webgl': 'This browser cannot start WebGL2, which PixelPad needs to show the canvas.',
+  'tabs.label': 'Open sprites',
+  'tabs.close': 'Close {name}',
+  'tabs.confirmTitle': 'Close sprite?',
+  'tabs.confirmBody': '"{name}" will be closed and its autosave deleted. This cannot be undone.',
+  'common.closeSprite': 'Close sprite',
+  'common.ok': 'OK',
+  'common.continue': 'Continue anyway',
 } as const;
 
 export type StringKey = keyof typeof en;
