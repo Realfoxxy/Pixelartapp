@@ -15,7 +15,7 @@ import {
 import { useEditor } from '../../state/editorStore';
 import { useT } from '../../state/settingsStore';
 import { SwapIcon } from '../icons';
-import { cssColor } from './cssColor';
+import { AlphaCanvas, HueCanvas, SvCanvas, SwatchCanvas } from './ColorCanvases';
 import { DragArea } from './Slider';
 
 /** Keeps hue/saturation stable while editing (grey and black have no hue of their own). */
@@ -57,35 +57,28 @@ export function ColorPanel() {
     setColor(packed);
   };
 
-  const hueColor = (() => {
-    const [r, g, b] = hsvToRgb({ h: hsv.h, s: 1, v: 1 });
-    return `rgb(${r}, ${g}, ${b})`;
-  })();
-  const opaque = (() => {
-    const [r, g, b] = hsvToRgb(hsv);
-    return `rgb(${r}, ${g}, ${b})`;
-  })();
+  const [or, og, ob] = hsvToRgb(hsv);
 
   return (
     <aside className="colorpanel" aria-label={t('color.title')}>
       <div className="swatches">
         <button
           type="button"
-          className={`swatch big checker${slot === 'primary' ? ' active' : ''}`}
+          className={`swatch big${slot === 'primary' ? ' active' : ''}`}
           aria-label={t('color.primary')}
           title={t('color.primary')}
           onClick={() => setSlot('primary')}
         >
-          <span style={{ background: cssColor(primary) }} />
+          <SwatchCanvas color={primary} />
         </button>
         <button
           type="button"
-          className={`swatch checker${slot === 'secondary' ? ' active' : ''}`}
+          className={`swatch${slot === 'secondary' ? ' active' : ''}`}
           aria-label={t('color.secondary')}
           title={t('color.secondary')}
           onClick={() => setSlot('secondary')}
         >
-          <span style={{ background: cssColor(secondary) }} />
+          <SwatchCanvas color={secondary} />
         </button>
         <button
           type="button"
@@ -101,34 +94,30 @@ export function ColorPanel() {
       <DragArea
         className="sv-area"
         label={t('color.saturationValue')}
-        style={{
-          background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${hueColor})`,
-        }}
         onChange={(x, y) => commitHsv({ h: hsv.h, s: x, v: 1 - y })}
       >
+        <SvCanvas hue={hsv.h} />
         <span
           className="sv-thumb"
-          style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: opaque }}
+          style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
         />
       </DragArea>
 
       <DragArea
-        className="bar hue-bar"
+        className="bar"
         label={t('color.hue')}
         onChange={(x) => commitHsv({ ...hsv, h: Math.min(359.999, x * 360) })}
       >
+        <HueCanvas />
         <span className="bar-thumb" style={{ left: `${(hsv.h / 360) * 100}%` }} />
       </DragArea>
 
       <DragArea
-        className="bar checker"
+        className="bar"
         label={t('color.alpha')}
         onChange={(x) => commitHsv(hsv, Math.round(x * 255))}
       >
-        <span
-          className="bar-fill"
-          style={{ background: `linear-gradient(to right, transparent, ${opaque})` }}
-        />
+        <AlphaCanvas r={or} g={og} b={ob} />
         <span className="bar-thumb" style={{ left: `${(alpha(color) / 255) * 100}%` }} />
       </DragArea>
 

@@ -21,7 +21,7 @@ export const paintedCount = (page: Page) =>
 
 /** Screen position (CSS px) of the centre of sprite pixel (sx, sy), read from the live view. */
 export async function spriteToClient(page: Page, sx: number, sy: number) {
-  const box = (await page.locator('canvas').boundingBox())!;
+  const box = (await page.locator('canvas.canvas').boundingBox())!;
   const { zoom, width, height } = await hook(page, (h) => ({ zoom: h.zoom(), ...h.size() }));
   // After "fit", the sprite is centred in the canvas.
   const left = box.x + box.width / 2 - (width * zoom) / 2;
@@ -87,7 +87,7 @@ export function collectErrors(page: Page): string[] {
 }
 
 export const canvasCenter = async (page: Page): Promise<Point> => {
-  const b = (await page.locator('canvas').boundingBox())!;
+  const b = (await page.locator('canvas.canvas').boundingBox())!;
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
 

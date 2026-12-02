@@ -5,7 +5,7 @@ import { collectErrors, expect, hook, openApp, spriteToClient } from './helpers'
 /** Loses and restores the real WebGL2 context of the viewport via WEBGL_lose_context. */
 const loseContext = (page: import('@playwright/test').Page) =>
   page.evaluate(() => {
-    const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+    const gl = document.querySelector<HTMLCanvasElement>('canvas.canvas')!.getContext('webgl2')!;
     const ext = gl.getExtension('WEBGL_lose_context')!;
     (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
     ext.loseContext();
@@ -17,7 +17,11 @@ const restoreContext = async (page: import('@playwright/test').Page) => {
     (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext(),
   );
   await page.waitForFunction(
-    () => !document.querySelector('canvas')!.getContext('webgl2')!.isContextLost(),
+    () =>
+      !document
+        .querySelector<HTMLCanvasElement>('canvas.canvas')!
+        .getContext('webgl2')!
+        .isContextLost(),
   );
   await page.waitForTimeout(150); // one animation frame or two
 };
@@ -35,7 +39,7 @@ test('rendering survives a real WebGL context loss: textures rebuilt from the ty
   await page.mouse.up();
   await page.mouse.move(0, 0); // hide the brush cursor
   const pixelsBefore = await hook(page, (h) => h.pixels());
-  const shotBefore = await page.locator('canvas').screenshot();
+  const shotBefore = await page.locator('canvas.canvas').screenshot();
 
   expect(await loseContext(page)).toBe(true);
   // Drawing while the context is lost still edits the document.
@@ -53,15 +57,15 @@ test('rendering survives a real WebGL context loss: textures rebuilt from the ty
   // The restored view shows the old stroke exactly as before, plus the dot drawn while lost.
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.waitForTimeout(100);
-  const shotAfter = await page.locator('canvas').screenshot();
+  const shotAfter = await page.locator('canvas.canvas').screenshot();
   expect(shotAfter.equals(shotBefore)).toBe(true);
 
   await page.getByRole('button', { name: 'Redo' }).click();
   await page.waitForTimeout(100);
-  const img = await decodePng(new Uint8Array(await page.locator('canvas').screenshot()), {
+  const img = await decodePng(new Uint8Array(await page.locator('canvas.canvas').screenshot()), {
     maxSize: 8192,
   });
-  const box = (await page.locator('canvas').boundingBox())!;
+  const box = (await page.locator('canvas.canvas').boundingBox())!;
   const px = img.pixels[Math.round(d.y - box.y) * img.width + Math.round(d.x - box.x)]!;
   expect(px & 0xffffff).toBe(0); // black dot visible (opaque black = 0xff000000)
   expect(errors).toEqual([]);

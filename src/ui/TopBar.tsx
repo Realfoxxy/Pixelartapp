@@ -1,4 +1,4 @@
-import { cssColor } from './color/cssColor';
+import { SwatchCanvas } from './color/ColorCanvases';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import {
@@ -133,8 +133,8 @@ export function TopBar({
         aria-pressed={colorsOpen}
         onClick={onToggleColors}
       >
-        <span className="swatch-mini checker">
-          <span style={{ background: cssColor(primary) }} />
+        <span className="swatch-mini">
+          <SwatchCanvas color={primary} />
         </span>
       </button>
       <button
