@@ -103,4 +103,5 @@ export const tr: Record<StringKey, string> = {
   'anchor.6': 'sol alt',
   'anchor.7': 'alt',
   'anchor.8': 'sağ alt',
+  'tool.eyedropper': 'Damlalık (Alt basılı tut)',
 };

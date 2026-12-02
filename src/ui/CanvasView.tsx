@@ -16,9 +16,15 @@ import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
 import { createBrushTool } from '../tools/brushTool';
-import type { Tool } from '../tools/tool';
+import { createEyedropperTool } from '../tools/eyedropperTool';
+import type { Tool, ToolId } from '../tools/tool';
+import { pickColor } from '../core/pick';
 
-const tools = { pencil: createBrushTool('pencil'), eraser: createBrushTool('eraser') };
+const tools: Record<ToolId, Tool> = {
+  pencil: createBrushTool('pencil'),
+  eraser: createBrushTool('eraser'),
+  eyedropper: createEyedropperTool(),
+};
 
 export function CanvasView() {
   const t = useT();
@@ -127,6 +133,7 @@ export function CanvasView() {
             brushSize: st.brushSize,
             brushShape: st.brushShape,
             mask: session.selection.mask,
+            onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
           },
           sp.x,
           sp.y,
@@ -153,6 +160,11 @@ export function CanvasView() {
           renderer.cursor = null;
           requestDraw();
         }
+      },
+      pick(devX, devY) {
+        deviceToSprite(view, devX, devY, dpr, sp);
+        const c = pickColor(session.sprite, session.activeFrame, sp.x, sp.y);
+        if (c !== null) useEditor.getState().setPrimary(c);
       },
       undo: () => session.undo(),
       redo: () => session.redo(),
@@ -238,6 +250,7 @@ export function CanvasView() {
 
     return () => {
       activeTool?.cancel();
+      pc.dispose();
       unsubTool();
       setViewport(null);
       offPixels();

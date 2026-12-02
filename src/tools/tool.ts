@@ -2,7 +2,7 @@ import type { BrushShape } from '../core/brush';
 import type { Rgba } from '../core/color';
 import type { DocumentSession } from '../state/documentSession';
 
-export type ToolId = 'pencil' | 'eraser';
+export type ToolId = 'pencil' | 'eraser' | 'eyedropper';
 
 /** Which color a pointer stroke uses (mouse right button / pen barrel button = secondary). */
 export type StrokeColor = 'primary' | 'secondary';
@@ -15,6 +15,8 @@ export interface ToolContext {
   brushShape: BrushShape;
   /** Selection mask (sprite-sized) or null for the whole canvas. */
   mask: Uint8Array | null;
+  /** Eyedropper result: sets the color the stroke variant targets (primary or secondary). */
+  onPickColor?: (color: Rgba) => void;
 }
 
 /** Options a tool exposes in the UI. */

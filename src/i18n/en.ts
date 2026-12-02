@@ -100,6 +100,7 @@ export const en = {
   'anchor.6': 'bottom left',
   'anchor.7': 'bottom',
   'anchor.8': 'bottom right',
+  'tool.eyedropper': 'Eyedropper (hold Alt)',
 } as const;
 
 export type StringKey = keyof typeof en;

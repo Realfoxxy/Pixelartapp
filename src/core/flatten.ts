@@ -1,4 +1,5 @@
 import { createImage, type PixelImage } from './image';
+import type { Rect } from './rect';
 import { getCel, type Sprite } from './sprite';
 
 /**
@@ -7,7 +8,12 @@ import { getCel, type Sprite } from './sprite';
  * (Blend modes come with layers in Phase 4.)
  */
 export function flattenFrame(sprite: Sprite, frame: number): PixelImage {
-  const out = createImage(sprite.width, sprite.height);
+  return flattenRegion(sprite, frame, { x: 0, y: 0, w: sprite.width, h: sprite.height });
+}
+
+/** Same as flattenFrame for the sprite-space rect `r` only (r must lie inside the canvas). */
+export function flattenRegion(sprite: Sprite, frame: number, r: Rect): PixelImage {
+  const out = createImage(r.w, r.h);
   const dst = new Uint8Array(out.pixels.buffer);
   let first = true;
   for (const layer of sprite.layers) {
@@ -19,14 +25,14 @@ export function flattenFrame(sprite: Sprite, frame: number): PixelImage {
     first = false;
     const src = new Uint8Array(cel.image.pixels.buffer, cel.image.pixels.byteOffset);
     const op = layer.opacity;
-    const x0 = Math.max(0, cel.x);
-    const y0 = Math.max(0, cel.y);
-    const x1 = Math.min(sprite.width, cel.x + cel.image.width);
-    const y1 = Math.min(sprite.height, cel.y + cel.image.height);
+    const x0 = Math.max(r.x, cel.x);
+    const y0 = Math.max(r.y, cel.y);
+    const x1 = Math.min(r.x + r.w, cel.x + cel.image.width);
+    const y1 = Math.min(r.y + r.h, cel.y + cel.image.height);
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const s = ((y - cel.y) * cel.image.width + (x - cel.x)) * 4;
-        const d = (y * sprite.width + x) * 4;
+        const d = ((y - r.y) * r.w + (x - r.x)) * 4;
         if (copy) {
           out.pixels[d >> 2] = cel.image.pixels[s >> 2]!;
           continue;
