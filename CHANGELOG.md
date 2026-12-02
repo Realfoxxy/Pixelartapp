@@ -2,6 +2,31 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.5] - 2026-12-02
+
+### Added
+- Action registry (`src/actions/registry.ts`): every user action is defined once (id, tr/en
+  label, icon, default shortcut, handler, enabled state). Toolbar buttons and the one keyboard
+  handler (`src/actions/keyboard.ts`) use it; tooltips show the shortcut ("Zoom in (+)").
+- Shortcuts: + / = zoom in, - zoom out (view centre kept), Ctrl+0 fit, Ctrl+1 100%; Q previous
+  tool (toggle); D default colors; Shift+[ / Shift+] brush size by 5; Tab hide/show all panels
+  (restores the panels that were open); Alt+N new sprite; Ctrl+O open image or project;
+  Ctrl+Shift+E export PNG; Alt+W close tab; Ctrl+PageUp / Ctrl+PageDown previous/next tab;
+  Esc closes the top dialog or a panel overlay; Enter confirms dialogs; ? / F1 shortcut help.
+- Temporary tool: holding a tool key (B, E, I) longer than 250 ms switches only until release
+  (also restored when the window loses focus); a short press switches as before.
+- "Keyboard shortcuts" dialog generated from the registry: grouped (Tools, View, Color, File,
+  Edit), searchable, tr/en. Opened by ? / F1, the top bar keyboard button and Settings.
+
+### Changed
+- Existing shortcuts (B, E, I, X, [, ], hold Alt, Space pan, Ctrl+Z/Y, Ctrl+Shift+Z, Ctrl+',
+  Ctrl+S) moved into the registry. [ ] match the physical key (Turkish Q); letters also match
+  their physical key when the typed character is not a Latin letter; Cmd = Ctrl on macOS.
+- No shortcut fires while an input, textarea or select has focus, or while a dialog is open
+  (except Esc / Enter). Dialogs take focus when they open, so Enter never re-clicks the button
+  that opened them. Tab only toggles panels when focus is not on a control reached by keyboard.
+- Labels no longer contain shortcuts ("Pixel grid", "Save project file", "Eyedropper").
+
 ## [0.2.4] - 2026-12-02
 
 ### Added

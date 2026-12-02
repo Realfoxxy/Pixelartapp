@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { useSettings } from '../../state/settingsStore';
 import { minCanvasSize, type LayoutAction, type LayoutContext, type Size } from './layoutModel';
-import type { Orientation, PanelId } from './registry';
+import { PANEL_IDS, type Orientation, type PanelId } from './registry';
 
 /** Transient layout UI state (never saved). The layouts themselves live in the settings store. */
 interface LayoutUiState {
@@ -12,6 +12,8 @@ interface LayoutUiState {
   workspace: Size;
   orientation: Orientation;
   minCanvas: number;
+  /** Collapsed panels before "collapse all" (Tab), restored by the next toggle. Not saved. */
+  collapsedBefore: PanelId[] | null;
   setEditing: (on: boolean) => void;
   setOverlay: (id: PanelId | null) => void;
   setMetrics: (workspace: Size, screen: Size) => void;
@@ -31,6 +33,7 @@ export const orientationOf = (screen: Size): Orientation =>
 export const useLayoutUi = create<LayoutUiState>((set) => ({
   editing: false,
   overlay: null,
+  collapsedBefore: null,
   workspace: { w: initial.w, h: Math.max(0, initial.h - 96) },
   orientation: orientationOf(initial),
   minCanvas: minCanvasSize(initial.w, initial.h),
@@ -60,4 +63,22 @@ export function layoutContext(): LayoutContext {
 /** Applies a layout action to the current orientation's layout (saved, debounced). */
 export function dispatchLayout(action: LayoutAction): void {
   useSettings.getState().dispatchLayout(action, layoutContext());
+}
+
+/**
+ * Full canvas (Tab): collapses every panel to its icon; the next toggle restores the panels that
+ * were open. Collapsed panels stay reachable through their icons (touch users need no key).
+ */
+export function togglePanels(): void {
+  const ui = useLayoutUi.getState();
+  const ctx = layoutContext();
+  const collapsed = useSettings.getState().layouts[ctx.orientation].collapsed;
+  const allCollapsed = PANEL_IDS.every((id) => collapsed.includes(id));
+  if (allCollapsed) {
+    dispatchLayout({ type: 'setCollapsed', ids: ui.collapsedBefore ?? [] });
+    useLayoutUi.setState({ collapsedBefore: null });
+  } else {
+    useLayoutUi.setState({ collapsedBefore: [...collapsed], overlay: null });
+    dispatchLayout({ type: 'setCollapsed', ids: PANEL_IDS });
+  }
 }

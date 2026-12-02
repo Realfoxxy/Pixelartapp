@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { MEMORY_WARNING_BYTES } from '../core/limits';
 import { CanvasView } from './CanvasView';
 import { CanvasSizeDialog } from './CanvasSizeDialog';
@@ -11,6 +11,8 @@ import { NewSpriteDialog } from './NewSpriteDialog';
 import { ProgressDialog } from './ProgressDialog';
 import { SaveProjectDialog } from './SaveProjectDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { ShortcutsDialog } from './ShortcutsDialog';
+import { useAppUi } from './appUiStore';
 import { TabBar } from './TabBar';
 import { DockLayout } from './layout/DockLayout';
 import { TopBar } from './TopBar';
@@ -20,31 +22,29 @@ import { useSettings, useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
 
 export function App() {
-  const [dialog, setDialog] = useState<
-    'settings' | 'new' | 'export' | 'saveProject' | 'canvasSize' | 'resetLayout' | null
-  >(null);
+  const dialog = useAppUi((s) => s.dialog);
+  const closeDialog = useAppUi((s) => s.closeDialog);
+  const openDialog = useAppUi((s) => s.openDialog);
   const t = useT();
   const opener = useOpenFiles();
-  const { openFiles } = opener;
+  const { openFiles, pickAny, pickImages, pickProject } = opener;
   const restoreFailed = useStorageStatus((s) => s.restoreFailed);
   const lockedNotice = useStorageStatus((s) => s.showLockedNotice);
-  const saveProject = useCallback(() => setDialog('saveProject'), []);
-  useShortcuts({ onSaveProject: saveProject });
+  useEffect(() => {
+    useAppUi.getState().setFiles({
+      pickAny: () => void pickAny(),
+      pickImages: () => void pickImages(),
+      pickProject: () => void pickProject(),
+    });
+    return () => useAppUi.getState().setFiles(null);
+  }, [pickAny, pickImages, pickProject]);
+  useShortcuts();
   useFileDrop(openFiles);
   return (
     <div className="app">
-      <TopBar
-        onNew={() => setDialog('new')}
-        onOpen={() => void opener.pickImages()}
-        onSaveProject={saveProject}
-        onOpenProject={() => void opener.pickProject()}
-        onExport={() => setDialog('export')}
-        onCanvasSize={() => setDialog('canvasSize')}
-        onSettings={() => setDialog('settings')}
-        onResetLayout={() => setDialog('resetLayout')}
-      />
+      <TopBar />
       <TabBar />
-      <FileReminderBanner onSave={saveProject} />
+      <FileReminderBanner onSave={() => openDialog('saveProject')} />
       <DockLayout>
         <CanvasView />
       </DockLayout>
@@ -54,13 +54,13 @@ export function App() {
           message={t('layout.resetConfirm')}
           confirmLabel={t('layout.resetAction')}
           onConfirm={() => useSettings.getState().resetLayouts()}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
         />
       )}
-      {dialog === 'new' && <NewSpriteDialog onClose={() => setDialog(null)} />}
-      {dialog === 'canvasSize' && <CanvasSizeDialog onClose={() => setDialog(null)} />}
-      {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
-      {dialog === 'saveProject' && <SaveProjectDialog onClose={() => setDialog(null)} />}
+      {dialog === 'new' && <NewSpriteDialog onClose={closeDialog} />}
+      {dialog === 'canvasSize' && <CanvasSizeDialog onClose={closeDialog} />}
+      {dialog === 'export' && <ExportDialog onClose={closeDialog} />}
+      {dialog === 'saveProject' && <SaveProjectDialog onClose={closeDialog} />}
       {opener.progress !== null && (
         <ProgressDialog
           label={t('project.opening', { pct: Math.floor(opener.progress * 100) })}
@@ -102,7 +102,8 @@ export function App() {
           onClose={() => useStorageStatus.setState({ restoreFailed: 0 })}
         />
       )}
-      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog onClose={closeDialog} />}
+      {dialog === 'shortcuts' && <ShortcutsDialog onClose={closeDialog} />}
     </div>
   );
 }

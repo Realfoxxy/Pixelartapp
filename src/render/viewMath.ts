@@ -42,6 +42,17 @@ export function zoomAt(view: View, zoom: number, ax: number, ay: number, dpr: nu
   return view;
 }
 
+/** Zooms around the centre of a canvasW x canvasH (device px) view: the centre point stays put. */
+export function zoomAtCenter(
+  view: View,
+  zoom: number,
+  canvasW: number,
+  canvasH: number,
+  dpr: number,
+): View {
+  return zoomAt(view, zoom, canvasW / 2, canvasH / 2, dpr);
+}
+
 /** Largest zoom at which the whole sprite fits (with a margin), centred. Mutates `view`. */
 export function fitView(
   view: View,

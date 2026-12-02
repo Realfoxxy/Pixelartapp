@@ -4,7 +4,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
-| 1 | Core canvas | done (v0.2.4) | Incl. customizable layout, .pixelpad project file. Details in CHANGELOG. Not yet verified on a real tablet |
+| 1 | Core canvas | done (v0.2.5) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | not started | |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
@@ -36,7 +36,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Layout: a panel dropped on a zone is added at its end; no reordering inside a zone yet.
 - Download fallback (no "Save as" picker, e.g. Firefox, Android) counts as saved once the download starts; the app cannot confirm the user kept it.
 - Reminder banner dismissal lasts for the current app run only (returns after a reload, as a banner).
-- package-lock.json root "version" still says 0.2.3 (lock file not editable in the 0.2.4 session); npm ci accepts it.
+- Ctrl+1, Ctrl+PageUp/PageDown: in a normal Chrome tab the browser may switch tabs first; they work in the installed app window.
 
 ## Decisions
 
@@ -64,3 +64,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - All panels go through the layout system - UI LAYOUT RULE. Own code (dockview / flexlayout-react: larger than the feature, weak touch). Layouts in settings schema 2; auto-collapse is derived at render, never saved. Edit layout mode is not saved (always starts off).
 - Settings live in localStorage (`pixelpad.settings`, schema 1, behind `SettingsStorage`): synchronous, so they apply before the first render.
 - A second finger during a hold-to-straighten (held or snapped) commits the stroke like any other stroke (> 300 ms in); it never cancels. Phase 13 QuickShape will use a second finger to constrain shapes (perfect circle/square), so a second finger must not cancel strokes.
+- All actions go through the action registry (`src/actions/registry.ts`, ACTION REGISTRY RULE); `src/actions/keyboard.ts` is the one keydown handler (DOM-free, unit-tested). Extra folder `src/actions`.
+- Shortcut keys: [ ] by physical key (e.code); + and - by the typed character, because on a Turkish Q keyboard the physical US "=" key types "-" (e.code would make "-" zoom in). Numpad +/- by code. Letters by character, with physical-key fallback for non-Latin output.
+- Tab (full canvas) collapses all panels to their icons (still reachable by touch) instead of hiding them; the panels open before are restored by the next Tab (not saved across reloads).
+- Ctrl+O opens images and project files in one picker; the top bar keeps separate "Open image" / "Open project file" buttons.

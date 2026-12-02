@@ -1,8 +1,7 @@
-import { useState } from 'react';
-import { isSpriteBlank } from '../core/sprite';
 import type { DocumentSession } from '../state/documentSession';
 import { useDocuments, useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
+import { useAppUi } from './appUiStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CloseIcon } from './icons';
 
@@ -12,14 +11,11 @@ export function TabBar() {
   const docs = useDocuments();
   const activate = useEditor((s) => s.activateDocument);
   const close = useEditor((s) => s.closeDocument);
-  const [confirming, setConfirming] = useState<DocumentSession | null>(null);
+  const confirming = useAppUi((s) => s.closing);
+  const requestClose = useAppUi((s) => s.requestClose);
+  const cancelClose = useAppUi((s) => s.cancelClose);
   const active = docs.active;
   useSessionRevision(active); // size label follows Canvas Size / undo
-
-  const requestClose = (doc: DocumentSession) => {
-    if (isSpriteBlank(doc.sprite) && !doc.history.canUndo) close(doc.id);
-    else setConfirming(doc);
-  };
 
   return (
     <nav className="tabbar" aria-label={t('tabs.label')}>
@@ -41,7 +37,7 @@ export function TabBar() {
           confirmLabel={t('common.closeSprite')}
           danger
           onConfirm={() => close(confirming.id)}
-          onClose={() => setConfirming(null)}
+          onClose={cancelClose}
         />
       )}
     </nav>

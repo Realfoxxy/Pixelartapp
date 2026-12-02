@@ -181,6 +181,8 @@ export type LayoutAction =
   | { type: 'resetZoneSize'; zone: ZoneId }
   | { type: 'resizeFloat'; id: PanelId; w: number; h: number }
   | { type: 'collapse'; id: PanelId; collapsed: boolean }
+  /** Replaces the whole collapsed list (collapse/expand all). */
+  | { type: 'setCollapsed'; ids: readonly PanelId[] }
   | { type: 'activate'; id: PanelId }
   | { type: 'reset' };
 
@@ -257,6 +259,13 @@ export function layoutReducer(layout: Layout, action: LayoutAction, ctx: LayoutC
         ? [...layout.collapsed, action.id]
         : layout.collapsed.filter((id) => id !== action.id);
       return { ...layout, collapsed };
+    }
+    case 'setCollapsed': {
+      const collapsed = PANEL_IDS.filter((id) => action.ids.includes(id));
+      const same =
+        collapsed.length === layout.collapsed.length &&
+        collapsed.every((id) => layout.collapsed.includes(id));
+      return same ? layout : { ...layout, collapsed };
     }
     case 'activate': {
       const place = findPanel(layout, action.id);

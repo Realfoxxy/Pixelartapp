@@ -9,7 +9,12 @@ import { DocumentSession } from './documentSession';
 /** Actions the mounted canvas view offers (it knows the canvas size). */
 export interface ViewportApi {
   fit(): void;
+  /** One zoom step in or out, keeping the sprite point at the view centre in place. */
   zoomStep(dir: 1 | -1): void;
+  /** Sets an exact zoom, keeping the view centre in place. */
+  zoomTo(zoom: number): void;
+  /** Space held: primary-button drag pans instead of drawing. */
+  setPanKey(down: boolean): void;
 }
 
 interface EditorState {
@@ -18,6 +23,8 @@ interface EditorState {
   /** The active document (mirrors docs.active). */
   session: DocumentSession;
   tool: ToolId;
+  /** Tool used before the current one (Q switches back). */
+  previousTool: ToolId;
   brushSize: number;
   brushShape: BrushShape;
   /** Straight (non-premultiplied) RGBA. */
@@ -52,12 +59,13 @@ export const useEditor = create<EditorState>((set, get) => {
     docs,
     session: docs.active,
     tool: 'pencil',
+    previousTool: 'pencil',
     brushSize: 1,
     brushShape: 'square',
     primary: packRgba(0, 0, 0, 255),
     secondary: packRgba(255, 255, 255, 255),
     viewport: null,
-    setTool: (tool) => set({ tool }),
+    setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, previousTool: s.tool })),
     setBrushSize: (brushSize) =>
       set({ brushSize: Math.min(64, Math.max(1, Math.round(brushSize))) }),
     setBrushShape: (brushShape) => set({ brushShape }),

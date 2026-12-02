@@ -13,7 +13,7 @@ export function MessageDialog({
 }) {
   const t = useT();
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} onConfirm={onClose}>
       <p className="dialog-text" role="alert">
         {message}
       </p>

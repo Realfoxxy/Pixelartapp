@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deviceScale, deviceToSprite, fitView, stepZoom, zoomAt } from './viewMath';
+import { deviceScale, deviceToSprite, fitView, stepZoom, zoomAt, zoomAtCenter } from './viewMath';
 
 describe('view maths', () => {
   it('uses integer device pixels per sprite pixel, even on fractional DPR', () => {
@@ -34,5 +34,31 @@ describe('view maths', () => {
     expect(v.panX).toBe((1000 - 640) / 2);
     expect(v.panY).toBe((700 - 640) / 2);
     expect(fitView({ zoom: 9, panX: 0, panY: 0 }, 4096, 4096, 800, 600, 2).zoom).toBe(1);
+  });
+
+  it('zoom keys keep the sprite point at the view centre in place', () => {
+    for (const dpr of [1, 1.5, 2.625]) {
+      const v = { zoom: 4, panX: 37, panY: -12 };
+      const W = 1001;
+      const H = 777;
+      const centreBefore = { x: 0, y: 0 };
+      const centreAfter = { x: 0, y: 0 };
+      const at = (out: { x: number; y: number }) => {
+        // Sub-pixel sprite position under the view centre.
+        const s = deviceScale(v.zoom, dpr);
+        out.x = (W / 2 - v.panX) / s;
+        out.y = (H / 2 - v.panY) / s;
+      };
+      at(centreBefore);
+      for (const z of [stepZoom(v.zoom, 1), 1, 64, stepZoom(64, -1)]) {
+        zoomAtCenter(v, z, W, H, dpr);
+        at(centreAfter);
+        const s = deviceScale(v.zoom, dpr);
+        // Pan is rounded to whole device pixels: each step moves the centre by at most 1 device px.
+        expect(Math.abs(centreAfter.x - centreBefore.x) * s).toBeLessThanOrEqual(1);
+        expect(Math.abs(centreAfter.y - centreBefore.y) * s).toBeLessThanOrEqual(1);
+        at(centreBefore);
+      }
+    }
   });
 });

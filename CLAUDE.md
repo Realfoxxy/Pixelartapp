@@ -49,6 +49,10 @@ MULTI-DOCUMENT RULE
 - Several sprites can be open at once, in tabs and side by side. Each has its own undo history, selection, palette and view. No code may assume a single global document.
 - One app-wide clipboard carries pixels + mask + source palette between documents.
 
+ACTION REGISTRY RULE
+- Every user action is registered once in the action registry (id, tr/en label, icon, default desktop shortcut, handler, when it is enabled). Toolbar buttons, keyboard shortcuts, the shortcut help dialog, the command palette (phase 10) and custom mappings (phase 13) all read from it. Every new tool or command adds its action there, with a shortcut where it makes sense.
+- Shortcuts never fire while a text field has focus, and never use combos the browser reserves (Ctrl+N, Ctrl+T, Ctrl+W, Ctrl+Tab).
+
 UI LAYOUT RULE
 - Every panel (tools, tool options, color, palette, layers, timeline, preview, reference) is registered in the layout system in /src/ui/layout and can be moved, resized, collapsed and floated by the user. No panel is fixed in place with its own positioning code.
 - Panel sections some users do not need (e.g. the color picker for palette-only work) are collapsible, and the choice is saved.
