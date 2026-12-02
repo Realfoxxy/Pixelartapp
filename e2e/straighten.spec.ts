@@ -32,6 +32,24 @@ test.describe('hold to straighten (touch)', () => {
   });
 
   test('a stroke lifted without holding stays freehand', async ({ page }) => {
+    // A pause >= the hold delay between two touch events IS a hold, so the outcome depends on
+    // how fast CDP delivers the events. Use the longest hold delay and record the real event
+    // gaps (same clock as the app) so the assertion follows what actually happened.
+    const holdDelayMs = 1000;
+    await page.addInitScript((ms) => {
+      localStorage.setItem('pixelpad.settings', JSON.stringify({ version: 3, holdDelayMs: ms }));
+      const w = window as unknown as { __touchTimes: number[] };
+      w.__touchTimes = [];
+      for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+        window.addEventListener(
+          type,
+          (e) => {
+            if ((e as PointerEvent).pointerType === 'touch') w.__touchTimes.push(e.timeStamp);
+          },
+          true,
+        );
+      }
+    }, holdDelayMs);
     await openApp(page);
     const { width, height } = await hook(page, (h) => h.size());
     const a = await spriteToClient(page, 2, 3);
@@ -43,7 +61,18 @@ test.describe('hold to straighten (touch)', () => {
     await ts.drag([wobble], [b], 6);
     await ts.end();
     const painted = await paintedSet(page);
-    expect(painted.has((height - 3) * width + Math.floor(width / 3))).toBe(true);
+    const times = await page.evaluate(
+      () => (window as unknown as { __touchTimes: number[] }).__touchTimes,
+    );
+    let maxGap = 0;
+    for (let i = 1; i < times.length; i++) maxGap = Math.max(maxGap, times[i]! - times[i - 1]!);
+    expect(await hook(page, (h) => h.undoCount())).toBe(1);
+    if (maxGap < holdDelayMs * 0.8) {
+      expect(painted.has((height - 3) * width + Math.floor(width / 3))).toBe(true);
+    } else {
+      // The runner paused long enough to count as a hold: freehand cannot be checked here.
+      test.info().annotations.push({ type: 'slow-runner', description: `gap ${maxGap} ms` });
+    }
   });
 });
 

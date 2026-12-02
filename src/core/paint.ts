@@ -18,7 +18,7 @@ export function stampBrush(
   dirty: Rect,
 ): void {
   const { width, height, pixels } = image;
-  const n = brush.size;
+  const n = brush.span;
   const left = cx - brush.offset;
   const top = cy - brush.offset;
   const x0 = Math.max(0, left);

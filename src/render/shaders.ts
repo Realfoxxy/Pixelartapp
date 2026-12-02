@@ -1,3 +1,6 @@
+/** uvec4 words for the brush cursor mask: 64x64 bits = 128 uint32 = 32 uvec4. */
+export const CURSOR_MASK_WORDS = 128;
+
 /** One fullscreen triangle; the fragment shader does everything in screen space. */
 export const VERTEX_SHADER = `#version 300 es
 void main() {
@@ -24,9 +27,23 @@ uniform float uOpacity;
 uniform float uChecker;
 uniform int uGrid;
 uniform vec4 uCursor;
+uniform int uCursorMask;
+uniform highp uvec4 uBrush[32];
 uniform vec4 uLine;
 uniform vec2 uLineStyle;
 out vec4 outColor;
+
+// True if device position p is on a painted cell of the brush cursor.
+bool onCursor(vec2 p) {
+  vec2 c = floor((p - uPan) / uScale) - uCursor.xy;
+  if (c.x < 0.0 || c.y < 0.0 || c.x >= uCursor.z || c.y >= uCursor.w) return false;
+  if (uCursorMask == 0) return true;
+  int i = int(c.y) * int(uCursor.z) + int(c.x);
+  uvec4 v = uBrush[i >> 7];
+  int k = (i >> 5) & 3;
+  uint word = k == 0 ? v.x : (k == 1 ? v.y : (k == 2 ? v.z : v.w));
+  return ((word >> uint(i & 31)) & 1u) == 1u;
+}
 
 void main() {
   vec2 frag = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
@@ -49,15 +66,20 @@ void main() {
     return;
   }
 
-  // Overlay: brush cursor outline (black outside, white inside), then grid.
+  // Overlay: brush cursor outline following the brush mask (white inside, black outside).
   if (uCursor.z > 0.0) {
     vec2 cmin = uPan + uCursor.xy * uScale;
     vec2 cmax = cmin + uCursor.zw * uScale;
-    bool inOuter = frag.x >= cmin.x - 1.0 && frag.y >= cmin.y - 1.0 && frag.x < cmax.x + 1.0 && frag.y < cmax.y + 1.0;
-    bool inBox = frag.x >= cmin.x && frag.y >= cmin.y && frag.x < cmax.x && frag.y < cmax.y;
-    bool inInner = frag.x >= cmin.x + 1.0 && frag.y >= cmin.y + 1.0 && frag.x < cmax.x - 1.0 && frag.y < cmax.y - 1.0;
-    if (inOuter && !inBox) { outColor = vec4(0.0, 0.0, 0.0, 0.85); return; }
-    if (inBox && !inInner) { outColor = vec4(1.0, 1.0, 1.0, 0.85); return; }
+    if (frag.x >= cmin.x - 1.0 && frag.y >= cmin.y - 1.0 && frag.x < cmax.x + 1.0 && frag.y < cmax.y + 1.0) {
+      bool here = onCursor(frag);
+      bool edge = false;
+      for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+          if ((dx != 0 || dy != 0) && onCursor(frag + vec2(float(dx), float(dy))) != here) edge = true;
+        }
+      }
+      if (edge) { outColor = here ? vec4(1.0, 1.0, 1.0, 0.85) : vec4(0.0, 0.0, 0.0, 0.85); return; }
+    }
   }
   // Hold-to-straighten flash: tint whole sprite pixels near the line segment.
   if (uLineStyle.y > 0.0 && inside) {

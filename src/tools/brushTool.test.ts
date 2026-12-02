@@ -15,10 +15,26 @@ function ctx(session: DocumentSession, extra: Partial<ToolContext> = {}): ToolCo
 
 describe('brush shapes', () => {
   it('builds square and circle masks', () => {
-    expect([...getBrush(3, 'circle').mask]).toEqual([0, 1, 0, 1, 1, 1, 0, 1, 0]);
+    expect([...getBrush(2, 'circle').mask]).toEqual([0, 1, 0, 1, 1, 1, 0, 1, 0]);
     expect(getBrush(3, 'square').mask.every((v) => v === 1)).toBe(true);
     expect(getBrush(100, 'square').size).toBe(64);
     expect(getBrush(0, 'square').size).toBe(1);
+  });
+
+  it('the preview cursor is the stamped mask at the same hot spot', () => {
+    const pencil = createBrushTool('pencil');
+    for (const shape of ['circle', 'square'] as const) {
+      for (let n = 1; n <= 6; n++) {
+        const b = getBrush(n, shape);
+        expect(pencil.preview(10, 10, n, shape)).toEqual({
+          x: 10 - b.offset,
+          y: 10 - b.offset,
+          w: b.span,
+          h: b.span,
+          mask: b.mask,
+        });
+      }
+    }
   });
 });
 

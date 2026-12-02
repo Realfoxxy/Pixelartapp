@@ -168,7 +168,7 @@ const DEFS: Defs = {
     icon: PlusIcon,
     shortcuts: [c('BracketRight')],
     repeat: true,
-    run: () => ed().setBrushSize(ed().brushSize + 1),
+    run: () => ed().stepBrushSize(1),
   },
   'brush.smaller': {
     group: 'tools',
@@ -176,21 +176,21 @@ const DEFS: Defs = {
     icon: MinusIcon,
     shortcuts: [c('BracketLeft')],
     repeat: true,
-    run: () => ed().setBrushSize(ed().brushSize - 1),
+    run: () => ed().stepBrushSize(-1),
   },
   'brush.bigger5': {
     group: 'tools',
     label: 'action.brushBigger5',
     shortcuts: [c('BracketRight', { shift: true })],
     repeat: true,
-    run: () => ed().setBrushSize(ed().brushSize + 5),
+    run: () => ed().stepBrushSize(5),
   },
   'brush.smaller5': {
     group: 'tools',
     label: 'action.brushSmaller5',
     shortcuts: [c('BracketLeft', { shift: true })],
     repeat: true,
-    run: () => ed().setBrushSize(ed().brushSize - 5),
+    run: () => ed().stepBrushSize(-5),
   },
   'brush.square': {
     group: 'tools',

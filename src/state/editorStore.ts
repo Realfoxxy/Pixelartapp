@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import type { BrushShape } from '../core/brush';
+import { clampBrushSize, stepBrushSize, type BrushShape } from '../core/brush';
 import { packRgba, type Rgba } from '../core/color';
 import type { ToolId } from '../tools/tool';
 import { DocumentManager } from './documentManager';
@@ -33,6 +33,8 @@ interface EditorState {
   viewport: ViewportApi | null;
   setTool: (tool: ToolId) => void;
   setBrushSize: (size: number) => void;
+  /** Brush size +/- delta, clamped (buttons, [ ] keys and Ctrl+wheel all use this). */
+  stepBrushSize: (delta: number) => void;
   setBrushShape: (shape: BrushShape) => void;
   setPrimary: (c: Rgba) => void;
   setSecondary: (c: Rgba) => void;
@@ -66,8 +68,8 @@ export const useEditor = create<EditorState>((set, get) => {
     secondary: packRgba(255, 255, 255, 255),
     viewport: null,
     setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, previousTool: s.tool })),
-    setBrushSize: (brushSize) =>
-      set({ brushSize: Math.min(64, Math.max(1, Math.round(brushSize))) }),
+    setBrushSize: (brushSize) => set({ brushSize: clampBrushSize(brushSize) }),
+    stepBrushSize: (delta) => set((s) => ({ brushSize: stepBrushSize(s.brushSize, delta) })),
     setBrushShape: (brushShape) => set({ brushShape }),
     setPrimary: (primary) => set({ primary }),
     setSecondary: (secondary) => set({ secondary }),

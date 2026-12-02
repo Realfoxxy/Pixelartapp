@@ -28,6 +28,6 @@ export function createEyedropperTool(): Tool {
       session = null;
       onPick = null;
     },
-    preview: (x, y) => ({ x, y, w: 1, h: 1 }),
+    preview: (x, y) => ({ x, y, w: 1, h: 1, mask: null }),
   };
 }
