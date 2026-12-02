@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   alpha,
   blue,
@@ -13,8 +13,8 @@ import {
   type Rgba,
 } from '../../core/color';
 import { useEditor } from '../../state/editorStore';
-import { useT } from '../../state/settingsStore';
-import { SwapIcon } from '../icons';
+import { useSettings, useT } from '../../state/settingsStore';
+import { ChevronDownIcon, SwapIcon } from '../icons';
 import { AlphaCanvas, HueCanvas, SvCanvas, SwatchCanvas } from './ColorCanvases';
 import { DragArea } from './Slider';
 
@@ -49,6 +49,9 @@ export function ColorPanel() {
   const setColor = slot === 'primary' ? setPrimary : setSecondary;
   const [hsv, setHsv] = useHsv(color);
   const [hexDraft, setHexDraft] = useState<string | null>(null);
+  const pickerOpen = useSettings((s) => s.sections['color.picker']);
+  const setSection = useSettings((s) => s.setSection);
+  const pickerId = useId();
 
   const commitHsv = (next: Hsv, a = alpha(color)) => {
     const [r, g, b] = hsvToRgb(next);
@@ -60,7 +63,7 @@ export function ColorPanel() {
   const [or, og, ob] = hsvToRgb(hsv);
 
   return (
-    <aside className="colorpanel" aria-label={t('color.title')}>
+    <div className="colorpanel">
       <div className="swatches">
         <button
           type="button"
@@ -91,63 +94,81 @@ export function ColorPanel() {
         </button>
       </div>
 
-      <DragArea
-        className="sv-area"
-        label={t('color.saturationValue')}
-        onChange={(x, y) => commitHsv({ h: hsv.h, s: x, v: 1 - y })}
-      >
-        <SvCanvas hue={hsv.h} />
-        <span
-          className="sv-thumb"
-          style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
-        />
-      </DragArea>
+      <div className="panel-section">
+        <button
+          type="button"
+          className="section-toggle"
+          aria-expanded={pickerOpen}
+          aria-controls={pickerId}
+          onClick={() => setSection('color.picker', !pickerOpen)}
+        >
+          <span className={`chevron${pickerOpen ? '' : ' closed'}`}>
+            <ChevronDownIcon />
+          </span>
+          {t('color.picker')}
+        </button>
+        {pickerOpen && (
+          <div className="picker" id={pickerId}>
+            <DragArea
+              className="sv-area"
+              label={t('color.saturationValue')}
+              onChange={(x, y) => commitHsv({ h: hsv.h, s: x, v: 1 - y })}
+            >
+              <SvCanvas hue={hsv.h} />
+              <span
+                className="sv-thumb"
+                style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
+              />
+            </DragArea>
 
-      <DragArea
-        className="bar"
-        label={t('color.hue')}
-        onChange={(x) => commitHsv({ ...hsv, h: Math.min(359.999, x * 360) })}
-      >
-        <HueCanvas />
-        <span className="bar-thumb" style={{ left: `${(hsv.h / 360) * 100}%` }} />
-      </DragArea>
+            <DragArea
+              className="bar"
+              label={t('color.hue')}
+              onChange={(x) => commitHsv({ ...hsv, h: Math.min(359.999, x * 360) })}
+            >
+              <HueCanvas />
+              <span className="bar-thumb" style={{ left: `${(hsv.h / 360) * 100}%` }} />
+            </DragArea>
 
-      <DragArea
-        className="bar"
-        label={t('color.alpha')}
-        onChange={(x) => commitHsv(hsv, Math.round(x * 255))}
-      >
-        <AlphaCanvas r={or} g={og} b={ob} />
-        <span className="bar-thumb" style={{ left: `${(alpha(color) / 255) * 100}%` }} />
-      </DragArea>
+            <DragArea
+              className="bar"
+              label={t('color.alpha')}
+              onChange={(x) => commitHsv(hsv, Math.round(x * 255))}
+            >
+              <AlphaCanvas r={or} g={og} b={ob} />
+              <span className="bar-thumb" style={{ left: `${(alpha(color) / 255) * 100}%` }} />
+            </DragArea>
 
-      <div className="color-row">
-        <label className="hex-field">
-          <span>{t('color.hex')}</span>
-          <input
-            className="mono"
-            value={hexDraft ?? toHex(color)}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            maxLength={9}
-            onFocus={() => setHexDraft(toHex(color))}
-            onChange={(e) => {
-              setHexDraft(e.target.value);
-              const parsed =
-                e.target.value.replace('#', '').length >= 6 ? parseHex(e.target.value) : null;
-              if (parsed !== null) setColor(parsed);
-            }}
-            onBlur={() => setHexDraft(null)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-        </label>
-        <span className="alpha-value mono" title={t('color.alpha')}>
-          α {alpha(color)}
-        </span>
+            <div className="color-row">
+              <label className="hex-field">
+                <span>{t('color.hex')}</span>
+                <input
+                  className="mono"
+                  value={hexDraft ?? toHex(color)}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  maxLength={9}
+                  onFocus={() => setHexDraft(toHex(color))}
+                  onChange={(e) => {
+                    setHexDraft(e.target.value);
+                    const parsed =
+                      e.target.value.replace('#', '').length >= 6 ? parseHex(e.target.value) : null;
+                    if (parsed !== null) setColor(parsed);
+                  }}
+                  onBlur={() => setHexDraft(null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                />
+              </label>
+              <span className="alpha-value mono" title={t('color.alpha')}>
+                α {alpha(color)}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
-    </aside>
+    </div>
   );
 }

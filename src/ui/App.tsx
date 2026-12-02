@@ -1,25 +1,24 @@
 import { useState } from 'react';
 import { CanvasView } from './CanvasView';
 import { CanvasSizeDialog } from './CanvasSizeDialog';
-import { ColorPanel } from './color/ColorPanel';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ExportDialog } from './ExportDialog';
 import { fileErrorMessage } from './fileErrorMessage';
 import { MessageDialog } from './MessageDialog';
 import { NewSpriteDialog } from './NewSpriteDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { TabBar } from './TabBar';
-import { ToolPanel } from './ToolPanel';
+import { DockLayout } from './layout/DockLayout';
 import { TopBar } from './TopBar';
 import { useOpenImage } from './useOpenImage';
 import { useShortcuts } from './useShortcuts';
-import { useT } from '../state/settingsStore';
+import { useSettings, useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
 
 export function App() {
-  const [dialog, setDialog] = useState<'settings' | 'new' | 'export' | 'canvasSize' | null>(null);
-  const [colorsOpen, setColorsOpen] = useState(
-    () => window.matchMedia('(min-width: 701px)').matches,
-  );
+  const [dialog, setDialog] = useState<
+    'settings' | 'new' | 'export' | 'canvasSize' | 'resetLayout' | null
+  >(null);
   const t = useT();
   const openImage = useOpenImage();
   const restoreFailed = useStorageStatus((s) => s.restoreFailed);
@@ -33,15 +32,21 @@ export function App() {
         onExport={() => setDialog('export')}
         onCanvasSize={() => setDialog('canvasSize')}
         onSettings={() => setDialog('settings')}
-        colorsOpen={colorsOpen}
-        onToggleColors={() => setColorsOpen((o) => !o)}
+        onResetLayout={() => setDialog('resetLayout')}
       />
       <TabBar />
-      <main className="workspace">
-        <ToolPanel />
+      <DockLayout>
         <CanvasView />
-        {colorsOpen && <ColorPanel />}
-      </main>
+      </DockLayout>
+      {dialog === 'resetLayout' && (
+        <ConfirmDialog
+          title={t('layout.reset')}
+          message={t('layout.resetConfirm')}
+          confirmLabel={t('layout.resetAction')}
+          onConfirm={() => useSettings.getState().resetLayouts()}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === 'new' && <NewSpriteDialog onClose={() => setDialog(null)} />}
       {dialog === 'canvasSize' && <CanvasSizeDialog onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}

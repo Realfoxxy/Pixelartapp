@@ -2,6 +2,44 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-02
+
+### Added
+- Customizable layout (`src/ui/layout`, own code, no dependency). Panels (Tools, Color) live in
+  dock zones left / right / bottom (stacked, or as tabs when there is no room) or float.
+- "Edit layout" toggle in the top bar (off by default). Only in this mode can panels move or
+  resize: headers and zone edges are highlighted, a hint is shown. Drag a header to a screen
+  edge to dock (drop targets light up) or anywhere else to float; floating panels snap to edges,
+  resize from their corner and are pulled back on screen after rotation or window resize.
+- Splitters between zones and the canvas (44 px touch area, arrow keys; double-tap or Enter =
+  default size). The canvas resizes live and keeps its zoom centre, with no empty frame.
+- "Move to…" menu in each panel header (Left / Right / Bottom / Float), keyboard accessible:
+  the alternative to dragging.
+- Collapse any panel to its icon (works outside Edit layout too); the icon opens it as an
+  overlay. A tap outside the overlay only closes it and never draws.
+- Small screens: the canvas keeps at least half of the shorter screen side; panels shrink to
+  their minimum, then the lowest-priority ones collapse to icons (not saved; they return when
+  space comes back). Every panel stays reachable.
+- Color panel: current colors are always visible; the "Color picker" section collapses (saved).
+- Reset layout (with confirmation) in Edit layout mode; separate layouts for landscape and
+  portrait.
+
+### Changed
+- Settings schema 2 adds `layouts` (per orientation) and `sections`; migration from schema 1.
+  Layout changes are saved 300 ms after the last change (and when the page is hidden), never
+  during a drag. Stored layouts are validated: unknown/duplicate/non-string ids dropped, lists
+  capped, numbers clamped, missing panels re-added; invalid data gives the default layout.
+- The top bar "show/hide colors" button is replaced by panel collapse.
+
+### Tests
+- Unit: layout reducer (dock, float, snap, resize clamps, collapse, reset), hostile layout JSON,
+  off-screen floating panels, auto-collapse by priority, tabs, settings v1 -> v2 migration,
+  frozen v2 file, debounced saving.
+- Playwright (touch): drag Color right -> left and resize in Edit layout; header drag does
+  nothing outside it; picker stays collapsed after reload; own layout per orientation (keyboard
+  Move to…); overlay tap-outside never paints; floating panel swallows its events; small screen
+  keeps the canvas minimum. Drawing is checked after every change.
+
 ## [0.2.2] - 2026-12-02
 
 ### Added

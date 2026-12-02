@@ -1,4 +1,4 @@
-import { SwatchCanvas } from './color/ColorCanvases';
+import { useLayoutUi } from './layout/layoutStore';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useSettings, useT } from '../state/settingsStore';
 import {
@@ -6,9 +6,11 @@ import {
   ExportIcon,
   FitIcon,
   GridIcon,
+  LayoutIcon,
   NewIcon,
   OpenIcon,
   RedoIcon,
+  ResetLayoutIcon,
   SettingsIcon,
   UndoIcon,
   ZoomInIcon,
@@ -21,21 +23,20 @@ export function TopBar({
   onExport,
   onCanvasSize,
   onSettings,
-  colorsOpen,
-  onToggleColors,
+  onResetLayout,
 }: {
   onNew: () => void;
   onOpen: () => void;
   onExport: () => void;
   onCanvasSize: () => void;
   onSettings: () => void;
-  colorsOpen: boolean;
-  onToggleColors: () => void;
+  onResetLayout: () => void;
 }) {
   const t = useT();
   const session = useEditor((s) => s.session);
   const viewport = useEditor((s) => s.viewport);
-  const primary = useEditor((s) => s.primary);
+  const editing = useLayoutUi((s) => s.editing);
+  const setEditing = useLayoutUi((s) => s.setEditing);
   const gridVisible = useSettings((s) => s.gridVisible);
   const toggleGrid = useSettings((s) => s.toggleGrid);
   useSessionRevision(session);
@@ -138,17 +139,27 @@ export function TopBar({
         <GridIcon />
       </button>
       <span className="spacer" />
+      {editing && (
+        <button
+          type="button"
+          className="btn icon"
+          title={t('layout.reset')}
+          aria-label={t('layout.reset')}
+          onClick={onResetLayout}
+        >
+          <ResetLayoutIcon />
+        </button>
+      )}
       <button
         type="button"
-        className={`btn icon${colorsOpen ? ' active' : ''}`}
-        title={t('panel.colors')}
-        aria-label={t('panel.colors')}
-        aria-pressed={colorsOpen}
-        onClick={onToggleColors}
+        className={`btn layout-toggle${editing ? ' active' : ''}`}
+        title={t('layout.edit')}
+        aria-label={t('layout.edit')}
+        aria-pressed={editing}
+        onClick={() => setEditing(!editing)}
       >
-        <span className="swatch-mini">
-          <SwatchCanvas color={primary} />
-        </span>
+        <LayoutIcon />
+        {editing && <span>{t('layout.done')}</span>}
       </button>
       <button
         type="button"

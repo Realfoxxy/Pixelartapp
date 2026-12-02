@@ -1,11 +1,14 @@
 import { LANGUAGES, type Language } from '../i18n';
+import { defaultLayout, sanitizeLayout, type Layout } from '../ui/layout/layoutModel';
+import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/registry';
 
 /**
  * Persisted app settings (view and input preferences; never undo steps).
  * Schema history: 1 = first persisted version (0.2.2). Before 0.2.2 nothing was saved.
+ * 2 = adds `layouts` (one per orientation) and `sections` (open/closed panel sections) (0.2.3).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 1;
+export const SETTINGS_SCHEMA_VERSION = 2;
 
 export const HOLD_DELAY_MIN_MS = 300;
 export const HOLD_DELAY_MAX_MS = 1000;
@@ -19,19 +22,33 @@ export interface PersistedSettings {
   /** Pencil/Eraser: holding still after moving turns the stroke into a straight line. */
   holdToStraighten: boolean;
   holdDelayMs: number;
+  /** Panel layout per screen orientation (UI LAYOUT RULE). */
+  layouts: Record<Orientation, Layout>;
+  /** Open (true) or collapsed (false) state of collapsible panel sections. */
+  sections: Record<SectionId, boolean>;
 }
 
-export const DEFAULT_SETTINGS: Readonly<PersistedSettings> = {
+export const defaultSections = (): Record<SectionId, boolean> => ({ 'color.picker': true });
+
+export const defaultSettings = (): PersistedSettings => ({
   language: null,
   gridVisible: true,
   holdToStraighten: true,
   holdDelayMs: HOLD_DELAY_DEFAULT_MS,
-};
+  layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
+  sections: defaultSections(),
+});
+
+/** Default values (a fresh copy for each use comes from defaultSettings()). */
+export const DEFAULT_SETTINGS: Readonly<PersistedSettings> = defaultSettings();
 
 type Raw = Record<string, unknown>;
 
 /** MIGRATIONS[n] upgrades a schema-n object to schema n + 1. */
-const MIGRATIONS: Record<number, (o: Raw) => Raw> = {};
+const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
+  // 1 -> 2: layouts and sections did not exist; start from the default layout.
+  1: (o) => ({ ...o, layouts: {}, sections: {} }),
+};
 
 export function clampHoldDelay(ms: number): number {
   if (!Number.isFinite(ms)) return HOLD_DELAY_DEFAULT_MS;
@@ -49,7 +66,7 @@ export interface LoadedSettings {
 
 /** Parses stored settings. Missing, corrupt or invalid values fall back to their defaults. */
 export function parseSettings(text: string | null): LoadedSettings {
-  const fallback = (): LoadedSettings => ({ settings: { ...DEFAULT_SETTINGS }, writable: true });
+  const fallback = (): LoadedSettings => ({ settings: defaultSettings(), writable: true });
   if (text === null || text.length > 64 * 1024) return fallback();
   let raw: unknown;
   try {
@@ -66,13 +83,28 @@ export function parseSettings(text: string | null): LoadedSettings {
     if (!migrate) return fallback();
     o = { ...migrate(o), version: v + 1 };
   }
-  const s: PersistedSettings = { ...DEFAULT_SETTINGS };
+  const s: PersistedSettings = defaultSettings();
   if (typeof o.language === 'string' && (LANGUAGES as readonly string[]).includes(o.language)) {
     s.language = o.language as Language;
   }
   if (typeof o.gridVisible === 'boolean') s.gridVisible = o.gridVisible;
   if (typeof o.holdToStraighten === 'boolean') s.holdToStraighten = o.holdToStraighten;
   if (typeof o.holdDelayMs === 'number') s.holdDelayMs = clampHoldDelay(o.holdDelayMs);
+  const layouts = o.layouts;
+  if (typeof layouts === 'object' && layouts !== null && !Array.isArray(layouts)) {
+    const l = layouts as Raw;
+    s.layouts = {
+      landscape: sanitizeLayout(l.landscape, 'landscape'),
+      portrait: sanitizeLayout(l.portrait, 'portrait'),
+    };
+  }
+  const sections = o.sections;
+  if (typeof sections === 'object' && sections !== null && !Array.isArray(sections)) {
+    for (const id of SECTION_IDS) {
+      const v = (sections as Raw)[id];
+      if (typeof v === 'boolean') s.sections[id] = v;
+    }
+  }
   return { settings: s, writable: version <= SETTINGS_SCHEMA_VERSION };
 }
 
@@ -83,5 +115,7 @@ export function serializeSettings(s: PersistedSettings): string {
     gridVisible: s.gridVisible,
     holdToStraighten: s.holdToStraighten,
     holdDelayMs: clampHoldDelay(s.holdDelayMs),
+    layouts: s.layouts,
+    sections: s.sections,
   });
 }

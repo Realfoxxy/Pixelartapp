@@ -1,28 +1,66 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaultLayout } from '../ui/layout/layoutModel';
 import {
   DEFAULT_SETTINGS,
   parseSettings,
   serializeSettings,
   SETTINGS_SCHEMA_VERSION,
 } from './settingsFormat';
-import { createSettingsStore } from './settingsStore';
+import { createSettingsStore, LAYOUT_SAVE_DELAY_MS } from './settingsStore';
 
 /** Frozen copy of a settings file written by 0.2.2 (schema 1). Never edit; add new fixtures. */
 const V1_FILE =
   '{"version":1,"language":"tr","gridVisible":false,"holdToStraighten":false,"holdDelayMs":800}';
 
+/** Frozen copy of a settings file written by 0.2.3 (schema 2). Never edit; add new fixtures. */
+const V2_FILE =
+  '{"version":2,"language":"en","gridVisible":true,"holdToStraighten":true,"holdDelayMs":500,' +
+  '"layouts":{"landscape":{"zones":{"left":{"size":60,"panels":["tools","color"],"active":"color"},' +
+  '"right":{"size":0,"panels":[],"active":null},"bottom":{"size":0,"panels":[],"active":null}},' +
+  '"floating":[],"collapsed":["tools"]},"portrait":{"zones":{"left":{"size":60,"panels":["tools"],' +
+  '"active":"tools"},"right":{"size":0,"panels":[],"active":null},"bottom":{"size":0,"panels":[],' +
+  '"active":null}},"floating":[{"id":"color","x":10,"y":20,"w":240,"h":300}],"collapsed":[]}},' +
+  '"sections":{"color.picker":false}}';
+
 describe('settings format', () => {
   it('opens a schema-1 file saved by 0.2.2', () => {
     const { settings, writable } = parseSettings(V1_FILE);
+    // Migration 1 -> 2: default layouts and sections are added, nothing else changes.
     expect(settings).toEqual({
       language: 'tr',
       gridVisible: false,
       holdToStraighten: false,
       holdDelayMs: 800,
+      layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
+      sections: { 'color.picker': true },
     });
     expect(writable).toBe(true);
   });
 
+  it('opens a schema-2 file saved by 0.2.3 (layouts per orientation, sections)', () => {
+    const { settings, writable } = parseSettings(V2_FILE);
+    expect(writable).toBe(true);
+    expect(settings.sections['color.picker']).toBe(false);
+    expect(settings.layouts.landscape.zones.left.panels).toEqual(['tools', 'color']);
+    // Left zone size is clamped to what its widest panel needs.
+    expect(settings.layouts.landscape.zones.left.size).toBe(200);
+    expect(settings.layouts.landscape.collapsed).toEqual(['tools']);
+    expect(settings.layouts.portrait.floating).toEqual([
+      { id: 'color', x: 10, y: 20, w: 240, h: 300 },
+    ]);
+    expect(JSON.parse(serializeSettings(settings))).toMatchObject({ version: 2 });
+  });
+
+  it('hostile layout values fall back to safe defaults', () => {
+    for (const layouts of ['"x"', '[]', 'null', '{"landscape":5}', '{"landscape":{"zones":[]}}']) {
+      const { settings } = parseSettings(`{"version":2,"layouts":${layouts}}`);
+      expect(settings.layouts.landscape).toEqual(defaultLayout('landscape'));
+    }
+    const { settings } = parseSettings(
+      '{"version":2,"sections":{"color.picker":"no","evil":true}}',
+    );
+    expect(settings.sections).toEqual({ 'color.picker': true });
+  });
   it('uses defaults when nothing was saved (pre-0.2.2) or the file is corrupt', () => {
     for (const text of [null, '', 'garbage', '[]', '{"gridVisible":false}', '{"version":0}']) {
       expect(parseSettings(text)).toEqual({ settings: DEFAULT_SETTINGS, writable: true });
@@ -48,6 +86,36 @@ describe('settings format', () => {
     store.getState().toggleGrid();
     expect(store.getState().gridVisible).toBe(true);
     expect(saved).toEqual([]);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('saves layout changes debounced, once, after the last change', () => {
+    vi.useFakeTimers();
+    const saved: string[] = [];
+    const store = createSettingsStore({ load: () => null, save: (t) => saved.push(t) });
+    const ctx = {
+      orientation: 'landscape' as const,
+      workspace: { w: 1280, h: 700 },
+      minCanvas: 400,
+    };
+    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'right', size: 300 }, ctx);
+    vi.advanceTimersByTime(LAYOUT_SAVE_DELAY_MS - 50);
+    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'right', size: 320 }, ctx);
+    store.getState().setSection('color.picker', false);
+    vi.advanceTimersByTime(LAYOUT_SAVE_DELAY_MS - 50);
+    expect(saved).toEqual([]);
+    vi.advanceTimersByTime(60);
+    expect(saved.length).toBe(1);
+    const { settings } = parseSettings(saved[0]!);
+    expect(settings.layouts.landscape.zones.right.size).toBe(320);
+    expect(settings.sections['color.picker']).toBe(false);
+    // flushSave writes a pending change at once.
+    store.getState().dispatchLayout({ type: 'collapse', id: 'color', collapsed: true }, ctx);
+    store.getState().flushSave();
+    expect(saved.length).toBe(2);
+    vi.advanceTimersByTime(1000);
+    expect(saved.length).toBe(2);
   });
 
   it('round-trips through the store; the grid toggle is saved', () => {
