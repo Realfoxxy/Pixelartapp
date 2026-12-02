@@ -2,6 +2,20 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-02
+
+### Fixed
+- Color picker looked washed out and its colors did not match what the pencil draws on Android
+  Chrome / Samsung Internet with forced (auto) dark mode, which recolors CSS backgrounds. The
+  saturation/brightness square, hue bar, alpha bar (with its checkerboard), primary/secondary
+  swatches and the top-bar swatch are now painted on canvas with exact pixel values
+  (device-pixel-ratio aware, repainted only when the color or size changes).
+- Picker thumbs: white ring with black edges inside and outside, visible on any color.
+
+### Tests
+- Playwright test in Chromium with forced dark mode samples screen pixels of the picker and
+  swatches, and checks that a drawn pixel matches the swatch exactly.
+
 ## [0.2.0] - 2026-12-02 (Phase 1 complete)
 
 ### Added
