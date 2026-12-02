@@ -183,21 +183,55 @@ select {
   padding: 0 8px;
 }
 
-.toolpanel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.toolgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--touch));
+  justify-content: center;
   gap: 4px;
   padding: 6px 4px;
 }
-[data-axis='row'] .toolpanel {
-  flex-direction: row;
+/* Context toolbar: wraps into rows; every control stays a 44 px touch target. */
+.tool-options {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 8px;
 }
-[data-axis='row'] .toolpanel .hsep {
-  width: 1px;
-  height: 32px;
-  margin: 0 4px;
+.opt-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.segmented .btn {
+  border-radius: 7px;
+}
+.opt-toggle {
+  border-color: var(--border);
+}
+.opt-toggle.active {
+  border-color: var(--accent);
+}
+.opt-range {
+  width: 120px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: var(--accent);
+}
+.opt-hint {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+.ramp-swatch .swatch-mini {
+  width: 28px;
+  height: 28px;
 }
 .panel-label {
   font-size: 0.75rem;

@@ -67,8 +67,8 @@ describe('snapLineEnd', () => {
     expect(snap(7, 8)).toEqual([8, 8]);
   });
   it('snaps to exact 2:1 and 1:2 ratios', () => {
-    expect(snap(9, 4)).toEqual([8, 4]);
-    expect(snap(-4, 9)).toEqual([-4, 8]);
+    expect(snap(9, 4)).toEqual([7, 3]);
+    expect(snap(-4, 9)).toEqual([-3, 7]);
   });
   it('snaps to 15° steps', () => {
     const [x, y] = snap(20, 6); // ~16.7° -> 15°

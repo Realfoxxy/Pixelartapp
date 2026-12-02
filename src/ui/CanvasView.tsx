@@ -16,19 +16,23 @@ import {
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { useSettings, useT } from '../state/settingsStore';
-import { createBrushTool } from '../tools/brushTool';
-import { createEyedropperTool } from '../tools/eyedropperTool';
-import type { LineInfo, Tool, ToolId } from '../tools/tool';
-import { pickColor } from '../core/pick';
+import { sampleColor } from '../tools/eyedropperTool';
+import { createTools } from '../tools/index';
+import {
+  clearOverlay,
+  createOverlay,
+  type LineInfo,
+  type PreviewOptions,
+  type Tool,
+  type ToolContext,
+  type ViewControl,
+} from '../tools/tool';
+import { runFill } from '../workers/paintClient';
 
 /** Duration of the highlight shown when hold-to-straighten snaps. */
 const SNAP_FLASH_MS = 350;
-
-const tools: Record<ToolId, Tool> = {
-  pencil: createBrushTool('pencil'),
-  eraser: createBrushTool('eraser'),
-  eyedropper: createEyedropperTool(),
-};
+/** Grab radius of curve / polygon handles in CSS px (a comfortable touch target). */
+const HANDLE_GRAB_CSS_PX = 22;
 
 export function CanvasView() {
   const t = useT();
@@ -50,6 +54,15 @@ export function CanvasView() {
     }
     const view = session.view;
     const sprite = session.sprite;
+    const tools = createTools();
+    const overlay = createOverlay();
+    /** The tool holding an uncommitted shape (Curve, Polygon), if any. */
+    const pendingTool = (): Tool | null => {
+      for (const t of Object.values(tools)) if (t.pending?.()) return t;
+      return null;
+    };
+    let shownSelection = session.selection;
+    renderer.setSelection(shownSelection.mask);
     const bindLayers = () => {
       const cel = session.activeCel;
       const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
@@ -92,6 +105,10 @@ export function CanvasView() {
 
     const draw = () => {
       frame = 0;
+      clearOverlay(overlay);
+      (activeTool ?? pendingTool())?.overlay?.(overlay);
+      renderer.overlay = overlay;
+      renderer.px = dpr;
       const scale = deviceScale(view.zoom, dpr);
       renderer.scale = scale;
       renderer.panX = view.panX;
@@ -142,11 +159,49 @@ export function CanvasView() {
       },
     });
 
+    const previewOpts: PreviewOptions = {
+      brushSize: 1,
+      brushShape: 'square',
+      brushAngle: 0,
+      sprayRadius: 1,
+    };
     const updateCursor = (devX: number, devY: number) => {
       const st = useEditor.getState();
+      const o = useSettings.getState().toolOptions;
       deviceToSprite(view, devX, devY, dpr, sp);
-      renderer.cursor = tools[st.tool].preview(sp.x, sp.y, st.brushSize, st.brushShape);
+      previewOpts.brushSize = st.brushSize;
+      previewOpts.brushShape = st.brushShape;
+      previewOpts.brushAngle = o.brushAngle;
+      previewOpts.sprayRadius = o.sprayRadius;
+      renderer.cursor = tools[st.tool].preview(sp.x, sp.y, previewOpts);
       requestDraw();
+    };
+
+    const viewControl: ViewControl = {
+      get dpr() {
+        return dpr;
+      },
+      getView: () => view,
+      setView: (zoom, panX, panY) => setView(zoom, panX, panY),
+      zoomAt: (zoom, ax, ay) => {
+        zoomAt(view, zoom, ax, ay, dpr);
+        setView(view.zoom, view.panX, view.panY);
+      },
+    };
+
+    // Spray keeps painting while the pointer holds still: tick the active tool every frame.
+    let tickFrame = 0;
+    let tickLast = 0;
+    const tickLoop = (now: number) => {
+      tickFrame = 0;
+      if (!activeTool?.tick) return;
+      activeTool.tick(Math.max(0, now - tickLast));
+      tickLast = now;
+      tickFrame = requestAnimationFrame(tickLoop);
+    };
+    const stopTicks = () => {
+      if (tickFrame) cancelAnimationFrame(tickFrame);
+      tickFrame = 0;
     };
 
     const host: PointerHost = {
@@ -161,35 +216,51 @@ export function CanvasView() {
       setView,
       beginStroke(devX, devY, variant: StrokeVariant, shift) {
         const st = useEditor.getState();
-        activeTool = variant === 'erase' ? tools.eraser : tools[st.tool];
+        const tool = variant === 'erase' ? tools.eraser : tools[st.tool];
+        // Another tool's pending shape (e.g. pen eraser button during a curve) is committed.
+        const pending = pendingTool();
+        if (pending && pending !== tool) pending.commit?.();
+        activeTool = tool;
         deviceToSprite(view, devX, devY, dpr, sp);
         // Shift+click: straight line from the end of this document's previous stroke.
-        const lineFrom = shift && activeTool.straighten ? session.lastStrokePoint : null;
-        activeTool.down(
-          {
-            session,
-            color: variant === 'secondary' ? st.secondary : st.primary,
-            brushSize: st.brushSize,
-            brushShape: st.brushShape,
-            mask: session.selection.mask,
-            lineFrom,
-            onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
-          },
-          sp.x,
-          sp.y,
-        );
+        const lineFrom = shift && tool.straighten ? session.lastStrokePoint : null;
+        const ctx: ToolContext = {
+          session,
+          color: variant === 'secondary' ? st.secondary : st.primary,
+          variant: variant === 'secondary' ? 'secondary' : 'primary',
+          brushSize: st.brushSize,
+          brushShape: st.brushShape,
+          options: useSettings.getState().toolOptions,
+          mask: session.selection.mask,
+          lineFrom,
+          onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
+          handleRadius: (HANDLE_GRAB_CSS_PX * dpr) / deviceScale(view.zoom, dpr),
+          view: viewControl,
+          runFill,
+        };
+        tool.down(ctx, sp.x, sp.y, devX, devY);
+        if (tool.tick) {
+          tickLast = performance.now();
+          if (!tickFrame) tickFrame = requestAnimationFrame(tickLoop);
+        }
+        requestDraw();
       },
       moveStroke(devX, devY) {
         deviceToSprite(view, devX, devY, dpr, sp);
-        activeTool?.move(sp.x, sp.y);
+        activeTool?.move(sp.x, sp.y, devX, devY);
+        if (activeTool?.overlay) requestDraw();
       },
       endStroke() {
+        stopTicks();
         activeTool?.up();
         activeTool = null;
+        requestDraw();
       },
       cancelStroke() {
+        stopTicks();
         activeTool?.cancel();
         activeTool = null;
+        requestDraw();
       },
       holdDelayMs() {
         const s = useSettings.getState();
@@ -219,7 +290,8 @@ export function CanvasView() {
       },
       pick(devX, devY) {
         deviceToSprite(view, devX, devY, dpr, sp);
-        const c = pickColor(session.sprite, session.activeFrame, sp.x, sp.y);
+        const mode = useSettings.getState().toolOptions.eyedropperSample;
+        const c = sampleColor(session, sp.x, sp.y, mode);
         if (c !== null) useEditor.getState().setPrimary(c);
       },
       undo: () => session.undo(),
@@ -257,7 +329,17 @@ export function CanvasView() {
       activeTool?.cancel();
       activeTool = null;
       bindLayers();
+      shownSelection = session.selection;
+      renderer.setSelection(shownSelection.mask);
       fit();
+    });
+    // Selection changes (select tool, undo/redo, select all) update the outline.
+    const offChange = session.onChange(() => {
+      if (session.selection !== shownSelection) {
+        shownSelection = session.selection;
+        renderer.setSelection(shownSelection.mask);
+      }
+      requestDraw(); // pending shapes committed or cancelled: handles change
     });
     const offPixels = session.onPixels((image, rect) => {
       renderer.invalidate(image, rect);
@@ -308,6 +390,8 @@ export function CanvasView() {
       if (s.gridVisible !== prev.gridVisible) requestDraw();
     });
     const unsubTool = useEditor.subscribe((s, prev) => {
+      // Switching tools commits a pending Curve / Polygon (like finishing it).
+      if (s.tool !== prev.tool) pendingTool()?.commit?.();
       if (
         hoverVisible &&
         (s.tool !== prev.tool || s.brushSize !== prev.brushSize || s.brushShape !== prev.brushShape)
@@ -315,11 +399,19 @@ export function CanvasView() {
         updateCursor(hoverX, hoverY);
       }
     });
+    const unsubOptions = useSettings.subscribe((s, prev) => {
+      if (hoverVisible && s.toolOptions !== prev.toolOptions) updateCursor(hoverX, hoverY);
+    });
 
     return () => {
+      stopTicks();
       activeTool?.cancel();
+      // Leaving the document (tab switch, close) finishes a pending shape.
+      pendingTool()?.commit?.();
       pc.dispose();
       unsubTool();
+      unsubOptions();
+      offChange();
       unsubSettings();
       setViewport(null);
       offPixels();

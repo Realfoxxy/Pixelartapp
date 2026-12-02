@@ -14,8 +14,9 @@ import {
   type LayoutContext,
 } from '../ui/layout/layoutModel';
 import type { SectionId } from '../ui/layout/registry';
+import { sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
 
-/** Layout and section changes are saved this long after the last change (never mid-drag). */
+/** Layout, section and tool-option changes are saved this long after the last change (never mid-drag). */
 export const LAYOUT_SAVE_DELAY_MS = 300;
 
 interface SettingsState extends PersistedSettings {
@@ -27,6 +28,8 @@ interface SettingsState extends PersistedSettings {
   setHoldToStraighten: (on: boolean) => void;
   setHoldDelayMs: (ms: number) => void;
   setFileReminder: (on: boolean) => void;
+  /** Changes some tool options (validated). */
+  setToolOptions: (patch: Partial<ToolOptions>) => void;
   /** Applies a layout action to the layout of ctx.orientation. */
   dispatchLayout: (action: LayoutAction, ctx: LayoutContext) => void;
   /** Both orientations back to the default layout. */
@@ -57,6 +60,8 @@ export function createSettingsStore(storage: SettingsStorage) {
     setHoldToStraighten: (holdToStraighten) => set({ holdToStraighten }),
     setHoldDelayMs: (ms) => set({ holdDelayMs: clampHoldDelay(ms) }),
     setFileReminder: (fileReminder) => set({ fileReminder }),
+    setToolOptions: (patch) =>
+      set((s) => ({ toolOptions: sanitizeToolOptions({ ...s.toolOptions, ...patch }) })),
     dispatchLayout: (action, ctx) =>
       set((s) => {
         const next = layoutReducer(s.layouts[ctx.orientation], action, ctx);
@@ -84,7 +89,11 @@ export function createSettingsStore(storage: SettingsStorage) {
         s.fileReminder !== prev.fileReminder
       ) {
         saveNow();
-      } else if (s.layouts !== prev.layouts || s.sections !== prev.sections) {
+      } else if (
+        s.layouts !== prev.layouts ||
+        s.sections !== prev.sections ||
+        s.toolOptions !== prev.toolOptions
+      ) {
         if (timer !== null) clearTimeout(timer);
         timer = setTimeout(saveNow, LAYOUT_SAVE_DELAY_MS);
       }

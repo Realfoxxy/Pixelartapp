@@ -26,7 +26,14 @@ describe('brush shapes', () => {
     for (const shape of ['circle', 'square'] as const) {
       for (let n = 1; n <= 6; n++) {
         const b = getBrush(n, shape);
-        expect(pencil.preview(10, 10, n, shape)).toEqual({
+        expect(
+          pencil.preview(10, 10, {
+            brushSize: n,
+            brushShape: shape,
+            brushAngle: 0,
+            sprayRadius: 1,
+          }),
+        ).toEqual({
           x: 10 - b.offset,
           y: 10 - b.offset,
           w: b.span,

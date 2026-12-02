@@ -11,7 +11,7 @@ void main() {
 
 /**
  * uMode 0: background + checkerboard, 1: layer (texelFetch, no filtering at all),
- * 2: overlay (pixel grid + brush cursor + straight-line highlight). Layers are straight alpha; blending is
+ * 2: overlay (pixel grid, selection outline, brush cursor, straight-line highlight, tool handles). Layers are straight alpha; blending is
  * SRC_ALPHA / ONE_MINUS_SRC_ALPHA onto an opaque framebuffer.
  */
 export const FRAGMENT_SHADER = `#version 300 es
@@ -31,7 +31,45 @@ uniform int uCursorMask;
 uniform highp uvec4 uBrush[32];
 uniform vec4 uLine;
 uniform vec2 uLineStyle;
+uniform highp sampler2D uSel;
+uniform int uHasSel;
+uniform vec4 uSelRect;
+uniform vec2 uHandles[8];
+uniform int uHandleCount;
+uniform vec4 uGuides[4];
+uniform int uGuideCount;
+uniform float uPx;
 out vec4 outColor;
+
+// Selection mask value of sprite cell c (0 outside the sprite).
+bool selAt(vec2 c) {
+  if (c.x < 0.0 || c.y < 0.0 || c.x >= float(uSprite.x) || c.y >= float(uSprite.y)) return false;
+  return texelFetch(uSel, ivec2(c), 0).r > 0.0; // R8: mask value 1 reads as 1/255
+}
+
+bool inRect(vec2 c, vec4 r) {
+  return c.x >= r.x && c.y >= r.y && c.x < r.x + r.z && c.y < r.y + r.w;
+}
+
+// Dashed black/white outline where the cell membership changes across a cell's left/top edge.
+// 'w' device px thick, drawn on both sides of the edge.
+bool maskEdge(vec2 local, int kind) {
+  float w = uPx;
+  vec2 c = floor(local / uScale);
+  vec2 f = local - c * uScale;
+  for (int axis = 0; axis < 2; axis++) {
+    vec2 dir = axis == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    float fa = axis == 0 ? f.x : f.y;
+    vec2 a; vec2 b;
+    if (fa < w) { a = c - dir; b = c; }
+    else if (fa >= uScale - w) { a = c; b = c + dir; }
+    else continue;
+    bool sa = kind == 0 ? selAt(a) : inRect(a, uSelRect);
+    bool sb = kind == 0 ? selAt(b) : inRect(b, uSelRect);
+    if (sa != sb) return true;
+  }
+  return false;
+}
 
 // True if device position p is on a painted cell of the brush cursor.
 bool onCursor(vec2 p) {
@@ -66,6 +104,32 @@ void main() {
     return;
   }
 
+  // Tool handles (curve control points, polygon vertices): hollow squares, fixed screen size.
+  for (int i = 0; i < 8; i++) {
+    if (i >= uHandleCount) break;
+    vec2 hc = uPan + (uHandles[i] + 0.5) * uScale;
+    vec2 d = abs(frag - hc);
+    float m = max(d.x, d.y);
+    float hs = 7.0 * uPx;
+    if (m <= hs + uPx && m >= hs - 3.0 * uPx) {
+      outColor = (m > hs || m < hs - 2.0 * uPx) ? vec4(0.0, 0.0, 0.0, 0.9) : vec4(1.0, 1.0, 1.0, 1.0);
+      return;
+    }
+  }
+  // Guides (curve handle lines).
+  for (int i = 0; i < 4; i++) {
+    if (i >= uGuideCount) break;
+    vec2 a = uPan + (uGuides[i].xy + 0.5) * uScale;
+    vec2 ab = uPan + (uGuides[i].zw + 0.5) * uScale - a;
+    float t = clamp(dot(frag - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+    if (length(frag - (a + ab * t)) <= 0.75 * uPx) { outColor = vec4(0.25, 0.8, 1.0, 0.9); return; }
+  }
+  // Selection outline and selection-drag rectangle: dashed black/white ("marching ants", static).
+  if ((uHasSel == 1 && maskEdge(local, 0)) || (uSelRect.z > 0.0 && maskEdge(local, 1))) {
+    float k = mod(floor((frag.x + frag.y) / (4.0 * uPx)), 2.0);
+    outColor = k < 1.0 ? vec4(0.0, 0.0, 0.0, 1.0) : vec4(1.0, 1.0, 1.0, 1.0);
+    return;
+  }
   // Overlay: brush cursor outline following the brush mask (white inside, black outside).
   if (uCursor.z > 0.0) {
     vec2 cmin = uPan + uCursor.xy * uScale;

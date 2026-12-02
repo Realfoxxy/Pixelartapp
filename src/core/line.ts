@@ -52,8 +52,8 @@ const SNAP_DIRS: { x: number; y: number; exact: boolean }[] = (() => {
 
 /**
  * Angle snap for a line from (x0, y0) towards (x1, y1): the end point moves to the nearest
- * direction in 15° steps or the pixel-art ratios 1:1, 2:1 and 1:2. Ratio directions land on
- * exact multiples (so a 2:1 line has perfectly even 2-pixel steps). Allocates nothing.
+ * direction in 15° steps or the pixel-art ratios 1:1, 2:1 and 1:2. A 2:1 / 1:2 line spans a whole
+ * number of steps (k*2 x k pixels), so it has perfectly even 2-pixel steps. Allocates nothing.
  */
 export function snapLineEnd(
   x0: number,
@@ -79,8 +79,11 @@ export function snapLineEnd(
   }
   if (best.exact) {
     const k = Math.round((vx * best.x + vy * best.y) / (best.x * best.x + best.y * best.y));
-    out.x = x0 + k * best.x;
-    out.y = y0 + k * best.y;
+    // A 2:1 line of k steps covers 2k x k pixels: its end is one pixel short of k * (2, 1).
+    const ratio = Math.abs(best.x) === 2 || Math.abs(best.y) === 2;
+    const kk = ratio ? Math.max(1, k) : k;
+    out.x = x0 + kk * best.x - (ratio ? Math.sign(best.x) : 0);
+    out.y = y0 + kk * best.y - (ratio ? Math.sign(best.y) : 0);
   } else {
     const t = vx * best.x + vy * best.y;
     out.x = x0 + Math.round(t * best.x);

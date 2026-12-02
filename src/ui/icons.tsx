@@ -190,3 +190,90 @@ export const KeyboardIcon = () => (
     <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
   </Icon>
 );
+export const LineIcon = () => (
+  <Icon>
+    <path d="M5 19L19 5" />
+  </Icon>
+);
+export const CurveIcon = () => (
+  <Icon>
+    <path d="M4 19C6 6 18 18 20 5" />
+  </Icon>
+);
+export const RectangleIcon = () => (
+  <Icon>
+    <rect x="4" y="6" width="16" height="12" />
+  </Icon>
+);
+export const EllipseIcon = () => (
+  <Icon>
+    <ellipse cx="12" cy="12" rx="8" ry="6" />
+  </Icon>
+);
+export const ContourIcon = () => (
+  <Icon>
+    <path d="M6 18c-3-4 0-12 6-12s9 4 6 8-4 2-6 5-4 2-6-1z" fill="currentColor" fillOpacity="0.3" />
+  </Icon>
+);
+export const PolygonIcon = () => (
+  <Icon>
+    <path d="M5 18L8 5l11 4-2 9z" fill="currentColor" fillOpacity="0.3" />
+  </Icon>
+);
+export const BucketIcon = () => (
+  <Icon>
+    <path d="M5 11l7-7 7 7-7 7z" />
+    <path d="M5 11h14" />
+    <path d="M20 15c0 2-1 3-1.5 3S17 17 17 15l1.5-2z" fill="currentColor" />
+  </Icon>
+);
+export const SprayIcon = () => (
+  <Icon>
+    <rect x="9" y="10" width="7" height="11" rx="1" />
+    <path d="M11 10V7h3v3" />
+    <path d="M5 5h.01M3 8h.01M6 9h.01M4 3h.01M7 6h.01" strokeWidth="2.5" />
+  </Icon>
+);
+export const HandIcon = () => (
+  <Icon>
+    <path d="M8 12V6a1.5 1.5 0 013 0v5V4.5a1.5 1.5 0 013 0V11V6a1.5 1.5 0 013 0v8a7 7 0 01-7 7 6 6 0 01-5-3l-3-5a1.5 1.5 0 012.5-1.5L8 14" />
+  </Icon>
+);
+export const ZoomToolIcon = () => (
+  <Icon>
+    <circle cx="10" cy="10" r="6" />
+    <path d="M15 15l5 5" />
+  </Icon>
+);
+export const RectSelectIcon = () => (
+  <Icon>
+    <rect x="4" y="5" width="16" height="14" strokeDasharray="3 3" />
+  </Icon>
+);
+export const LineBrushIcon = () => (
+  <Icon>
+    <path d="M7 17L17 7" strokeWidth="3" />
+  </Icon>
+);
+export const PixelPerfectIcon = () => (
+  <Icon>
+    <path d="M4 19h4v-4h4v-4h4V7h4" />
+  </Icon>
+);
+export const CheckIcon = () => (
+  <Icon>
+    <path d="M5 12l5 5L20 7" />
+  </Icon>
+);
+export const SelectAllIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="18" height="18" strokeDasharray="3 3" />
+    <rect x="8" y="8" width="8" height="8" fill="currentColor" fillOpacity="0.3" />
+  </Icon>
+);
+export const DeselectIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="18" height="18" strokeDasharray="3 3" />
+    <path d="M9 9l6 6M15 9l-6 6" />
+  </Icon>
+);

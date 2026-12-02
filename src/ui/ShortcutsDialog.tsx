@@ -12,6 +12,7 @@ const GROUP_LABEL: Record<ActionGroup, StringKey> = {
   color: 'group.color',
   file: 'group.file',
   edit: 'group.edit',
+  select: 'group.select',
 };
 
 /** "Keyboard shortcuts": generated from the action registry, grouped and searchable. */

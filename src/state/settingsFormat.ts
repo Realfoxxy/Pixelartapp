@@ -1,4 +1,5 @@
 import { LANGUAGES, type Language } from '../i18n';
+import { defaultToolOptions, sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
 import { defaultLayout, sanitizeLayout, type Layout } from '../ui/layout/layoutModel';
 import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/registry';
 
@@ -7,9 +8,10 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * Schema history: 1 = first persisted version (0.2.2). Before 0.2.2 nothing was saved.
  * 2 = adds `layouts` (one per orientation) and `sections` (open/closed panel sections) (0.2.3).
  * 3 = adds `fileReminder` (banner after 3 days of changes not saved to a project file) (0.2.4).
+ * 4 = adds `toolOptions` (ink, shape, bucket, spray, pixel-perfect, ... options) (0.3.0).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 3;
+export const SETTINGS_SCHEMA_VERSION = 4;
 
 export const HOLD_DELAY_MIN_MS = 300;
 export const HOLD_DELAY_MAX_MS = 1000;
@@ -29,6 +31,8 @@ export interface PersistedSettings {
   sections: Record<SectionId, boolean>;
   /** Reminder banner for documents with changes not saved to a project file for days. */
   fileReminder: boolean;
+  /** Options of all tools (validated on load like any untrusted input). */
+  toolOptions: ToolOptions;
 }
 
 export const defaultSections = (): Record<SectionId, boolean> => ({ 'color.picker': true });
@@ -41,6 +45,7 @@ export const defaultSettings = (): PersistedSettings => ({
   layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
   sections: defaultSections(),
   fileReminder: true,
+  toolOptions: defaultToolOptions(),
 });
 
 /** Default values (a fresh copy for each use comes from defaultSettings()). */
@@ -54,6 +59,8 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
   1: (o) => ({ ...o, layouts: {}, sections: {} }),
   // 2 -> 3: the project-file reminder did not exist; it starts on.
   2: (o) => ({ ...o, fileReminder: true }),
+  // 3 -> 4: tool options did not exist (only the brush was set per session); use defaults.
+  3: (o) => ({ ...o, toolOptions: {} }),
 };
 
 export function clampHoldDelay(ms: number): number {
@@ -97,6 +104,7 @@ export function parseSettings(text: string | null): LoadedSettings {
   if (typeof o.holdToStraighten === 'boolean') s.holdToStraighten = o.holdToStraighten;
   if (typeof o.holdDelayMs === 'number') s.holdDelayMs = clampHoldDelay(o.holdDelayMs);
   if (typeof o.fileReminder === 'boolean') s.fileReminder = o.fileReminder;
+  s.toolOptions = sanitizeToolOptions(o.toolOptions);
   const layouts = o.layouts;
   if (typeof layouts === 'object' && layouts !== null && !Array.isArray(layouts)) {
     const l = layouts as Raw;
@@ -125,5 +133,6 @@ export function serializeSettings(s: PersistedSettings): string {
     layouts: s.layouts,
     sections: s.sections,
     fileReminder: s.fileReminder,
+    toolOptions: s.toolOptions,
   });
 }
