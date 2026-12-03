@@ -5,7 +5,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
 | 1 | Core canvas | done (v0.2.6) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
-| 2 | Drawing tools | done (v0.3.0); step 0.2.7 side strip (v0.3.1) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
+| 2 | Drawing tools | done (v0.3.0); step 0.2.7 side strip (v0.3.1), 0.2.8 Classic theme (v0.3.2) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
 | 5 | Animation | not started | |
@@ -51,13 +51,13 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Pixel-perfect applies only to 1 px brushes. "Even out steps" = greedy runs within 1 px of their chord redrawn with even step lengths, at stroke end (Pencil) or live (Line/Curve).
 - Bucket fills on release (so a long-press can still cancel it); worker above 512x512 px; stale worker results are dropped.
 - Line snap: 2:1 / 1:2 lines span whole steps (2k x k px), so steps are exactly even.
+- Classic is a grey and beige theme option; the canvas is never themed. `data-theme` on `<html>` (settings schema 6); Classic rules use only tokens, which `theme.test.ts` checks for WCAG AA and "no blue". Released as 0.3.2.
 - Side strip width scales its icons: one width per orientation (`Layout.stripWidth`, 52–120 px, settings schema 5); `stripMetrics()` maps width to button/icon size, labels from 100 px. Handle only in Edit layout mode (UI LAYOUT RULE). Released as 0.3.1, not 0.2.7 (versions never go down).
 - Tool options persist in settings schema 4 (`toolOptions`, validated by `sanitizeToolOptions`); brush size/shape stay per app run.
 - Zoom is an integer 1–64x; each sprite pixel is round(zoom × devicePixelRatio) device pixels, so pixels stay equal-sized on fractional DPR.
 - Gestures: a 2nd finger within 300 ms of a 1-finger stroke cancels it (pixels restored, no undo step); later it commits it. Taps count only if ≤ 300 ms and ≤ 10 CSS px movement.
 - Checkerboard squares are whole sprite pixels (≥ 8 CSS px), aligned with the grid.
-- Extra folders: `src/state` (Zustand stores, DocumentSession per open document), `src/input` (pointer/gesture controller, DOM-free and unit-tested).
-- Markdown files are excluded from Prettier so CLAUDE.md stays verbatim.
+- Extra folders: `src/state` (Zustand stores, DocumentSession per open document), `src/input` (pointer/gesture controller, DOM-free and unit-tested). Markdown is excluded from Prettier so CLAUDE.md stays verbatim.
 - CI: actions pinned to commit SHAs; workflow is read-only, only the deploy job gets `pages: write` + `id-token: write`.
 - PNG codec is our own (W3C spec) on CompressionStream/DecompressionStream: exact values, no canvas. GIF/JPEG/WebP: createImageBitmap (no premultiply/colour conversion) + WebGL2 readPixels in the IO worker.
 - Autosave: OPFS `autosave/<docId>/project.{a,b}` + `autosave/workspace.{a,b}`; two slots, CRC + sequence, newest valid wins (no renames). Every stored doc is restored (never dropped).

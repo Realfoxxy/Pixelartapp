@@ -2,6 +2,26 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-03
+
+Step 0.2.8: "Classic" theme.
+
+### Added
+- Settings → Theme: Default (unchanged, still the default) or Classic ("Klasik" in Turkish), a
+  grey and beige look with no blue: grey-beige panels and dialogs with a 1 px dark-grey border
+  and light bevel, raised bevelled buttons with a sunken pressed state and a dark focus outline,
+  beige selected tabs with a dark border, plain grey panel header bars with bold dark text, grey
+  scrollbars with square end buttons, Tahoma / Verdana / system sans-serif at 11 px.
+- Saved in settings (schema 6, migration 5 -> 6 keeps Default); an unknown stored value falls
+  back to Default. Switching applies at once, without a reload; the layout does not change.
+
+### Notes
+- Only UI chrome is themed. The canvas, checkerboard, pixel colours and colour swatches are
+  drawn on `<canvas>` and look exactly the same in both themes.
+- Touch targets stay 44 x 44 px; text/background pairs meet WCAG AA (unit-tested on the theme's
+  CSS tokens, together with a "no blue" check; an e2e test checks every element's colours).
+- Default theme: the accent tints and "text on accent" colour are now CSS tokens (same values).
+
 ## [0.3.1] - 2026-12-03
 
 Step 0.2.7: resizable side strip with scaling icons.
