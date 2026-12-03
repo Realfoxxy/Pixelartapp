@@ -1,5 +1,6 @@
 import { LANGUAGES, type Language } from '../i18n';
 import { defaultToolOptions, sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
+import { DEFAULT_THEME, sanitizeTheme, type Theme } from '../ui/theme';
 import {
   defaultLayout,
   sanitizeLayout,
@@ -15,9 +16,10 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * 3 = adds `fileReminder` (banner after 3 days of changes not saved to a project file) (0.2.4).
  * 4 = adds `toolOptions` (ink, shape, bucket, spray, pixel-perfect, ... options) (0.3.0).
  * 5 = each layout gets `stripWidth` (resizable collapsed-icon strip on the side edges) (0.3.1).
+ * 6 = adds `theme` ('default' | 'classic') (0.3.2).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 5;
+export const SETTINGS_SCHEMA_VERSION = 6;
 
 export const HOLD_DELAY_MIN_MS = 300;
 export const HOLD_DELAY_MAX_MS = 1000;
@@ -39,6 +41,8 @@ export interface PersistedSettings {
   fileReminder: boolean;
   /** Options of all tools (validated on load like any untrusted input). */
   toolOptions: ToolOptions;
+  /** UI theme (chrome only; the canvas is never themed). */
+  theme: Theme;
 }
 
 export const defaultSections = (): Record<SectionId, boolean> => ({ 'color.picker': true });
@@ -52,6 +56,7 @@ export const defaultSettings = (): PersistedSettings => ({
   sections: defaultSections(),
   fileReminder: true,
   toolOptions: defaultToolOptions(),
+  theme: DEFAULT_THEME,
 });
 
 /** Default values (a fresh copy for each use comes from defaultSettings()). */
@@ -80,6 +85,8 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
     }
     return { ...o, layouts: out };
   },
+  // 5 -> 6: there was only one theme; keep the look the user had.
+  5: (o) => ({ ...o, theme: DEFAULT_THEME }),
 };
 
 export function clampHoldDelay(ms: number): number {
@@ -124,6 +131,7 @@ export function parseSettings(text: string | null): LoadedSettings {
   if (typeof o.holdDelayMs === 'number') s.holdDelayMs = clampHoldDelay(o.holdDelayMs);
   if (typeof o.fileReminder === 'boolean') s.fileReminder = o.fileReminder;
   s.toolOptions = sanitizeToolOptions(o.toolOptions);
+  s.theme = sanitizeTheme(o.theme);
   const layouts = o.layouts;
   if (typeof layouts === 'object' && layouts !== null && !Array.isArray(layouts)) {
     const l = layouts as Raw;
@@ -153,5 +161,6 @@ export function serializeSettings(s: PersistedSettings): string {
     sections: s.sections,
     fileReminder: s.fileReminder,
     toolOptions: s.toolOptions,
+    theme: s.theme,
   });
 }

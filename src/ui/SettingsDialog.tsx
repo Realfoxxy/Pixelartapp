@@ -16,6 +16,7 @@ import { useAppUi } from './appUiStore';
 import { Dialog } from './Dialog';
 import { KeyboardIcon } from './icons';
 import { StorageInfo } from './StorageInfo';
+import { sanitizeTheme, THEMES } from './theme';
 
 const LANGUAGE_NAMES = { en: 'English', tr: 'Türkçe' } as const;
 
@@ -26,6 +27,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const hold = useSettings((s) => s.holdToStraighten);
   const setHold = useSettings((s) => s.setHoldToStraighten);
   const holdDelay = useSettings((s) => s.holdDelayMs);
+  const theme = useSettings((s) => s.theme);
+  const setTheme = useSettings((s) => s.setTheme);
   const setHoldDelay = useSettings((s) => s.setHoldDelayMs);
   return (
     <Dialog title={t('settings.title')} onClose={onClose}>
@@ -35,6 +38,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           {LANGUAGES.map((l) => (
             <option key={l} value={l}>
               {LANGUAGE_NAMES[l]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>{t('settings.theme')}</span>
+        <select value={theme} onChange={(e) => setTheme(sanitizeTheme(e.target.value))}>
+          {THEMES.map((th) => (
+            <option key={th} value={th}>
+              {t(`theme.${th}`)}
             </option>
           ))}
         </select>

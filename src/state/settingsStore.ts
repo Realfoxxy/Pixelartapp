@@ -15,6 +15,7 @@ import {
 } from '../ui/layout/layoutModel';
 import type { SectionId } from '../ui/layout/registry';
 import { sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
+import { applyTheme, sanitizeTheme, type Theme } from '../ui/theme';
 
 /** Layout, section and tool-option changes are saved this long after the last change (never mid-drag). */
 export const LAYOUT_SAVE_DELAY_MS = 300;
@@ -28,6 +29,7 @@ interface SettingsState extends PersistedSettings {
   setHoldToStraighten: (on: boolean) => void;
   setHoldDelayMs: (ms: number) => void;
   setFileReminder: (on: boolean) => void;
+  setTheme: (theme: Theme) => void;
   /** Changes some tool options (validated). */
   setToolOptions: (patch: Partial<ToolOptions>) => void;
   /** Applies a layout action to the layout of ctx.orientation. */
@@ -60,6 +62,7 @@ export function createSettingsStore(storage: SettingsStorage) {
     setHoldToStraighten: (holdToStraighten) => set({ holdToStraighten }),
     setHoldDelayMs: (ms) => set({ holdDelayMs: clampHoldDelay(ms) }),
     setFileReminder: (fileReminder) => set({ fileReminder }),
+    setTheme: (theme) => set({ theme: sanitizeTheme(theme) }),
     setToolOptions: (patch) =>
       set((s) => ({ toolOptions: sanitizeToolOptions({ ...s.toolOptions, ...patch }) })),
     dispatchLayout: (action, ctx) =>
@@ -86,7 +89,8 @@ export function createSettingsStore(storage: SettingsStorage) {
         s.gridVisible !== prev.gridVisible ||
         s.holdToStraighten !== prev.holdToStraighten ||
         s.holdDelayMs !== prev.holdDelayMs ||
-        s.fileReminder !== prev.fileReminder
+        s.fileReminder !== prev.fileReminder ||
+        s.theme !== prev.theme
       ) {
         saveNow();
       } else if (
@@ -103,6 +107,14 @@ export function createSettingsStore(storage: SettingsStorage) {
 }
 
 export const useSettings = createSettingsStore(localSettingsStorage);
+
+if (typeof document !== 'undefined') {
+  // Theme: set before the first render and on every change (no reload, layout untouched).
+  applyTheme(useSettings.getState().theme, document.documentElement);
+  useSettings.subscribe((s, prev) => {
+    if (s.theme !== prev.theme) applyTheme(s.theme, document.documentElement);
+  });
+}
 
 if (typeof window !== 'undefined') {
   // A layout change made just before closing or backgrounding the app is not lost.
