@@ -1,17 +1,26 @@
-/** UI themes (chrome only: the canvas, pixel colours and colour swatches are never themed). */
+/**
+ * UI themes (chrome only: the canvas, pixel colours and colour swatches are never themed).
+ * 'default' is the original dark look (shown as "Dark"; the stored id stays 'default' so saved
+ * settings keep working); 'classic' is the grey and beige look.
+ */
 export const THEMES = ['default', 'classic'] as const;
 export type Theme = (typeof THEMES)[number];
 
-export const DEFAULT_THEME: Theme = 'default';
+/** The theme the app starts with (new installs, and invalid stored values). Since 0.3.3. */
+export const STARTING_THEME: Theme = 'classic';
 
-/** Untrusted stored value: a known theme, anything else is the default. */
+/** Untrusted stored value: a known theme, anything else is the starting theme. */
 export function sanitizeTheme(v: unknown): Theme {
-  return (THEMES as readonly unknown[]).includes(v) ? (v as Theme) : DEFAULT_THEME;
+  return (THEMES as readonly unknown[]).includes(v) ? (v as Theme) : STARTING_THEME;
 }
 
-/** Sets the theme on the document root (`data-theme`); CSS does the rest, no reload. */
+/**
+ * Sets the theme on the document root (`data-theme`); CSS does the rest, no reload. The dark
+ * look is the plain stylesheet (no attribute); index.html starts with data-theme="classic" so
+ * the first paint already matches the starting theme.
+ */
 export function applyTheme(theme: Theme, root: { dataset: DOMStringMap }): void {
-  if (theme === DEFAULT_THEME) delete root.dataset.theme;
+  if (theme === 'default') delete root.dataset.theme;
   else root.dataset.theme = theme;
 }
 

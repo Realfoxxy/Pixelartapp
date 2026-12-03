@@ -5,7 +5,7 @@ export const tr: Record<StringKey, string> = {
   'settings.title': 'Ayarlar',
   'settings.language': 'Dil',
   'settings.theme': 'Tema',
-  'theme.default': 'Varsayılan',
+  'theme.default': 'Koyu',
   'theme.classic': 'Klasik',
   'settings.version': 'Sürüm',
   'common.close': 'Kapat',

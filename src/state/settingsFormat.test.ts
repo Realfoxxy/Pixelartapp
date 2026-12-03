@@ -37,7 +37,7 @@ describe('settings format', () => {
       sections: { 'color.picker': true },
       fileReminder: true,
       toolOptions: defaultToolOptions(),
-      theme: 'default',
+      theme: 'classic',
     });
     expect(writable).toBe(true);
   });
@@ -119,22 +119,29 @@ describe('settings format', () => {
     ).toBe(STRIP_DEFAULT);
   });
 
-  it('opens a schema-5 file saved by 0.3.1: the theme stays Default', () => {
+  it('opens a schema-5 file saved by 0.3.1: it ends in Classic (5 -> 6 -> 7)', () => {
     const { settings } = parseSettings('{"version":5,"gridVisible":false}');
-    expect(settings.theme).toBe('default');
+    expect(settings.theme).toBe('classic');
     expect(settings.gridVisible).toBe(false);
-    expect(defaultSettings().theme).toBe('default');
   });
 
-  it('schema 6 (0.3.2) keeps the Classic theme; unknown values fall back to Default', () => {
-    const { settings } = parseSettings('{"version":6,"theme":"classic"}');
-    expect(settings.theme).toBe('classic');
-    expect(JSON.parse(serializeSettings(settings))).toMatchObject({ version: 6, theme: 'classic' });
-    for (const bad of ['"windows"', '"CLASSIC"', '7', 'null', '["classic"]', '{}']) {
-      expect(parseSettings(`{"version":6,"theme":${bad}}`).settings.theme).toBe('default');
+  it('opens a schema-6 file saved by 0.3.2: everyone switches to Classic once', () => {
+    for (const theme of ['default', 'classic']) {
+      const { settings } = parseSettings(`{"version":6,"theme":"${theme}","fileReminder":false}`);
+      expect(settings.theme).toBe('classic');
+      expect(settings.fileReminder).toBe(false);
     }
-    // A migrated older file never picks up a stray value.
-    expect(parseSettings('{"version":5,"theme":"classic"}').settings.theme).toBe('default');
+  });
+
+  it('schema 7 (0.3.3): Classic is the starting theme; a later choice of Dark is kept', () => {
+    expect(defaultSettings().theme).toBe('classic');
+    expect(parseSettings(null).settings.theme).toBe('classic');
+    const dark = parseSettings('{"version":7,"theme":"default"}').settings;
+    expect(dark.theme).toBe('default'); // migrated once only, never again
+    expect(JSON.parse(serializeSettings(dark))).toMatchObject({ version: 7, theme: 'default' });
+    for (const bad of ['"windows"', '"CLASSIC"', '7', 'null', '["default"]', '{}']) {
+      expect(parseSettings(`{"version":7,"theme":${bad}}`).settings.theme).toBe('classic');
+    }
   });
 
   it('schema 4 (0.3.0) round-trips tool options and validates hostile values', () => {

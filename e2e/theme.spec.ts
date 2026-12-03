@@ -65,7 +65,7 @@ const zoneBoxes = (page: Page) =>
     }),
   );
 
-async function chooseTheme(page: Page, label: 'Classic' | 'Default') {
+async function chooseTheme(page: Page, label: 'Classic' | 'Dark') {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Theme' }).selectOption({ label });
 }
@@ -75,10 +75,21 @@ test('Classic theme: no blue in the UI, kept after reload, layout untouched, dra
 }) => {
   const errors = collectErrors(page);
   await openApp(page);
-  // The Default theme is unchanged (blue accent present) and is the default.
+  // The app starts in Classic (since 0.3.3).
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('classic');
+  expect(await blueColours(page)).toEqual([]);
+  const classicBoxes = await zoneBoxes(page);
+  // Dark (the original look, unchanged: blue accent) applies at once, same layout.
+  await chooseTheme(page, 'Dark');
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
   expect((await blueColours(page)).length).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
   const before = await zoneBoxes(page);
+  expect(before).toEqual(classicBoxes);
+  // A choice of Dark survives a reload (the one-time switch to Classic never repeats).
+  await page.reload();
+  await page.waitForFunction(() => window.__pixelpad?.autosaveState() === 'on');
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
 
   await chooseTheme(page, 'Classic');
   // Applies at once, no reload; the open Settings dialog is checked too.
@@ -116,8 +127,8 @@ test('Classic theme: no blue in the UI, kept after reload, layout untouched, dra
   expect(await paintedCount(page)).toBeGreaterThan(3);
   expect(await hook(page, (h) => h.undoCount())).toBe(1);
 
-  // Back to Default: the original look returns at once.
-  await chooseTheme(page, 'Default');
+  // Back to Dark: the original look returns at once.
+  await chooseTheme(page, 'Dark');
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
   expect(errors).toEqual([]);
 });

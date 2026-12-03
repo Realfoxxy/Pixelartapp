@@ -13,6 +13,16 @@ test.use({
   launchOptions: { args: ['--enable-features=WebContentsForceDark'] },
 });
 
+// These checks are about the original dark theme ("Dark", id 'default'); the app now starts in
+// Classic, so pick Dark through stored settings before the app loads.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('pixelpad.settings')) {
+      localStorage.setItem('pixelpad.settings', JSON.stringify({ version: 7, theme: 'default' }));
+    }
+  });
+});
+
 type Rgb = [number, number, number];
 
 /** Takes one screenshot; returns a sampler for its pixels (CSS px = device px at DPR 1). */

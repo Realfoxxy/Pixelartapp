@@ -3,7 +3,7 @@ export const en = {
   'settings.title': 'Settings',
   'settings.language': 'Language',
   'settings.theme': 'Theme',
-  'theme.default': 'Default',
+  'theme.default': 'Dark',
   'theme.classic': 'Classic',
   'settings.version': 'Version',
   'common.close': 'Close',

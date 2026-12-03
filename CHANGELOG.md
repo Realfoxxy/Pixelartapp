@@ -2,6 +2,18 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] - 2026-12-03
+
+### Changed
+- The app now starts in the Classic theme. New installs open in Classic, and existing saved
+  settings switch to Classic once on this update (settings schema 7, migration 6 -> 7). Settings →
+  Theme can still pick the original look; a later choice is kept. Invalid stored values fall back
+  to Classic.
+- The original dark look is now labelled "Dark" ("Koyu") in Settings instead of "Default" (its
+  stored id is unchanged, so saved settings keep working).
+- The page's first paint (before the app script runs) already uses Classic, and the browser
+  theme colour is the Classic grey.
+
 ## [0.3.2] - 2026-12-03
 
 Step 0.2.8: "Classic" theme.
