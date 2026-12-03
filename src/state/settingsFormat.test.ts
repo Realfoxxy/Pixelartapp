@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultLayout, STRIP_DEFAULT, STRIP_MAX, STRIP_MIN } from '../ui/layout/layoutModel';
 import {
   DEFAULT_SETTINGS,
+  defaultSettings,
   parseSettings,
   serializeSettings,
   SETTINGS_SCHEMA_VERSION,
@@ -36,6 +37,7 @@ describe('settings format', () => {
       sections: { 'color.picker': true },
       fileReminder: true,
       toolOptions: defaultToolOptions(),
+      theme: 'default',
     });
     expect(writable).toBe(true);
   });
@@ -115,6 +117,24 @@ describe('settings format', () => {
       parseSettings(JSON.stringify({ version: 5, layouts: { landscape: noWidth } })).settings
         .layouts.landscape.stripWidth,
     ).toBe(STRIP_DEFAULT);
+  });
+
+  it('opens a schema-5 file saved by 0.3.1: the theme stays Default', () => {
+    const { settings } = parseSettings('{"version":5,"gridVisible":false}');
+    expect(settings.theme).toBe('default');
+    expect(settings.gridVisible).toBe(false);
+    expect(defaultSettings().theme).toBe('default');
+  });
+
+  it('schema 6 (0.3.2) keeps the Classic theme; unknown values fall back to Default', () => {
+    const { settings } = parseSettings('{"version":6,"theme":"classic"}');
+    expect(settings.theme).toBe('classic');
+    expect(JSON.parse(serializeSettings(settings))).toMatchObject({ version: 6, theme: 'classic' });
+    for (const bad of ['"windows"', '"CLASSIC"', '7', 'null', '["classic"]', '{}']) {
+      expect(parseSettings(`{"version":6,"theme":${bad}}`).settings.theme).toBe('default');
+    }
+    // A migrated older file never picks up a stray value.
+    expect(parseSettings('{"version":5,"theme":"classic"}').settings.theme).toBe('default');
   });
 
   it('schema 4 (0.3.0) round-trips tool options and validates hostile values', () => {
