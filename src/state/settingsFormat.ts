@@ -1,6 +1,6 @@
 import { LANGUAGES, type Language } from '../i18n';
 import { defaultToolOptions, sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
-import { DEFAULT_THEME, sanitizeTheme, type Theme } from '../ui/theme';
+import { sanitizeTheme, STARTING_THEME, type Theme } from '../ui/theme';
 import {
   defaultLayout,
   sanitizeLayout,
@@ -17,9 +17,10 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * 4 = adds `toolOptions` (ink, shape, bucket, spray, pixel-perfect, ... options) (0.3.0).
  * 5 = each layout gets `stripWidth` (resizable collapsed-icon strip on the side edges) (0.3.1).
  * 6 = adds `theme` ('default' | 'classic') (0.3.2).
+ * 7 = Classic becomes the starting theme; every saved file switches to it once (0.3.3).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 6;
+export const SETTINGS_SCHEMA_VERSION = 7;
 
 export const HOLD_DELAY_MIN_MS = 300;
 export const HOLD_DELAY_MAX_MS = 1000;
@@ -56,7 +57,7 @@ export const defaultSettings = (): PersistedSettings => ({
   sections: defaultSections(),
   fileReminder: true,
   toolOptions: defaultToolOptions(),
-  theme: DEFAULT_THEME,
+  theme: STARTING_THEME,
 });
 
 /** Default values (a fresh copy for each use comes from defaultSettings()). */
@@ -86,7 +87,9 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
     return { ...o, layouts: out };
   },
   // 5 -> 6: there was only one theme; keep the look the user had.
-  5: (o) => ({ ...o, theme: DEFAULT_THEME }),
+  5: (o) => ({ ...o, theme: 'default' }),
+  // 6 -> 7: Classic is now the starting theme; switch everyone to it once (Settings can undo).
+  6: (o) => ({ ...o, theme: 'classic' }),
 };
 
 export function clampHoldDelay(ms: number): number {

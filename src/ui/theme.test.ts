@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyTheme, contrastRatio, isBlue, sanitizeTheme } from './theme';
+import { applyTheme, contrastRatio, isBlue, sanitizeTheme, STARTING_THEME } from './theme';
 
 // Read from disk: Vitest stubs CSS imports (even ?raw) as empty strings.
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
@@ -22,11 +22,12 @@ const hexRgb = (h: string) => {
 };
 
 describe('theme setting', () => {
-  it('unknown or hostile values fall back to Default', () => {
+  it('unknown or hostile values fall back to the starting theme (Classic)', () => {
+    expect(STARTING_THEME).toBe('classic');
     expect(sanitizeTheme('classic')).toBe('classic');
     expect(sanitizeTheme('default')).toBe('default');
-    for (const bad of ['Classic', 'windows', '', null, undefined, 1, {}, ['classic']]) {
-      expect(sanitizeTheme(bad)).toBe('default');
+    for (const bad of ['Classic', 'windows', '', null, undefined, 1, {}, ['default']]) {
+      expect(sanitizeTheme(bad)).toBe('classic');
     }
   });
 
