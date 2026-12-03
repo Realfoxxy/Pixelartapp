@@ -10,6 +10,15 @@ import {
   sanitizeLayout,
   SNAP,
   STRIP,
+  STRIP_DEFAULT,
+  STRIP_ICON_MAX,
+  STRIP_ICON_MIN,
+  STRIP_LABEL_MIN,
+  STRIP_MAX,
+  STRIP_MIN,
+  clampStripWidth,
+  sanitizeStripWidth,
+  stripMetrics,
   type Layout,
   type LayoutAction,
   type LayoutContext,
@@ -275,5 +284,76 @@ describe('resolveLayout (space runs out)', () => {
     const r = resolveLayout(l, { w: 1280, h: 300 }, 400);
     expect(r.zones.left.tabs).toBe(true);
     expect(r.zones.left.active).toBe('color');
+  });
+});
+
+describe('side strip width', () => {
+  it('clamps to the range; NaN and Infinity give the default', () => {
+    expect(clampStripWidth(10)).toBe(STRIP_MIN);
+    expect(clampStripWidth(9999)).toBe(STRIP_MAX);
+    expect(clampStripWidth(80.6)).toBe(81);
+    expect(clampStripWidth(Number.NaN)).toBe(STRIP_DEFAULT);
+    expect(clampStripWidth(Number.POSITIVE_INFINITY)).toBe(STRIP_DEFAULT);
+    expect(STRIP_MIN).toBeGreaterThanOrEqual(44 + 8); // one touch target + padding
+  });
+
+  it('maps width to icon size: small when narrow, large with labels at the widest', () => {
+    const narrow = stripMetrics(STRIP_MIN);
+    const wide = stripMetrics(STRIP_MAX);
+    expect(narrow).toEqual({ button: 44, icon: STRIP_ICON_MIN, label: false });
+    expect(wide).toEqual({ button: STRIP_MAX - 8, icon: STRIP_ICON_MAX, label: true });
+    let prev = 0;
+    for (let w = STRIP_MIN; w <= STRIP_MAX; w++) {
+      const m = stripMetrics(w);
+      expect(m.icon).toBeGreaterThanOrEqual(prev); // monotonic
+      expect(m.button).toBeGreaterThanOrEqual(44); // touch target kept
+      expect(m.icon).toBeLessThanOrEqual(m.button);
+      expect(m.label).toBe(w >= STRIP_LABEL_MIN);
+      prev = m.icon;
+    }
+    expect(stripMetrics(-50)).toEqual(narrow);
+    expect(stripMetrics(Number.NaN)).toEqual(stripMetrics(STRIP_DEFAULT));
+  });
+
+  it('untrusted stored values: numbers are clamped, anything else is the default', () => {
+    expect(sanitizeStripWidth(90)).toBe(90);
+    expect(sanitizeStripWidth(5)).toBe(STRIP_MIN);
+    expect(sanitizeStripWidth(1e9)).toBe(STRIP_MAX);
+    for (const bad of [undefined, null, '90', [], {}, Number.NaN, true]) {
+      expect(sanitizeStripWidth(bad)).toBe(STRIP_DEFAULT);
+    }
+    expect(sanitizeLayout({ zones: {}, stripWidth: 'wide' }, 'landscape').stripWidth).toBe(
+      STRIP_DEFAULT,
+    );
+    expect(sanitizeLayout({ zones: {}, stripWidth: 300 }, 'landscape').stripWidth).toBe(STRIP_MAX);
+    expect(defaultLayout('portrait').stripWidth).toBe(STRIP_DEFAULT);
+  });
+
+  it('resize and double-tap reset are layout actions; reset layout restores the default', () => {
+    let l = run(defaultLayout('landscape'), { type: 'resizeStrip', size: 100 });
+    expect(l.stripWidth).toBe(100);
+    expect(run(l, { type: 'resizeStrip', size: Number.NaN })).toBe(l);
+    expect(run(l, { type: 'resizeStrip', size: 500 }).stripWidth).toBe(STRIP_MAX);
+    l = run(l, { type: 'resetStrip' });
+    expect(l.stripWidth).toBe(STRIP_DEFAULT);
+    expect(run(l, { type: 'resetStrip' })).toBe(l);
+    l = run(l, { type: 'resizeStrip', size: 90 }, { type: 'reset' });
+    expect(l.stripWidth).toBe(STRIP_DEFAULT);
+  });
+
+  it('a fully collapsed side zone takes the strip width and shrinks for the canvas', () => {
+    const l = run(
+      defaultLayout('landscape'),
+      { type: 'setCollapsed', ids: PANEL_IDS },
+      { type: 'resizeStrip', size: 110 },
+    );
+    const r = resolveLayout(l, { w: 1280, h: 700 }, 400);
+    expect(r.zones.left.size).toBe(110);
+    expect(r.zones.right.size).toBe(110);
+    expect(r.zones.bottom.size).toBe(STRIP); // the bottom strip keeps its height
+    // Narrow screen: strips give way down to STRIP_MIN so the canvas keeps its minimum.
+    const n = resolveLayout(l, { w: 520, h: 700 }, 400);
+    expect(n.zones.left.size + n.zones.right.size).toBeLessThanOrEqual(120);
+    expect(n.zones.left.size).toBeGreaterThanOrEqual(STRIP_MIN);
   });
 });

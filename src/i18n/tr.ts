@@ -62,6 +62,7 @@ export const tr: Record<StringKey, string> = {
   'layout.bottom': 'Alt',
   'layout.float': 'Serbest',
   'layout.resizeArea': 'Panel alanını boyutlandır',
+  'layout.resizeStrip': 'Simge şeridini yeniden boyutlandır (çift dokunma: varsayılan genişlik)',
   'layout.resizePanel': '{panel} boyutunu değiştir',
   'layout.tabs': 'Paneller',
   'newSprite.title': 'Yeni sprite',

@@ -2,6 +2,22 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-03
+
+Step 0.2.7: resizable side strip with scaling icons.
+
+### Added
+- The collapsed-icon strip on the left and right edges (a side zone whose panels are all
+  collapsed) is resizable in Edit layout mode: a handle with a 44 px touch area on its inner edge
+  (outside the strip, so its icons stay usable). Only the handle starts a resize; double-tap it
+  for the default width. Keyboard: arrow keys resize, Enter/Home reset.
+- Strip icons scale with the width (52–120 px): 20 px icons at the narrowest, 44 px at the
+  widest; from 100 px the panel name shows under each icon. Buttons never get smaller than the
+  44 px touch target.
+- The width is saved per orientation in the layout (settings schema 5, migration 4 -> 5 sets the
+  default); stored values are clamped, invalid ones fall back to the default. Reset layout also
+  resets it. On a narrow screen the strips give way (down to 52 px) to keep the canvas minimum.
+
 ## [0.3.0] - 2026-12-02
 
 Phase 2: drawing tools.

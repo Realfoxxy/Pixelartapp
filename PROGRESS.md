@@ -5,7 +5,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 | Phase | Title | Status | Notes |
 |-------|-------|--------|-------|
 | 1 | Core canvas | done (v0.2.6) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
-| 2 | Drawing tools | done (v0.3.0) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
+| 2 | Drawing tools | done (v0.3.0); step 0.2.7 side strip (v0.3.1) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
 | 3 | Color and palettes | not started | |
 | 4 | Layers | not started | |
 | 5 | Animation | not started | |
@@ -51,6 +51,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Pixel-perfect applies only to 1 px brushes. "Even out steps" = greedy runs within 1 px of their chord redrawn with even step lengths, at stroke end (Pencil) or live (Line/Curve).
 - Bucket fills on release (so a long-press can still cancel it); worker above 512x512 px; stale worker results are dropped.
 - Line snap: 2:1 / 1:2 lines span whole steps (2k x k px), so steps are exactly even.
+- Side strip width scales its icons: one width per orientation (`Layout.stripWidth`, 52–120 px, settings schema 5); `stripMetrics()` maps width to button/icon size, labels from 100 px. Handle only in Edit layout mode (UI LAYOUT RULE). Released as 0.3.1, not 0.2.7 (versions never go down).
 - Tool options persist in settings schema 4 (`toolOptions`, validated by `sanitizeToolOptions`); brush size/shape stay per app run.
 - Zoom is an integer 1–64x; each sprite pixel is round(zoom × devicePixelRatio) device pixels, so pixels stay equal-sized on fractional DPR.
 - Gestures: a 2nd finger within 300 ms of a 1-finger stroke cancels it (pixels restored, no undo step); later it commits it. Taps count only if ≤ 300 ms and ≤ 10 CSS px movement.

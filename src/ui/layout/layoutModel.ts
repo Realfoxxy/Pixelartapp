@@ -35,6 +35,8 @@ export interface Layout {
   floating: FloatState[];
   /** Panels the user collapsed to their icon. */
   collapsed: PanelId[];
+  /** Width (CSS px) of the collapsed-icon strip on the left/right edges; icons scale with it. */
+  stripWidth: number;
 }
 
 export interface Size {
@@ -42,8 +44,50 @@ export interface Size {
   h: number;
 }
 
-/** Width (side) or height (bottom) of a zone whose panels are all collapsed to icons. */
+/** Width (side, default) or height (bottom) of a zone whose panels are all collapsed to icons. */
 export const STRIP = 52;
+/** Side strip width range: the narrowest still fits one 44 px touch target plus padding. */
+export const STRIP_MIN = STRIP;
+export const STRIP_MAX = 120;
+export const STRIP_DEFAULT = STRIP;
+/** From this width on, each strip icon shows its panel name under it. */
+export const STRIP_LABEL_MIN = 100;
+/** Icon glyph size range (CSS px) across the strip width range. */
+export const STRIP_ICON_MIN = 20;
+export const STRIP_ICON_MAX = 44;
+/** Padding between the strip edge and its buttons (each side). */
+const STRIP_PAD = 4;
+
+/** Strip width clamped to [STRIP_MIN, STRIP_MAX], whole px; NaN/Infinity give the default. */
+export function clampStripWidth(w: number): number {
+  if (!Number.isFinite(w)) return STRIP_DEFAULT;
+  return Math.round(clamp(w, STRIP_MIN, STRIP_MAX));
+}
+
+/** Untrusted stored value: a finite number is clamped, anything else is the default. */
+export function sanitizeStripWidth(v: unknown): number {
+  return typeof v === 'number' ? clampStripWidth(v) : STRIP_DEFAULT;
+}
+
+export interface StripMetrics {
+  /** Button width (CSS px); never below the 44 px touch target. */
+  button: number;
+  /** Icon glyph size (CSS px), linear from STRIP_ICON_MIN to STRIP_ICON_MAX. */
+  icon: number;
+  /** Show the panel name under the icon. */
+  label: boolean;
+}
+
+/** How a strip of `width` shows its icons (narrow = small icons, widest = icons with labels). */
+export function stripMetrics(width: number): StripMetrics {
+  const w = clampStripWidth(width);
+  const t = (w - STRIP_MIN) / (STRIP_MAX - STRIP_MIN);
+  return {
+    button: Math.max(44, w - 2 * STRIP_PAD),
+    icon: Math.round(STRIP_ICON_MIN + t * (STRIP_ICON_MAX - STRIP_ICON_MIN)),
+    label: w >= STRIP_LABEL_MIN,
+  };
+}
 /** Height of a panel header (one touch target). */
 export const HEADER = 44;
 /** Floating panels closer than this to a workspace edge snap to it. */
@@ -102,7 +146,7 @@ export function defaultLayout(orientation: Orientation): Layout {
     const panels = PANEL_IDS.filter((id) => PANELS[id].defaultZone[orientation] === z);
     zones[z] = { size: defaultZoneSize(z, panels), panels, active: panels[0] ?? null };
   }
-  return { zones, floating: [], collapsed: [] };
+  return { zones, floating: [], collapsed: [], stripWidth: STRIP_DEFAULT };
 }
 
 /** Default floating panel height: tall enough to show a panel's main content. */
@@ -184,6 +228,9 @@ export type LayoutAction =
   /** Replaces the whole collapsed list (collapse/expand all). */
   | { type: 'setCollapsed'; ids: readonly PanelId[] }
   | { type: 'activate'; id: PanelId }
+  /** Width of the collapsed-icon strip on the left/right edges (clamped). */
+  | { type: 'resizeStrip'; size: number }
+  | { type: 'resetStrip' }
   | { type: 'reset' };
 
 /** Largest size a zone may take so the canvas keeps its minimum area. */
@@ -277,6 +324,15 @@ export function layoutReducer(layout: Layout, action: LayoutAction, ctx: LayoutC
         zones: { ...layout.zones, [place.zone]: { ...zs, active: action.id } },
       };
     }
+    case 'resizeStrip': {
+      if (!Number.isFinite(action.size)) return layout;
+      const stripWidth = clampStripWidth(action.size);
+      return stripWidth === layout.stripWidth ? layout : { ...layout, stripWidth };
+    }
+    case 'resetStrip':
+      return layout.stripWidth === STRIP_DEFAULT
+        ? layout
+        : { ...layout, stripWidth: STRIP_DEFAULT };
     case 'reset':
       return defaultLayout(ctx.orientation);
   }
@@ -341,7 +397,12 @@ export function sanitizeLayout(raw: unknown, orientation: Orientation): Layout {
       });
     }
   }
-  const layout: Layout = { zones, floating, collapsed };
+  const layout: Layout = {
+    zones,
+    floating,
+    collapsed,
+    stripWidth: sanitizeStripWidth(raw.stripWidth),
+  };
   // Re-add panels that are missing (new in this version, or dropped as invalid).
   let out = layout;
   for (const id of PANEL_IDS) {
@@ -393,7 +454,10 @@ export function resolveLayout(layout: Layout, ws: Size, minCanvas: number): Reso
       const zs = layout.zones[z];
       const expanded = zs.panels.filter((id) => !isCollapsed(id));
       if (expanded.length === 0) {
-        sizes[z] = mins[z] = zs.panels.length ? STRIP : 0;
+        // Left/right edge strips have the user's width; they shrink to STRIP_MIN if space runs out.
+        const strip = isSide(z) ? clampStripWidth(layout.stripWidth) : STRIP;
+        sizes[z] = zs.panels.length ? strip : 0;
+        mins[z] = zs.panels.length ? STRIP : 0;
         continue;
       }
       const lim = zoneLimits(z, expanded);

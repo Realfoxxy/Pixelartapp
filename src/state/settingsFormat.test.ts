@@ -1,6 +1,6 @@
 import { defaultToolOptions } from '../tools/toolOptions';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultLayout } from '../ui/layout/layoutModel';
+import { defaultLayout, STRIP_DEFAULT, STRIP_MAX, STRIP_MIN } from '../ui/layout/layoutModel';
 import {
   DEFAULT_SETTINGS,
   parseSettings,
@@ -73,6 +73,48 @@ describe('settings format', () => {
     expect(settings.gridVisible).toBe(false);
     expect(settings.fileReminder).toBe(false);
     expect(settings.toolOptions).toEqual(defaultToolOptions());
+  });
+
+  it('opens a schema-4 file saved by 0.3.0: side strips start at the default width', () => {
+    const landscape = { ...defaultLayout('landscape'), collapsed: ['color'] } as Record<
+      string,
+      unknown
+    >;
+    delete landscape.stripWidth; // 0.3.0 layouts had no strip width
+    const { settings } = parseSettings(
+      JSON.stringify({ version: 4, layouts: { landscape, portrait: 'junk' } }),
+    );
+    expect(settings.layouts.landscape.stripWidth).toBe(STRIP_DEFAULT);
+    expect(settings.layouts.landscape.collapsed).toEqual(['color']);
+    expect(settings.layouts.portrait).toEqual(defaultLayout('portrait'));
+  });
+
+  it('schema 5 (0.3.1) keeps the strip width per orientation; hostile values are safe', () => {
+    const layouts = {
+      landscape: { ...defaultLayout('landscape'), stripWidth: 96 },
+      portrait: { ...defaultLayout('portrait'), stripWidth: 70 },
+    };
+    const { settings } = parseSettings(JSON.stringify({ version: 5, layouts }));
+    expect(settings.layouts.landscape.stripWidth).toBe(96);
+    expect(settings.layouts.portrait.stripWidth).toBe(70);
+    expect(parseSettings(serializeSettings(settings)).settings.layouts).toEqual(settings.layouts);
+    const hostile = (v: unknown) =>
+      parseSettings(
+        JSON.stringify({
+          version: 5,
+          layouts: { landscape: { ...defaultLayout('landscape'), stripWidth: v } },
+        }),
+      ).settings.layouts.landscape.stripWidth;
+    expect(hostile(-1e9)).toBe(STRIP_MIN);
+    expect(hostile(1e9)).toBe(STRIP_MAX);
+    for (const bad of ['120', null, [], { w: 90 }, true]) expect(hostile(bad)).toBe(STRIP_DEFAULT);
+    // Missing value (not written) falls back too.
+    const { stripWidth: _omit, ...noWidth } = defaultLayout('landscape');
+    void _omit;
+    expect(
+      parseSettings(JSON.stringify({ version: 5, layouts: { landscape: noWidth } })).settings
+        .layouts.landscape.stripWidth,
+    ).toBe(STRIP_DEFAULT);
   });
 
   it('schema 4 (0.3.0) round-trips tool options and validates hostile values', () => {

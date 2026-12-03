@@ -1,6 +1,11 @@
 import { LANGUAGES, type Language } from '../i18n';
 import { defaultToolOptions, sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
-import { defaultLayout, sanitizeLayout, type Layout } from '../ui/layout/layoutModel';
+import {
+  defaultLayout,
+  sanitizeLayout,
+  STRIP_DEFAULT,
+  type Layout,
+} from '../ui/layout/layoutModel';
 import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/registry';
 
 /**
@@ -9,9 +14,10 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * 2 = adds `layouts` (one per orientation) and `sections` (open/closed panel sections) (0.2.3).
  * 3 = adds `fileReminder` (banner after 3 days of changes not saved to a project file) (0.2.4).
  * 4 = adds `toolOptions` (ink, shape, bucket, spray, pixel-perfect, ... options) (0.3.0).
+ * 5 = each layout gets `stripWidth` (resizable collapsed-icon strip on the side edges) (0.3.1).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 4;
+export const SETTINGS_SCHEMA_VERSION = 5;
 
 export const HOLD_DELAY_MIN_MS = 300;
 export const HOLD_DELAY_MAX_MS = 1000;
@@ -61,6 +67,19 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
   2: (o) => ({ ...o, fileReminder: true }),
   // 3 -> 4: tool options did not exist (only the brush was set per session); use defaults.
   3: (o) => ({ ...o, toolOptions: {} }),
+  // 4 -> 5: side strips had a fixed width; every saved layout starts at the default width.
+  4: (o) => {
+    const layouts = o.layouts;
+    if (typeof layouts !== 'object' || layouts === null || Array.isArray(layouts)) return o;
+    const out: Raw = {};
+    for (const [k, v] of Object.entries(layouts as Raw)) {
+      out[k] =
+        typeof v === 'object' && v !== null && !Array.isArray(v)
+          ? { ...(v as Raw), stripWidth: STRIP_DEFAULT }
+          : v;
+    }
+    return { ...o, layouts: out };
+  },
 };
 
 export function clampHoldDelay(ms: number): number {
