@@ -10,7 +10,13 @@ import {
 import { useSettings, useT } from '../../state/settingsStore';
 import { PanelDragController } from './dragController';
 import { CollapsedIcon, DockZone } from './DockZone';
-import { resolveLayout, zoneLimits, type ResolvedLayout } from './layoutModel';
+import {
+  resolveLayout,
+  STRIP_MAX,
+  STRIP_MIN,
+  zoneLimits,
+  type ResolvedLayout,
+} from './layoutModel';
 import { dispatchLayout, useLayoutUi } from './layoutStore';
 import { DragContext, PanelFrame } from './PanelFrame';
 import { PANELS, ZONE_IDS, type PanelId, type ZoneId } from './registry';
@@ -106,7 +112,9 @@ export function DockLayout({ children }: { children: ReactNode }) {
   // Esc closes the overlay: action 'dialog.close' in the action registry.
 
   const limits = (z: ZoneId) => {
-    const lim = zoneLimits(z, r.zones[z].expanded);
+    // A side zone with only collapsed panels is an edge strip: its own width range.
+    const strip = z !== 'bottom' && r.zones[z].expanded.length === 0;
+    const lim = strip ? { min: STRIP_MIN, max: STRIP_MAX } : zoneLimits(z, r.zones[z].expanded);
     const room =
       z === 'bottom'
         ? ws.h - minCanvas

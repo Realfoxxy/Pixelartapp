@@ -185,6 +185,59 @@ test.describe('customizable layout', () => {
     await expect.poll(() => zoneOf(page, 'color')).toBe('bottom');
   });
 
+  test('edge strip: drag its handle wider and the icons grow; kept after reload', async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await openApp(page);
+    const ts = await Touchscreen.create(page);
+    await page.getByRole('button', { name: 'Collapse Tools' }).click();
+    const zone = page.locator('[data-zone="left"]');
+    const icon = page.locator('[data-strip="tools"] svg');
+    const width = async () => (await zone.boundingBox())!.width;
+    const iconSize = async () => (await icon.boundingBox())!.width;
+    const w0 = await width();
+    const i0 = await iconSize();
+    // No handle outside Edit layout mode: a stroke near the edge never resizes the strip.
+    await expect(page.locator('[data-strip-handle]')).toHaveCount(0);
+    await editLayout(page).click();
+    const handle = page.locator('[data-strip-handle="left"]');
+    await expect(handle).toHaveCount(1);
+    const hb = (await handle.boundingBox())!;
+    expect(hb.width).toBeGreaterThanOrEqual(44); // touch area
+    const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
+    await ts.start(from);
+    await ts.drag([from], [{ x: from.x + 30, y: from.y }], 6);
+    await ts.end();
+    await expect.poll(width).toBeGreaterThan(w0 + 20);
+    expect(await iconSize()).toBeGreaterThan(i0);
+    await expect(page.locator('[data-strip="tools"] .strip-label')).toBeHidden();
+    // Widest setting: the label appears under the icon (the drag clamps at the maximum).
+    await ts.start(from);
+    await ts.drag([from], [{ x: from.x + 300, y: from.y }], 6);
+    await ts.end();
+    await expect(page.locator('[data-strip="tools"] .strip-label')).toBeVisible();
+    const wMax = await width();
+    const iMax = await iconSize();
+    expect(wMax).toBe(120);
+    // Reload: width and icon size are kept (settings, landscape layout).
+    await page.reload();
+    await page.waitForFunction(() => window.__pixelpad?.autosaveState() === 'on');
+    expect(await width()).toBe(wMax);
+    expect(await iconSize()).toBe(iMax);
+    await expect(page.locator('[data-strip="tools"] .strip-label')).toBeVisible();
+    // The strip icon still opens its panel, and drawing works.
+    await expectDrawingWorks(page, ts);
+    // Double-tap the handle: back to the default width.
+    await editLayout(page).click();
+    const hb2 = (await page.locator('[data-strip-handle="left"]').boundingBox())!;
+    const p2 = { x: hb2.x + hb2.width / 2, y: hb2.y + hb2.height / 2 };
+    await ts.tap([p2]);
+    await ts.tap([p2]);
+    await expect.poll(width).toBe(w0);
+    expect(errors).toEqual([]);
+  });
+
   test('a tap outside a collapsed-panel overlay only closes it and never paints', async ({
     page,
   }) => {

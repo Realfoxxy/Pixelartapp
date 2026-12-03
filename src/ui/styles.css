@@ -758,6 +758,39 @@ select {
   border-color: var(--border);
   z-index: 5;
 }
+.strip-label {
+  display: none;
+}
+/* Side edge strip: icons scale with the strip width (variables from stripMetrics()). */
+.strip.edge-strip {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.edge-strip .btn.icon.strip-btn {
+  width: var(--strip-btn, var(--touch));
+  min-height: var(--strip-btn, var(--touch));
+  height: auto;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 4px 2px;
+}
+.edge-strip .strip-btn svg,
+.edge-strip .strip-btn .swatch-mini {
+  width: var(--strip-icon, 24px);
+  height: var(--strip-icon, 24px);
+}
+.edge-strip .strip-label {
+  display: var(--strip-label, none);
+  max-width: 100%;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .float-resize {
   position: absolute;
   right: 0;
@@ -840,6 +873,21 @@ select {
   left: calc(50% - 3px);
   width: 6px;
   height: 56px;
+}
+/* Edge-strip handle: the whole 44 px touch area lies outside the strip (its icons stay usable),
+   the visible bar sits on the strip's inner edge. */
+.zone-left > .splitter[data-strip-handle] {
+  right: calc(var(--touch) * -1);
+}
+.zone-right > .splitter[data-strip-handle] {
+  left: calc(var(--touch) * -1);
+}
+.zone-left > .splitter[data-strip-handle]::after {
+  left: 0;
+}
+.zone-right > .splitter[data-strip-handle]::after {
+  left: auto;
+  right: 0;
 }
 .zone-bottom > .splitter {
   left: 0;

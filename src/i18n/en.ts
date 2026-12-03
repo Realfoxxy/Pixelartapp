@@ -59,6 +59,7 @@ export const en = {
   'layout.bottom': 'Bottom',
   'layout.float': 'Float',
   'layout.resizeArea': 'Resize panel area',
+  'layout.resizeStrip': 'Resize icon strip (double-tap: default width)',
   'layout.resizePanel': 'Resize {panel}',
   'layout.tabs': 'Panels',
   'newSprite.title': 'New sprite',

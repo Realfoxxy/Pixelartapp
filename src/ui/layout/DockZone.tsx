@@ -1,6 +1,6 @@
-import { useRef, type KeyboardEvent, type RefObject } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
 import { useT } from '../../state/settingsStore';
-import type { ResolvedZone } from './layoutModel';
+import { stripMetrics, type ResolvedZone, type StripMetrics } from './layoutModel';
 import { dispatchLayout, useLayoutUi } from './layoutStore';
 import { PanelFrame } from './PanelFrame';
 import { PANEL_VIEWS } from './panels';
@@ -26,6 +26,10 @@ export function CollapsedIcon({ id, style }: { id: PanelId; style?: React.CSSPro
       onClick={() => setOverlay(overlay === id ? null : id)}
     >
       <Icon />
+      {/* Shown only in a wide edge strip (--strip-label). */}
+      <span className="strip-label" aria-hidden="true">
+        {t(PANELS[id].titleKey)}
+      </span>
     </button>
   );
 }
@@ -44,7 +48,10 @@ export function DockZone({
 }) {
   const t = useT();
   const editing = useLayoutUi((s) => s.editing);
+  const stripRef = useRef<HTMLDivElement>(null);
   const shown = zone.tabs ? (zone.active ? [zone.active] : []) : zone.expanded;
+  // A left/right zone with every panel collapsed is an edge strip: resizable, scaled icons.
+  const edge = zone.id !== 'bottom' && zone.expanded.length === 0 && zone.collapsed.length > 0;
   return (
     <section
       className={`zone zone-${zone.id}`}
@@ -52,11 +59,29 @@ export function DockZone({
       data-axis={zone.id === 'bottom' ? 'row' : 'col'}
     >
       {zone.collapsed.length > 0 && (
-        <div className="strip">
+        <div
+          ref={stripRef}
+          className={`strip${edge ? ' edge-strip' : ''}`}
+          style={edge ? stripStyle(stripMetrics(zone.size)) : undefined}
+        >
           {zone.collapsed.map((id) => (
             <CollapsedIcon key={id} id={id} />
           ))}
         </div>
+      )}
+      {editing && edge && (
+        <Splitter
+          zone={zone.id}
+          size={zone.size}
+          min={min}
+          max={max}
+          workspace={workspace}
+          label={t('layout.resizeStrip')}
+          handle="strip"
+          commit={(size) => dispatchLayout({ type: 'resizeStrip', size })}
+          reset={() => dispatchLayout({ type: 'resetStrip' })}
+          live={(v) => applyStripStyle(stripRef.current, stripMetrics(v))}
+        />
       )}
       {zone.expanded.length > 0 && (
         <div className="zone-main">
@@ -88,10 +113,35 @@ export function DockZone({
         </div>
       )}
       {editing && zone.expanded.length > 0 && (
-        <Splitter zone={zone.id} size={zone.size} min={min} max={max} workspace={workspace} />
+        <Splitter
+          zone={zone.id}
+          size={zone.size}
+          min={min}
+          max={max}
+          workspace={workspace}
+          label={t('layout.resizeArea')}
+          handle="zone"
+          commit={(size) => dispatchLayout({ type: 'resizeZone', zone: zone.id, size })}
+          reset={() => dispatchLayout({ type: 'resetZoneSize', zone: zone.id })}
+        />
       )}
     </section>
   );
+}
+
+/** CSS variables that size the icons of an edge strip (see .edge-strip in styles.css). */
+function stripStyle(m: StripMetrics): CSSProperties {
+  return {
+    '--strip-btn': `${m.button}px`,
+    '--strip-icon': `${m.icon}px`,
+    '--strip-label': m.label ? 'block' : 'none',
+  } as CSSProperties;
+}
+
+/** Live update while dragging (no React render until release). */
+function applyStripStyle(el: HTMLElement | null, m: StripMetrics): void {
+  if (!el) return;
+  for (const [k, v] of Object.entries(stripStyle(m))) el.style.setProperty(k, String(v));
 }
 
 const DOUBLE_TAP_MS = 300;
@@ -99,8 +149,9 @@ const TAP_SLOP = 6;
 const KEY_STEP = 16;
 
 /**
- * Splitter between a zone and the canvas (Edit layout mode only). 44 px touch area; dragging
- * only updates a CSS variable (the store is written once, on release); double-tap = default size.
+ * Splitter on a zone's inner edge (Edit layout mode only): resizes the zone, or the width of an
+ * edge strip. 44 px touch area; only this handle starts a drag. Dragging only updates CSS
+ * variables (the store is written once, on release, via `commit`); double-tap = `reset`.
  */
 function Splitter({
   zone,
@@ -108,14 +159,24 @@ function Splitter({
   min,
   max,
   workspace,
+  label,
+  handle,
+  commit,
+  reset,
+  live,
 }: {
   zone: ZoneId;
   size: number;
   min: number;
   max: number;
   workspace: RefObject<HTMLElement | null>;
+  label: string;
+  handle: 'zone' | 'strip';
+  commit: (size: number) => void;
+  reset: () => void;
+  /** Extra live feedback during a drag (strip icon size). */
+  live?: (size: number) => void;
 }) {
-  const t = useT();
   const s = useRef({ id: -1, x: 0, y: 0, start: 0, value: 0, moved: false, lastTap: 0 });
   const side = zone !== 'bottom';
   const cssVar = `--z-${zone}`;
@@ -133,10 +194,10 @@ function Splitter({
     if (e.key === grow || e.key === shrink) {
       e.preventDefault();
       const next = size + (e.key === grow ? KEY_STEP : -KEY_STEP);
-      dispatchLayout({ type: 'resizeZone', zone, size: Math.max(min, Math.min(max, next)) });
+      commit(Math.max(min, Math.min(max, next)));
     } else if (e.key === 'Enter' || e.key === 'Home') {
       e.preventDefault();
-      dispatchLayout({ type: 'resetZoneSize', zone });
+      reset();
     }
   };
 
@@ -145,12 +206,13 @@ function Splitter({
       className="splitter"
       role="separator"
       tabIndex={0}
-      aria-label={t('layout.resizeArea')}
+      aria-label={label}
       aria-orientation={side ? 'vertical' : 'horizontal'}
       aria-valuenow={size}
       aria-valuemin={min}
       aria-valuemax={max}
-      data-splitter={zone}
+      data-splitter={handle === 'zone' ? zone : undefined}
+      data-strip-handle={handle === 'strip' ? zone : undefined}
       onKeyDown={onKey}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -172,6 +234,7 @@ function Splitter({
         if (v !== st.value) {
           st.value = v;
           workspace.current?.style.setProperty(cssVar, `${v}px`);
+          live?.(v);
         }
       }}
       onPointerUp={(e) => {
@@ -180,13 +243,13 @@ function Splitter({
         st.id = -1;
         if (st.moved) {
           st.lastTap = 0;
-          dispatchLayout({ type: 'resizeZone', zone, size: st.value });
+          commit(st.value);
           return;
         }
         const now = e.timeStamp;
         if (now - st.lastTap < DOUBLE_TAP_MS) {
           st.lastTap = 0;
-          dispatchLayout({ type: 'resetZoneSize', zone });
+          reset();
         } else {
           st.lastTap = now;
         }
@@ -195,7 +258,7 @@ function Splitter({
         const st = s.current;
         if (st.id === -1) return;
         st.id = -1;
-        if (st.moved) dispatchLayout({ type: 'resizeZone', zone, size: st.value });
+        if (st.moved) commit(st.value);
       }}
     />
   );
