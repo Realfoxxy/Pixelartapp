@@ -110,6 +110,7 @@ export function createBucketTool(): Tool {
           mine === seq &&
           session.contentVersion === version &&
           !session.recorder.active &&
+          session.drawBlock === null &&
           session.activeCel.image === image &&
           session.selection === selection;
         if (same) apply(ctx, res);

@@ -57,11 +57,25 @@ import {
   PaletteIcon,
   RampIcon,
   TrashIcon,
+  LayersIcon,
+  FolderIcon,
+  DuplicateIcon,
+  MergeDownIcon,
+  ArrowUpIcon,
+  ArrowDownIcon,
+  EyeIcon,
 } from '../ui/icons';
 import { togglePanels, useLayoutUi } from '../ui/layout/layoutStore';
 import * as pal from '../ui/palette/paletteActions';
 import { clearSwatchSelection } from '../ui/palette/paletteUiStore';
 import { adjustActiveCel } from '../state/colorOps';
+import * as lo from '../state/layerOps';
+import { canDeleteLayer, layerOpError, mergeTarget } from '../state/layerOps';
+import { hasCels, isLockedDeep, panelRows } from '../core/layers';
+import { MAX_LAYERS } from '../core/limits';
+import { translate } from '../i18n';
+import { showToast } from '../ui/toastStore';
+import { warnIfLargeMemory } from '../ui/memoryWarning';
 import type { Shortcut, WheelGesture } from './shortcut';
 
 /**
@@ -76,6 +90,7 @@ export const ACTION_GROUPS = [
   'color',
   'palette',
   'adjust',
+  'layer',
   'file',
   'edit',
   'select',
@@ -172,6 +187,23 @@ export type ActionId =
   | 'adjust.hsl'
   | 'adjust.brightnessContrast'
   | 'adjust.curve'
+  | 'layer.new'
+  | 'layer.newGroup'
+  | 'layer.duplicate'
+  | 'layer.delete'
+  | 'layer.properties'
+  | 'layer.moveUp'
+  | 'layer.moveDown'
+  | 'layer.selectAbove'
+  | 'layer.selectBelow'
+  | 'layer.toggleVisible'
+  | 'layer.toggleLock'
+  | 'layer.mergeDown'
+  | 'layer.flatten'
+  | 'layer.viaCopy'
+  | 'layer.fromSelection'
+  | 'layer.toBackground'
+  | 'layer.toLayer'
   | 'view.zoomIn'
   | 'view.zoomOut'
   | 'view.fit'
@@ -218,6 +250,37 @@ const toolDef = (
 ): Omit<ActionDef, 'id'> => ({ group: 'tools', label, icon, shortcuts, tool: id, run: tool(id) });
 
 type Defs = { [K in ActionId]: Omit<ActionDef, 'id'> };
+
+const doc = () => ed().session;
+const activeLayer = () => doc().activeLayer;
+/** Runs a layer operation; a refusal with a reason shows it as a toast. */
+const layerOp = (fn: () => boolean) => () => {
+  if (!idle()) return;
+  if (fn()) {
+    warnIfLargeMemory(doc());
+    return;
+  }
+  const why = layerOpError();
+  if (why) {
+    const lang = useSettings.getState().uiLanguage;
+    showToast(translate(lang, `layer.error.${why}`, { max: MAX_LAYERS }));
+  }
+};
+/** Selects the next layer row above (dir 1) or below (-1) in the Layers panel order. */
+function selectNeighbour(dir: 1 | -1): void {
+  const d = doc();
+  const rows = panelRows(d.sprite.layers);
+  const i = rows.findIndex((r) => r.layer.id === d.activeLayerId);
+  const next = rows[i - dir];
+  if (!next) return;
+  d.pendingEdit?.commit();
+  d.activeLayerId = next.layer.id;
+  d.emitChange();
+}
+const pixelLayerEditable = () => {
+  const l = activeLayer();
+  return idle() && hasCels(l) && !isLockedDeep(doc().sprite.layers, l);
+};
 
 const DEFS: Defs = {
   // Tools
@@ -584,7 +647,13 @@ const DEFS: Defs = {
     icon: AdjustIcon,
     shortcuts: [k('i', { shift: true })],
     enabled: idle,
-    run: () => adjustActiveCel(ed().session, 'Invert colors', { kind: 'invert' }),
+    run: () =>
+      adjustActiveCel(
+        ed().session,
+        'Invert colors',
+        { kind: 'invert' },
+        useSettings.getState().toolOptions.colorScope,
+      ),
   },
   'adjust.hsl': {
     group: 'adjust',
@@ -606,6 +675,144 @@ const DEFS: Defs = {
     shortcuts: [k('c', { shift: true })],
     enabled: idle,
     run: () => ui().openDialog('adjust.curve'),
+  },
+  // Layers: every operation is one undo step (state/layerOps.ts).
+  'layer.new': {
+    group: 'layer',
+    label: 'layer.new',
+    icon: PlusIcon,
+    shortcuts: [k('n', { shift: true })],
+    enabled: idle,
+    run: layerOp(() => lo.addLayer(doc())),
+  },
+  'layer.newGroup': {
+    group: 'layer',
+    label: 'layer.newGroup',
+    icon: FolderIcon,
+    shortcuts: [k('g', { shift: true })],
+    enabled: idle,
+    run: layerOp(() => lo.groupActiveLayer(doc())),
+  },
+  'layer.duplicate': {
+    group: 'layer',
+    label: 'layer.duplicate',
+    icon: DuplicateIcon,
+    shortcuts: [k('d', { shift: true })],
+    enabled: idle,
+    run: layerOp(() => lo.duplicateLayer(doc())),
+  },
+  'layer.delete': {
+    group: 'layer',
+    label: 'layer.delete',
+    icon: TrashIcon,
+    shortcuts: [],
+    enabled: () => idle() && canDeleteLayer(doc()),
+    run: layerOp(() => lo.deleteLayer(doc())),
+  },
+  'layer.properties': {
+    group: 'layer',
+    label: 'layer.properties',
+    icon: EditIcon,
+    shortcuts: [c('F2')],
+    enabled: idle,
+    run: () => ui().openDialog('layerProperties'),
+  },
+  'layer.moveUp': {
+    group: 'layer',
+    label: 'layer.moveUp',
+    icon: ArrowUpIcon,
+    shortcuts: [c('BracketRight', { mod: true })],
+    enabled: idle,
+    run: layerOp(() => lo.stepLayer(doc(), 1)),
+  },
+  'layer.moveDown': {
+    group: 'layer',
+    label: 'layer.moveDown',
+    icon: ArrowDownIcon,
+    shortcuts: [c('BracketLeft', { mod: true })],
+    enabled: idle,
+    run: layerOp(() => lo.stepLayer(doc(), -1)),
+  },
+  'layer.selectAbove': {
+    group: 'layer',
+    label: 'layer.selectAbove',
+    shortcuts: [k('ArrowUp', { alt: true })],
+    run: () => selectNeighbour(1),
+  },
+  'layer.selectBelow': {
+    group: 'layer',
+    label: 'layer.selectBelow',
+    shortcuts: [k('ArrowDown', { alt: true })],
+    run: () => selectNeighbour(-1),
+  },
+  'layer.toggleVisible': {
+    group: 'layer',
+    label: 'layer.toggleVisible',
+    icon: EyeIcon,
+    shortcuts: [k('v', { shift: true })],
+    enabled: idle,
+    run: layerOp(() =>
+      lo.setLayerProps(doc(), doc().activeLayerId, { visible: !activeLayer().visible }),
+    ),
+  },
+  'layer.toggleLock': {
+    group: 'layer',
+    label: 'layer.toggleLock',
+    icon: LockIcon,
+    shortcuts: [k('l', { alt: true })],
+    enabled: idle,
+    run: layerOp(() =>
+      lo.setLayerProps(doc(), doc().activeLayerId, { locked: !activeLayer().locked }),
+    ),
+  },
+  'layer.mergeDown': {
+    group: 'layer',
+    label: 'layer.mergeDown',
+    icon: MergeDownIcon,
+    shortcuts: [k('e', { mod: true })],
+    enabled: () => idle() && mergeTarget(doc()) !== null,
+    run: layerOp(() => lo.mergeDown(doc())),
+  },
+  'layer.flatten': {
+    group: 'layer',
+    label: 'layer.flatten',
+    icon: LayersIcon,
+    shortcuts: [k('f', { mod: true, shift: true })],
+    enabled: idle,
+    run: layerOp(() => lo.flattenLayers(doc())),
+  },
+  'layer.viaCopy': {
+    group: 'layer',
+    label: 'layer.viaCopy',
+    shortcuts: [k('j', { mod: true })],
+    enabled: () => idle() && hasCels(activeLayer()),
+    run: layerOp(() => lo.layerViaCopy(doc())),
+  },
+  'layer.fromSelection': {
+    group: 'layer',
+    label: 'layer.fromSelection',
+    shortcuts: [k('j', { mod: true, shift: true })],
+    enabled: () =>
+      pixelLayerEditable() && activeLayer().type !== 'background' && doc().selection.mask !== null,
+    run: layerOp(() => lo.layerViaCopy(doc(), false, true)),
+  },
+  'layer.toBackground': {
+    group: 'layer',
+    label: 'layer.toBackground',
+    shortcuts: [],
+    enabled: () =>
+      pixelLayerEditable() &&
+      activeLayer().type === 'normal' &&
+      activeLayer().parentId === null &&
+      doc().sprite.layers[0]?.type !== 'background',
+    run: layerOp(() => lo.convertToBackground(doc(), ed().secondary)),
+  },
+  'layer.toLayer': {
+    group: 'layer',
+    label: 'layer.toLayer',
+    shortcuts: [],
+    enabled: () => idle() && activeLayer().type === 'background',
+    run: layerOp(() => lo.convertToLayer(doc())),
   },
   // View. "+" and "-" match the typed character, so the keys labelled + and - work on every
   // layout (on a Turkish Q keyboard the physical US "=" key types "-").

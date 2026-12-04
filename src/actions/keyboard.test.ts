@@ -188,6 +188,7 @@ describe('keyboard controller', () => {
         zoomStep: (d) => calls.push(`step${d}`),
         zoomTo: (z) => calls.push(`to${z}`),
         setPanKey: (down) => calls.push(`pan${down}`),
+        readComposite: () => null,
       },
     });
     tap('+', { code: 'Equal', shiftKey: true });

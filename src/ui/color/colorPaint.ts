@@ -7,8 +7,8 @@ import { hsvToRgb } from '../../core/color';
  */
 
 /** Checkerboard tones (same as the viewport/UI checker). */
-const CHECK_LIGHT = 0xd6;
-const CHECK_DARK = 0xa8;
+export const CHECK_LIGHT = 0xd6;
+export const CHECK_DARK = 0xa8;
 
 /** Scratch for the hue's channel fractions (0–1), reused by paintSv. */
 const hueFrac = new Float64Array(3);

@@ -65,6 +65,8 @@ export interface ToolContext {
   mask: Uint8Array | null;
   /** Shift+click: draw a straight line from this point (sprite px) instead of a freehand stroke. */
   lineFrom?: { x: number; y: number } | null;
+  /** Background layers: the Eraser paints this color (the secondary color) instead. */
+  backgroundColor?: Rgba;
   /** Eyedropper result: sets the color the stroke variant targets (primary or secondary). */
   onPickColor?: (color: Rgba) => void;
   /** Grab radius of on-canvas handles (curve, polygon), in sprite px. */

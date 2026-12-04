@@ -6,11 +6,13 @@ import {
   type IndexChange,
   type PaletteState,
 } from '../commands/paletteCommands';
+import { CompoundCommand } from '../commands/command';
 import { PixelDiffCommand } from '../commands/pixelDiff';
 import { applyAdjustment, type Adjustment } from '../core/adjust';
 import { alpha, type Rgba } from '../core/color';
 import { conformIndexed, convertImage } from '../core/colorMode';
-import { readRect } from '../core/image';
+import { readRect, type PixelImage } from '../core/image';
+import { hasCels, isLockedDeep } from '../core/layers';
 import {
   clonePalette,
   createPalette,
@@ -24,7 +26,7 @@ import {
 import type { Rect } from '../core/rect';
 import { remapPixels, type DitherMethod, type RemapResult } from '../core/remap';
 import { readMaskRect } from '../core/selection';
-import type { ColorMode } from '../core/sprite';
+import { getCel, type ColorMode } from '../core/sprite';
 import type { DocumentSession } from './documentSession';
 
 /**
@@ -216,6 +218,7 @@ export async function remapSprite(
   doc: DocumentSession,
   dither: DitherMethod,
   run: RemapRunner = syncRemap,
+  scope: LayerScope = 'all',
 ): Promise<boolean> {
   const sp = doc.sprite;
   const colors = doc.palette.colors.slice();
@@ -224,9 +227,12 @@ export async function remapSprite(
   const before = captureColorState(sp);
   const after = captureColorState(sp);
   const mask = doc.selection.mask;
+  const targets = new Set(scopeImages(doc, scope));
+  if (targets.size === 0) return false;
   for (const [k, cel] of after.cels) {
+    if (!targets.has(cel.image)) continue;
     const { width, height } = cel.image;
-    // Cels are sprite-sized and at (0, 0) until layers/cel offsets arrive (Phase 4).
+    // Cels are sprite-sized and at (0, 0).
     const m = mask && mask.length === width * height ? mask : null;
     const { pixels } = await run({
       pixels: cel.image.pixels,
@@ -243,81 +249,122 @@ export async function remapSprite(
   return true;
 }
 
+/** Which layers a color operation changes (frames arrive in Phase 5). */
+export type LayerScope = 'layer' | 'all';
+
 /**
- * Live preview of a pixel operation on the active cel (adjustments): update() recomputes from
- * the original pixels and shows the result, commit() records ONE undo step, cancel() restores.
- * Only pixels inside the selection (or the whole cel) change.
+ * Images a color operation may change: the active layer's cel in the active frame, or that of
+ * every layer with pixels. Locked layers (or layers in a locked group) are never changed.
+ */
+export function scopeImages(doc: DocumentSession, scope: LayerScope): PixelImage[] {
+  const sp = doc.sprite;
+  const layers = scope === 'layer' ? [doc.activeLayer] : sp.layers;
+  const out: PixelImage[] = [];
+  for (const l of layers) {
+    if (!hasCels(l) || isLockedDeep(sp.layers, l)) continue;
+    const cel = getCel(sp, l.id, doc.activeFrame);
+    if (cel) out.push(cel.image);
+  }
+  return out;
+}
+
+interface PreviewTarget {
+  image: PixelImage;
+  orig: Uint32Array;
+  origIdx: Uint8Array | undefined;
+}
+
+/**
+ * Live preview of a pixel operation (adjustments) on the active layer or on all layers:
+ * update() recomputes from the original pixels and shows the result, commit() records ONE undo
+ * step, cancel() restores. Only pixels inside the selection (or the whole cel) change.
  */
 export class CelPreview {
-  private readonly orig: Uint32Array;
-  private readonly origIdx: Uint8Array | undefined;
+  private readonly targets: PreviewTarget[];
   readonly rect: Rect;
   private done = false;
 
   constructor(
     private readonly doc: DocumentSession,
     private readonly label: string,
+    scope: LayerScope = 'layer',
   ) {
-    const img = doc.activeCel.image;
-    this.orig = img.pixels.slice();
-    this.origIdx = img.indices?.slice();
+    this.targets = scopeImages(doc, scope).map((image) => ({
+      image,
+      orig: image.pixels.slice(),
+      origIdx: image.indices?.slice(),
+    }));
     const b = doc.selection.bounds;
-    this.rect = doc.selection.mask ? { ...b } : { x: 0, y: 0, w: img.width, h: img.height };
+    const { width, height } = doc.sprite;
+    this.rect = doc.selection.mask ? { ...b } : { x: 0, y: 0, w: width, h: height };
   }
 
-  private get image() {
-    return this.doc.activeCel.image;
+  /** Number of layers the preview changes (0 = nothing to do, e.g. the layer is locked). */
+  get layerCount(): number {
+    return this.targets.length;
   }
 
   /** Recomputes the preview with an adjustment. */
   update(adj: Adjustment): void {
     if (this.done) return;
-    const img = this.image;
-    const { width } = img;
     const mask = this.doc.selection.mask;
-    // Back to the original inside the rect, then apply.
-    for (let y = this.rect.y; y < this.rect.y + this.rect.h; y++) {
-      const s = y * width + this.rect.x;
-      img.pixels.set(this.orig.subarray(s, s + this.rect.w), s);
-      if (img.indices && this.origIdx)
-        img.indices.set(this.origIdx.subarray(s, s + this.rect.w), s);
+    for (const t of this.targets) {
+      const img = t.image;
+      const { width } = img;
+      // Back to the original inside the rect, then apply.
+      for (let y = this.rect.y; y < this.rect.y + this.rect.h; y++) {
+        const s = y * width + this.rect.x;
+        img.pixels.set(t.orig.subarray(s, s + this.rect.w), s);
+        if (img.indices && t.origIdx) img.indices.set(t.origIdx.subarray(s, s + this.rect.w), s);
+      }
+      applyAdjustment(t.orig, img.pixels, width, this.rect, mask, adj);
+      if (img.indices) conformIndexed(img, this.rect, this.doc.palette.colors, this.doc.nearest);
+      else if (this.doc.sprite.colorMode === 'grayscale') this.doc.conform?.(img, this.rect);
+      this.doc.emitPixels(img, this.rect);
     }
-    applyAdjustment(this.orig, img.pixels, width, this.rect, mask, adj);
-    if (img.indices) conformIndexed(img, this.rect, this.doc.palette.colors, this.doc.nearest);
-    else if (this.doc.sprite.colorMode === 'grayscale') this.doc.conform?.(img, this.rect);
-    this.doc.emitPixels(img, this.rect);
   }
 
   commit(): void {
     if (this.done) return;
     this.done = true;
-    const img = this.image;
-    const before = readRect(this.orig, img.width, this.rect);
-    const after = readRect(img.pixels, img.width, this.rect);
-    const ib = this.origIdx ? readMaskRect(this.origIdx, img.width, this.rect) : undefined;
-    const ia = img.indices ? readMaskRect(img.indices, img.width, this.rect) : undefined;
-    let changed = false;
-    for (let i = 0; i < before.length && !changed; i++) {
-      changed = before[i] !== after[i] || (ib !== undefined && ib[i] !== ia![i]);
+    const steps: PixelDiffCommand[] = [];
+    for (const t of this.targets) {
+      const img = t.image;
+      const before = readRect(t.orig, img.width, this.rect);
+      const after = readRect(img.pixels, img.width, this.rect);
+      const ib = t.origIdx ? readMaskRect(t.origIdx, img.width, this.rect) : undefined;
+      const ia = img.indices ? readMaskRect(img.indices, img.width, this.rect) : undefined;
+      let changed = false;
+      for (let i = 0; i < before.length && !changed; i++) {
+        changed = before[i] !== after[i] || (ib !== undefined && ib[i] !== ia![i]);
+      }
+      if (changed)
+        steps.push(new PixelDiffCommand(this.label, img, this.rect, before, after, ib, ia));
     }
-    if (changed)
-      this.doc.pushApplied(new PixelDiffCommand(this.label, img, this.rect, before, after, ib, ia));
+    if (steps.length === 1) this.doc.pushApplied(steps[0]!);
+    else if (steps.length > 1) this.doc.pushApplied(new CompoundCommand(this.label, steps));
   }
 
   cancel(): void {
     if (this.done) return;
     this.done = true;
-    const img = this.image;
-    img.pixels.set(this.orig);
-    if (img.indices && this.origIdx) img.indices.set(this.origIdx);
-    this.doc.emitPixels(img, this.rect);
+    for (const t of this.targets) {
+      t.image.pixels.set(t.orig);
+      if (t.image.indices && t.origIdx) t.image.indices.set(t.origIdx);
+      this.doc.emitPixels(t.image, this.rect);
+    }
   }
 }
 
 /** Applies an adjustment at once (no preview) as one undo step. */
-export function adjustActiveCel(doc: DocumentSession, label: string, adj: Adjustment): void {
+export function adjustActiveCel(
+  doc: DocumentSession,
+  label: string,
+  adj: Adjustment,
+  scope: LayerScope = 'layer',
+): void {
   if (doc.recorder.active) return;
-  const p = new CelPreview(doc, label);
+  const p = new CelPreview(doc, label, scope);
   p.update(adj);
   p.commit();
 }

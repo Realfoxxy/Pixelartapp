@@ -10,9 +10,11 @@ void main() {
 `;
 
 /**
- * uMode 0: background + checkerboard, 1: layer (texelFetch, no filtering at all),
- * 2: overlay (pixel grid + brush cursor + straight-line highlight). Layers are straight alpha; blending is
- * SRC_ALPHA / ONE_MINUS_SRC_ALPHA onto an opaque framebuffer.
+ * uMode 0: background + checkerboard, 1: composited layers (integer texture, texelFetch, no
+ * filtering at all), 3: reference image (view only, nearest or smooth), 2: overlay (pixel grid +
+ * brush cursor + straight-line highlight). Straight alpha; blending is SRC_ALPHA /
+ * ONE_MINUS_SRC_ALPHA onto an opaque framebuffer (display only: exported pixels come from the
+ * integer composite, see COMPOSITE_SHADER).
  */
 export const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
@@ -22,7 +24,9 @@ uniform vec2 uCanvas;
 uniform vec2 uPan;
 uniform float uScale;
 uniform ivec2 uSprite;
-uniform highp sampler2D uTex;
+uniform highp usampler2D uComp;
+uniform highp sampler2D uRef;
+uniform vec4 uRefRect;
 uniform float uOpacity;
 uniform float uChecker;
 uniform int uGrid;
@@ -61,7 +65,14 @@ void main() {
 
   if (uMode == 1) {
     if (!inside) discard;
-    vec4 t = texelFetch(uTex, ivec2(floor(sp)), 0);
+    outColor = vec4(texelFetch(uComp, ivec2(floor(sp)), 0)) / 255.0;
+    return;
+  }
+
+  if (uMode == 3) {
+    vec2 uv = (sp - uRefRect.xy) / uRefRect.zw;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0) discard;
+    vec4 t = texture(uRef, uv);
     outColor = vec4(t.rgb, t.a * uOpacity);
     return;
   }
@@ -182,5 +193,135 @@ void main() {
     return;
   }
   discard;
+}
+`;
+
+/**
+ * One compositing pass in sprite space (viewport = sprite size, scissor = dirty rect): blends the
+ * source (a layer, or a composited group) onto the backdrop and writes the result to another
+ * RGBA8UI texture. Integer math that repeats core/blend.ts exactly (keep both in sync), so the
+ * GPU composite equals the CPU one pixel for pixel. Only non-negative integer divisions and
+ * shifts are used (GLSL ES leaves negative ones implementation-defined).
+ */
+export const COMPOSITE_SHADER = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp usampler2D uBack;
+uniform highp usampler2D uSrc;
+uniform ivec2 uSrcPos;
+uniform ivec2 uSrcSize;
+uniform int uOpacity;
+uniform int uMode;
+uniform int uCopy;
+out uvec4 outColor;
+
+int mul8(int a, int b) { int t = a * b + 128; return ((t >> 8) + t) >> 8; }
+int divRound(int n, int d) { return (n + (d >> 1)) / d; }
+int sdivRound(int n, int d) { return n >= 0 ? divRound(n, d) : -divRound(-n, d); }
+int isqrt(int n) {
+  int r = int(sqrt(float(n)));
+  while (r * r > n) r--;
+  while ((r + 1) * (r + 1) <= n) r++;
+  return r;
+}
+int hardLight(int cb, int cs) {
+  if (cs < 128) return mul8(cb, cs * 2);
+  int s = cs * 2 - 255;
+  return cb + s - mul8(cb, s);
+}
+int softD(int cb) {
+  if (cb <= 63) return divRound(16 * ((16 * cb - 3060) * cb + 260100) * cb, 65025);
+  return isqrt(cb * 65280);
+}
+int blendChannel(int code, int cb, int cs) {
+  if (code == 1) return mul8(cb, cs);
+  if (code == 2) return cb + cs - mul8(cb, cs);
+  if (code == 3) return hardLight(cs, cb);
+  if (code == 4) return min(cb, cs);
+  if (code == 5) return max(cb, cs);
+  if (code == 6) {
+    if (cb == 0) return 0;
+    if (cs == 255) return 255;
+    return min(255, divRound(cb * 255, 255 - cs));
+  }
+  if (code == 7) {
+    if (cb == 255) return 255;
+    if (cs == 0) return 0;
+    return 255 - min(255, divRound((255 - cb) * 255, cs));
+  }
+  if (code == 8) return hardLight(cb, cs);
+  if (code == 9) {
+    if (cs < 128) return cb - divRound((255 - 2 * cs) * cb * (255 - cb), 65025);
+    return cb + divRound((2 * cs - 255) * (softD(cb) - 16 * cb), 4080);
+  }
+  if (code == 10) return cb > cs ? cb - cs : cs - cb;
+  if (code == 11) return cb + cs - 2 * mul8(cb, cs);
+  if (code == 16) return min(255, cb + cs);
+  if (code == 17) return max(0, cb - cs);
+  if (code == 18) {
+    if (cs == 0) return cb == 0 ? 0 : 255;
+    return min(255, divRound(cb * 255, cs));
+  }
+  return cs;
+}
+int lum100(ivec3 c) { return 30 * c.x + 59 * c.y + 11 * c.z; }
+int sat(ivec3 c) { return max(max(c.x, c.y), c.z) - min(min(c.x, c.y), c.z); }
+ivec3 setSat(ivec3 c, int s) {
+  int mn = min(min(c.x, c.y), c.z);
+  int mx = max(max(c.x, c.y), c.z);
+  if (mx == mn) return ivec3(0);
+  int d = mx - mn;
+  return ivec3(divRound((c.x - mn) * s * 100, d), divRound((c.y - mn) * s * 100, d),
+    divRound((c.z - mn) * s * 100, d));
+}
+int clipA(int v, int l, int n) { return l + sdivRound((v - l) * l, l - n); }
+int clipB(int v, int l, int x) { return l + sdivRound((v - l) * (25500 - l), x - l); }
+int down(int v) { return divRound(clamp(v, 0, 25500), 100); }
+ivec3 setLum(ivec3 c, int l) {
+  int d = l - divRound(lum100(c), 100);
+  c += ivec3(d);
+  int n = min(min(c.x, c.y), c.z);
+  int x = max(max(c.x, c.y), c.z);
+  if (n < 0) c = ivec3(clipA(c.x, l, n), clipA(c.y, l, n), clipA(c.z, l, n));
+  if (x > 25500) c = ivec3(clipB(c.x, l, x), clipB(c.y, l, x), clipB(c.z, l, x));
+  return ivec3(down(c.x), down(c.y), down(c.z));
+}
+ivec3 blendRgb(int code, ivec3 b, ivec3 s) {
+  if (code == 12) return setLum(setSat(s, sat(b)), lum100(b));
+  if (code == 13) return setLum(setSat(b, sat(s)), lum100(b));
+  if (code == 14) return setLum(s * 100, lum100(b));
+  if (code == 15) return setLum(b * 100, lum100(s));
+  return ivec3(blendChannel(code, b.x, s.x), blendChannel(code, b.y, s.y),
+    blendChannel(code, b.z, s.z));
+}
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  uvec4 bu = texelFetch(uBack, p, 0);
+  ivec2 q = p - uSrcPos;
+  if (q.x < 0 || q.y < 0 || q.x >= uSrcSize.x || q.y >= uSrcSize.y) { outColor = bu; return; }
+  uvec4 su = texelFetch(uSrc, q, 0);
+  if (uCopy == 1) { outColor = su; return; }
+  ivec4 b = ivec4(bu);
+  ivec4 s = ivec4(su);
+  int sa = uOpacity == 255 ? s.a : mul8(s.a, uOpacity);
+  if (sa == 0) { outColor = bu; return; }
+  int ba = b.a;
+  ivec3 c = s.rgb;
+  if (uMode != 0 && ba > 0) {
+    ivec3 bl = blendRgb(uMode, b.rgb, s.rgb);
+    if (ba == 255) c = bl;
+    else {
+      int ia = 255 - ba;
+      c = ivec3(divRound(ia * s.r + ba * bl.r, 255), divRound(ia * s.g + ba * bl.g, 255),
+        divRound(ia * s.b + ba * bl.b, 255));
+    }
+  }
+  if (sa == 255 || ba == 0) { outColor = uvec4(uvec3(c), uint(sa)); return; }
+  int dw = ba * (255 - sa);
+  int ra = sa * 255 + dw;
+  int k = sa * 255;
+  outColor = uvec4(uint(divRound(c.r * k + b.r * dw, ra)), uint(divRound(c.g * k + b.g * dw, ra)),
+    uint(divRound(c.b * k + b.b * dw, ra)), uint(divRound(ra, 255)));
 }
 `;

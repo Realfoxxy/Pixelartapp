@@ -14,9 +14,13 @@ import {
   zoomAt,
   zoomAtCenter,
 } from '../render/viewMath';
+import { compositePlan } from '../core/composite';
+import { isLockedDeep } from '../core/layers';
+import type { LayerState } from '../commands/layerCommand';
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { useSettings, useT } from '../state/settingsStore';
+import { translate } from '../i18n';
 import { sampleColor } from '../tools/eyedropperTool';
 import { createTools } from '../tools/index';
 import {
@@ -30,11 +34,26 @@ import {
   type ViewControl,
 } from '../tools/tool';
 import { runFill } from '../workers/paintClient';
+import { showToast } from './toastStore';
 
 /** Duration of the highlight shown when hold-to-straighten snaps. */
 const SNAP_FLASH_MS = 350;
 /** Grab radius of curve / polygon handles in CSS px (a comfortable touch target). */
 const HANDLE_GRAB_CSS_PX = 22;
+
+/** Tools that change pixels of the active layer (refused on locked, hidden, group layers). */
+const EDITING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
+  'pencil',
+  'eraser',
+  'line',
+  'curve',
+  'rectangle',
+  'ellipse',
+  'contour',
+  'polygon',
+  'bucket',
+  'spray',
+]);
 
 /** Tools whose color counts as "used" (recent colors). */
 const PAINTING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
@@ -79,11 +98,8 @@ export function CanvasView() {
     let shownSelection = session.selection;
     renderer.setSelection(shownSelection.mask);
     const bindLayers = () => {
-      const cel = session.activeCel;
-      const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
-      renderer.setLayers(sprite.width, sprite.height, [
-        { image: cel.image, visible: layer.visible, opacity: layer.opacity },
-      ]);
+      const plan = compositePlan(sprite, session.activeFrame, { includeReference: true });
+      renderer.setScene(sprite.width, sprite.height, plan);
     };
     bindLayers();
 
@@ -97,6 +113,9 @@ export function CanvasView() {
     let hoverX = 0;
     let hoverY = 0;
     const sp = { x: 0, y: 0 };
+    /** Dragging a reference layer (editing tools move it instead of drawing). */
+    let refDrag: { before: LayerState; sx: number; sy: number; x0: number; y0: number } | null =
+      null;
     const line: LineInfo = { x0: 0, y0: 0, x1: 0, y1: 0 };
     let flashUntil = 0;
 
@@ -172,6 +191,7 @@ export function CanvasView() {
       setPanKey: (down) => {
         if (panCtl) panCtl.spaceDown = down;
       },
+      readComposite: () => renderer.readComposite(),
     });
 
     const previewOpts: PreviewOptions = {
@@ -232,6 +252,27 @@ export function CanvasView() {
       beginStroke(devX, devY, variant: StrokeVariant, shift) {
         const st = useEditor.getState();
         const tool = variant === 'erase' ? tools.eraser : tools[st.tool];
+        if (EDITING_TOOLS.has(tool.id)) {
+          const block = session.drawBlock;
+          const layer = session.activeLayer;
+          if (block === 'reference' && layer.reference && !isLockedDeep(sprite.layers, layer)) {
+            // Editing tools move a reference layer (it is never drawn on).
+            deviceToSprite(view, devX, devY, dpr, sp);
+            refDrag = {
+              before: session.captureLayers(),
+              sx: sp.x,
+              sy: sp.y,
+              x0: layer.reference.x,
+              y0: layer.reference.y,
+            };
+            return;
+          }
+          if (block) {
+            const lang = useSettings.getState().uiLanguage;
+            showToast(translate(lang, `layer.block.${block === 'reference' ? 'locked' : block}`));
+            return;
+          }
+        }
         // Another tool's pending shape (e.g. pen eraser button during a curve) is committed.
         const pending = pendingTool();
         if (pending && pending !== tool) pending.commit?.();
@@ -249,6 +290,7 @@ export function CanvasView() {
           mask: session.selection.mask,
           lineFrom,
           onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
+          backgroundColor: st.secondary,
           handleRadius: (HANDLE_GRAB_CSS_PX * dpr) / deviceScale(view.zoom, dpr),
           view: viewControl,
           runFill,
@@ -266,17 +308,38 @@ export function CanvasView() {
       },
       moveStroke(devX, devY) {
         deviceToSprite(view, devX, devY, dpr, sp);
+        const ref = refDrag && session.activeLayer.reference;
+        if (refDrag && ref) {
+          ref.x = refDrag.x0 + sp.x - refDrag.sx;
+          ref.y = refDrag.y0 + sp.y - refDrag.sy;
+          session.emitLayers();
+          return;
+        }
         activeTool?.move(sp.x, sp.y, devX, devY);
         if (activeTool?.overlay) requestDraw();
       },
       endStroke() {
         stopTicks();
+        if (refDrag) {
+          session.commitLayers('Move reference', refDrag.before);
+          refDrag = null;
+        }
         activeTool?.up();
         activeTool = null;
         requestDraw();
       },
       cancelStroke() {
         stopTicks();
+        if (refDrag) {
+          // Back to where it was; no undo step.
+          const ref = session.activeLayer.reference;
+          if (ref) {
+            ref.x = refDrag.x0;
+            ref.y = refDrag.y0;
+            session.emitLayers();
+          }
+          refDrag = null;
+        }
         activeTool?.cancel();
         activeTool = null;
         requestDraw();
@@ -347,14 +410,27 @@ export function CanvasView() {
     ro.observe(wrap);
     measure();
 
-    // Canvas Size (and later layer/frame edits) replace cels: rebuild textures and refit.
+    // Canvas Size, color modes and palette edits replace or re-render cels: rebuild textures;
+    // refit only when the size changed.
+    let shownW = sprite.width;
+    let shownH = sprite.height;
     const offStructure = session.onStructure(() => {
       activeTool?.cancel();
       activeTool = null;
       bindLayers();
+      renderer.invalidateAll();
       shownSelection = session.selection;
       renderer.setSelection(shownSelection.mask);
-      fit();
+      if (sprite.width !== shownW || sprite.height !== shownH) {
+        shownW = sprite.width;
+        shownH = sprite.height;
+        fit();
+      } else requestDraw();
+    });
+    // Layer changes (order, properties, cels): new scene, textures kept per image.
+    const offLayers = session.onLayers(() => {
+      bindLayers();
+      requestDraw();
     });
     // Selection changes (select tool, undo/redo, select all) update the outline.
     const offChange = session.onChange(() => {
@@ -455,6 +531,7 @@ export function CanvasView() {
       setViewport(null);
       offPixels();
       offStructure();
+      offLayers();
       ro.disconnect();
       if (frame) cancelAnimationFrame(frame);
       canvas.removeEventListener('pointerdown', onDown);

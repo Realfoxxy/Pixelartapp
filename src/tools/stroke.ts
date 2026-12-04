@@ -66,7 +66,12 @@ export class Stroke {
     const image = session.activeCel.image;
     const o = optionsOf(ctx);
     session.recorder.begin(image);
-    const color: Rgba = erase ? TRANSPARENT : session.constrainColor(ctx.color);
+    // A background is opaque: erasing there paints the background (secondary) color.
+    const bg = session.activeLayer.type === 'background';
+    const eraseColor = bg
+      ? session.constrainColor((ctx.backgroundColor ?? 0) | 0xff000000)
+      : TRANSPARENT;
+    const color: Rgba = erase ? eraseColor : session.constrainColor(ctx.color);
     this.painter.begin(
       image,
       session.recorder.base,

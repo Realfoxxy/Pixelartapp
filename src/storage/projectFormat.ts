@@ -9,7 +9,16 @@ import {
   MAX_PALETTES,
   type PaletteMeta,
 } from '../core/palette';
-import { COLOR_MODES, type ColorMode } from '../core/sprite';
+import { isBlendMode, type BlendMode } from '../core/blend';
+import { layersValid } from '../core/layers';
+import {
+  cleanLayerName,
+  COLOR_MODES,
+  LAYER_TYPES,
+  type ColorMode,
+  type Layer,
+  type LayerType,
+} from '../core/sprite';
 import { FileError } from '../io/errors';
 import { zlibCompress, zlibInflateCapped } from '../io/zlib';
 
@@ -18,10 +27,12 @@ import { zlibCompress, zlibInflateCapped } from '../io/zlib';
  *   "PXPD" | u16 schemaVersion | u16 0 | u32 rawLength | zlib(raw)
  *   raw = u32 jsonLength | JSON (UTF-8) | binary blobs (cel pixels, selection mask)
  * Cel blobs hold RGBA8 pixels, or one palette index per pixel in Indexed mode (schema 3+).
+ * Schema 4+: layer types (group, reference, background), lock, blend mode, group nesting
+ * (`parent` = index of the group layer, -1 = top level), reference images (RGBA8 blobs).
  * The JSON carries `schemaVersion` too. Older versions are upgraded by MIGRATIONS on load;
  * files from a newer app version are refused (never partially read).
  */
-export const PROJECT_SCHEMA_VERSION = 3;
+export const PROJECT_SCHEMA_VERSION = 4;
 export const PROJECT_FILE_EXTENSION = 'pixelpad';
 const MAGIC = 0x44505850; // "PXPD"
 const HEADER = 12;
@@ -40,7 +51,7 @@ export interface ProjectSnapshot {
   palettes: SnapshotPalette[];
   activePalette: number;
   paletteLock: boolean;
-  layers: { name: string; visible: boolean; opacity: number }[];
+  layers: SnapshotLayer[];
   frames: { duration: number }[];
   cels: {
     layer: number;
@@ -60,6 +71,40 @@ export interface ProjectSnapshot {
   /** Project-file status (schema 2+): when last saved to a file, and since when changed after. */
   fileStatus: FileStatus;
 }
+
+export interface SnapshotLayer {
+  name: string;
+  type: LayerType;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  blendMode: BlendMode;
+  /** Index of the group layer this layer is in; -1 = top level. */
+  parent: number;
+  collapsed: boolean;
+  /** Reference layers: the image (RGBA, also in Indexed mode) and how it is placed. */
+  reference?: {
+    x: number;
+    y: number;
+    scale: number;
+    smooth: boolean;
+    width: number;
+    height: number;
+    pixels: Uint32Array;
+  };
+}
+
+/** A normal top-level layer (older files, tests). */
+export const plainSnapshotLayer = (name: string, visible = true, opacity = 255): SnapshotLayer => ({
+  name,
+  type: 'normal',
+  visible,
+  locked: false,
+  opacity,
+  blendMode: 'normal',
+  parent: -1,
+  collapsed: false,
+});
 
 export interface SnapshotPalette {
   name: string;
@@ -83,12 +128,32 @@ interface BlobRef {
   length: number;
 }
 
+interface LayerJsonV4 {
+  name: string;
+  type: LayerType;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  blendMode: BlendMode;
+  parent: number;
+  collapsed: boolean;
+  reference?: {
+    x: number;
+    y: number;
+    scale: number;
+    smooth: boolean;
+    width: number;
+    height: number;
+  } & BlobRef;
+}
+
 /**
- * JSON part of schema v3. v2 = the same without palettes, activePalette, paletteLock (colorMode
- * always 'rgba'); v1 = v2 without `fileStatus`.
+ * JSON part of schema v4. v3 = layers are only { name, visible, opacity } (all normal, top
+ * level); v2 = v3 without palettes, activePalette, paletteLock (colorMode always 'rgba');
+ * v1 = v2 without `fileStatus`.
  */
-interface ProjectJsonV3 {
-  schemaVersion: 3;
+interface ProjectJsonV4 {
+  schemaVersion: 4;
   app: 'pixelpad';
   document: { id: string; name: string };
   sprite: {
@@ -99,7 +164,7 @@ interface ProjectJsonV3 {
     palettes: { name: string; colors: string[]; meta?: PaletteMeta }[];
     activePalette: number;
     paletteLock: boolean;
-    layers: { name: string; visible: boolean; opacity: number }[];
+    layers: LayerJsonV4[];
     frames: { duration: number }[];
     cels: ({
       layer: number;
@@ -135,6 +200,34 @@ export const MIGRATIONS: Record<number, Migration> = {
         palettes: [{ name: 'Default', colors: DB32.map(colorToHex8), meta: DB32_META }],
         activePalette: 0,
         paletteLock: false,
+      },
+    };
+  },
+  // 3 -> 4 (0.5.0): layer types, lock, blend modes, groups. Older layers are normal, top level.
+  3: (j) => {
+    const sprite = (j.sprite && typeof j.sprite === 'object' ? j.sprite : {}) as Record<
+      string,
+      unknown
+    >;
+    const layers = Array.isArray(sprite.layers) ? (sprite.layers as unknown[]) : sprite.layers;
+    return {
+      ...j,
+      sprite: {
+        ...sprite,
+        layers: Array.isArray(layers)
+          ? layers.map((l) =>
+              l && typeof l === 'object'
+                ? {
+                    ...l,
+                    type: 'normal',
+                    locked: false,
+                    blendMode: 'normal',
+                    parent: -1,
+                    collapsed: false,
+                  }
+                : l,
+            )
+          : layers,
       },
     };
   },
@@ -180,8 +273,8 @@ export async function encodeProject(
     return ref;
   };
   const indexed = s.colorMode === 'indexed';
-  const json: ProjectJsonV3 = {
-    schemaVersion: 3,
+  const json: ProjectJsonV4 = {
+    schemaVersion: 4,
     app: 'pixelpad',
     document: { id: s.id, name: s.name },
     sprite: {
@@ -195,7 +288,29 @@ export async function encodeProject(
       })),
       activePalette: s.activePalette,
       paletteLock: s.paletteLock,
-      layers: s.layers.map((l) => ({ name: l.name, visible: l.visible, opacity: l.opacity })),
+      layers: s.layers.map((l) => ({
+        name: l.name,
+        type: l.type,
+        visible: l.visible,
+        locked: l.locked,
+        opacity: l.opacity,
+        blendMode: l.blendMode,
+        parent: l.parent,
+        collapsed: l.collapsed,
+        ...(l.reference
+          ? {
+              reference: {
+                x: l.reference.x,
+                y: l.reference.y,
+                scale: l.reference.scale,
+                smooth: l.reference.smooth,
+                width: l.reference.width,
+                height: l.reference.height,
+                ...add(bytesOfPixels(l.reference.pixels)),
+              },
+            }
+          : {}),
+      })),
       frames: s.frames.map((f) => ({ duration: f.duration })),
       cels: s.cels.map((c) => ({
         layer: c.layer,
@@ -204,11 +319,7 @@ export async function encodeProject(
         y: c.y,
         width: c.width,
         height: c.height,
-        ...add(
-          indexed
-            ? indicesOf(c)
-            : new Uint8Array(c.pixels.buffer, c.pixels.byteOffset, c.pixels.byteLength),
-        ),
+        ...add(indexed ? indicesOf(c) : bytesOfPixels(c.pixels)),
       })),
     },
     selection: s.selection ? add(s.selection) : null,
@@ -240,6 +351,9 @@ export async function encodeProject(
   return out;
 }
 
+const bytesOfPixels = (p: Uint32Array): Uint8Array =>
+  new Uint8Array(p.buffer, p.byteOffset, p.byteLength);
+
 const indicesOf = (c: ProjectSnapshot['cels'][number]): Uint8Array => {
   if (!c.indices || c.indices.length !== c.width * c.height) {
     throw new RangeError('indexed cel without indices');
@@ -252,6 +366,29 @@ const isInt = (v: unknown, min: number, max: number): v is number =>
 const fail = (why: string): never => {
   throw new FileError('corrupt', why);
 };
+
+const isFiniteIn = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+/** Reference layer display scale limits. */
+export const MIN_REF_SCALE = 1 / 64;
+export const MAX_REF_SCALE = 64;
+
+/** Layer objects (ids = indices) of snapshot layers, for structure checks and rebuilding. */
+export function layersFromSnapshot(layers: readonly SnapshotLayer[], ids?: string[]): Layer[] {
+  const id = (i: number) => ids?.[i] ?? `L${i}`;
+  return layers.map((l, i) => ({
+    id: id(i),
+    name: l.name,
+    type: l.type,
+    visible: l.visible,
+    locked: l.locked,
+    opacity: l.opacity,
+    blendMode: l.blendMode,
+    parentId: l.parent < 0 ? null : id(l.parent),
+    collapsed: l.collapsed,
+  }));
+}
 
 /** True if `bytes` starts with the project-file magic (used to route dropped/opened files). */
 export function isProjectFile(bytes: Uint8Array): boolean {
@@ -300,7 +437,7 @@ export async function decodeProject(
   const j = migrateProjectJson(
     parsed as Record<string, unknown>,
     version,
-  ) as unknown as ProjectJsonV3;
+  ) as unknown as ProjectJsonV4;
   const blobBase = 4 + jsonLength;
   const blob = (ref: BlobRef | undefined, expected: number): Uint8Array => {
     if (!ref || !isInt(ref.offset, 0, rawLength) || ref.length !== expected)
@@ -338,17 +475,53 @@ export async function decodeProject(
   if (sp.frames.length > MAX_FRAMES) overLimits('frames');
   if (!Array.isArray(sp.cels) || sp.cels.length > sp.layers.length * sp.frames.length)
     fail('bad cels');
-  const layers = sp.layers.map((l) => {
+  const layers: SnapshotLayer[] = sp.layers.map((l) => {
     if (
       !l ||
       typeof l.name !== 'string' ||
       typeof l.visible !== 'boolean' ||
-      !isInt(l.opacity, 0, 255)
+      !isInt(l.opacity, 0, 255) ||
+      !(LAYER_TYPES as readonly unknown[]).includes(l.type) ||
+      !isBlendMode(l.blendMode) ||
+      !isInt(l.parent, -1, sp.layers.length - 1)
     ) {
       fail('bad layer');
     }
-    return { name: l.name.slice(0, 200), visible: l.visible, opacity: l.opacity };
+    const out: SnapshotLayer = {
+      name: cleanLayerName(l.name),
+      type: l.type,
+      visible: l.visible,
+      locked: l.locked === true,
+      opacity: l.opacity,
+      blendMode: l.blendMode,
+      parent: l.parent,
+      collapsed: l.collapsed === true,
+    };
+    if (l.type === 'reference') {
+      const r = l.reference;
+      if (
+        !r ||
+        !isValidSpriteSize(r.width, r.height) ||
+        !isFiniteIn(r.x, -65536, 65536) ||
+        !isFiniteIn(r.y, -65536, 65536) ||
+        !isFiniteIn(r.scale, MIN_REF_SCALE, MAX_REF_SCALE)
+      ) {
+        fail('bad reference layer');
+      }
+      const bytes = blob(r, r!.width * r!.height * 4);
+      out.reference = {
+        x: r!.x,
+        y: r!.y,
+        scale: r!.scale,
+        smooth: r!.smooth === true,
+        width: r!.width,
+        height: r!.height,
+        pixels: new Uint32Array(bytes.buffer),
+      };
+    }
+    return out;
   });
+  if (!layersValid(layersFromSnapshot(layers))) fail('bad layer tree');
   const frames = sp.frames.map((f) => {
     if (!f || !isInt(f.duration, 1, 65535)) fail('bad frame');
     return { duration: f.duration };
@@ -364,6 +537,8 @@ export async function decodeProject(
     ) {
       fail('bad cel geometry');
     }
+    const lt = layers[c.layer]!.type;
+    if (lt === 'group' || lt === 'reference') fail('cel on a layer without pixels');
     const key = `${c.layer}:${c.frame}`;
     if (seen.has(key)) fail('duplicate cel');
     seen.add(key);

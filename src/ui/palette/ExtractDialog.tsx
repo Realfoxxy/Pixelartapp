@@ -21,12 +21,17 @@ import { fileErrorMessage } from '../fileErrorMessage';
 import { TrashIcon } from '../icons';
 import { OPEN_IMAGE_ACCEPT } from '../useOpenFiles';
 import { applyPaletteColors } from './paletteActions';
+import { useEditor } from '../../state/editorStore';
+import { addReferenceLayer } from '../../state/layerOps';
+import { warnIfLargeMemory } from '../memoryWarning';
 
 interface RefImage {
   width: number;
   height: number;
   pixels: Uint32Array;
   uniqueCount: number;
+  full: { width: number; height: number; pixels: Uint32Array };
+  name: string;
 }
 
 /** The reference image fitted into the box (nearest neighbour, over a checkerboard). */
@@ -72,6 +77,8 @@ export function ExtractDialog({ onClose }: { onClose: () => void }) {
   const [colors, setColors] = useState<Rgba[]>([]);
   const [sel, setSel] = useState(-1);
   const [name, setName] = useState(() => t('extract.defaultName'));
+  const [keepRef, setKeepRef] = useState(false);
+  const doc = useEditor((s) => s.session);
   const run = useRef(0);
 
   const load = useCallback(
@@ -82,7 +89,7 @@ export function ExtractDialog({ onClose }: { onClose: () => void }) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         setBusy(true);
         const r = await ioWorker.call('decodeReference', { bytes }, [bytes.buffer]);
-        setRef(r);
+        setRef({ ...r, name: file.name.replace(/\.[^.]*$/, '') });
         setRefId((n) => n + 1);
         // Pixel art (<= 256 colors) keeps its exact colors by default.
         setOpts((o) => ({ ...o, method: r.uniqueCount <= 256 ? 'exact' : 'kmeans' }));
@@ -136,8 +143,14 @@ export function ExtractDialog({ onClose }: { onClose: () => void }) {
     if (f) await load(f);
   };
   const use = (mode: 'add' | 'replace') => {
-    if (colors.length && applyPaletteColors(mode, name, colors, { source: t('extract.title') }))
-      onClose();
+    if (!colors.length || !applyPaletteColors(mode, name, colors, { source: t('extract.title') }))
+      return;
+    // The photo stays as a reference layer (view and eyedropper only, never exported).
+    if (keepRef && ref) {
+      addReferenceLayer(doc, { ...ref.full }, ref.name || t('layer.typeReference'));
+      warnIfLargeMemory(doc);
+    }
+    onClose();
   };
   const set = (patch: Partial<ExtractOptions>) => setOpts((o) => ({ ...o, ...patch }));
 
@@ -271,6 +284,14 @@ export function ExtractDialog({ onClose }: { onClose: () => void }) {
             <label className="field">
               <span>{t('palette.name')}</span>
               <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={keepRef}
+                onChange={(e) => setKeepRef(e.target.checked)}
+              />
+              {t('extract.keepReference')}
             </label>
           </>
         )}

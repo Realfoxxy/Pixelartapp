@@ -25,7 +25,8 @@ export type AppDialog =
   | 'adjust.replace'
   | 'adjust.hsl'
   | 'adjust.brightnessContrast'
-  | 'adjust.curve';
+  | 'adjust.curve'
+  | 'layerProperties';
 
 export interface FilePicker {
   /** Images and project files. */

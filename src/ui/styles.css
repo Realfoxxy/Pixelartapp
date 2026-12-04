@@ -1384,6 +1384,191 @@ select {
   accent-color: var(--accent);
 }
 
+/* Toast: short notice at the bottom (e.g. drawing on a locked layer). Theme tokens only. */
+.toast-host {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 50;
+}
+.toast {
+  max-width: min(90vw, 420px);
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+  font-size: 14px;
+}
+
+/* Layers panel. Theme tokens only; thumbnails are canvas (never themed). Stacked under the
+   Color panel it keeps a usable height (the Color panel's sections scroll instead). */
+.zone-left .zone-panels .panel[data-panel='layers'],
+.zone-right .zone-panels .panel[data-panel='layers'] {
+  flex: 1 1 0;
+  min-height: min(300px, 45%);
+}
+.layers-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 2px;
+  min-height: 0;
+}
+.layers-panel .layer-tools {
+  gap: 3px;
+}
+.layer-props {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+.layer-props .layer-opacity {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.layer-props .layer-opacity span {
+  flex: none;
+  min-width: 7.5em;
+  font-size: 13px;
+}
+.layer-props .layer-opacity input {
+  flex: 1;
+  min-width: 60px;
+  min-height: var(--touch);
+}
+.layer-props .layer-blend {
+  flex: 1 1 120px;
+  display: flex;
+}
+.layer-props select {
+  flex: 1;
+  min-height: var(--touch);
+}
+.layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  touch-action: pan-y;
+}
+.layer-list.dragging {
+  touch-action: none;
+  user-select: none;
+}
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--touch);
+  padding-inline-end: 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  position: relative;
+}
+.layer-row.active {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+.layer-row.dragged {
+  opacity: 0.55;
+}
+.layer-row.drop-above::before,
+.layer-row.drop-below::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.layer-row.drop-above::before {
+  top: -3px;
+}
+.layer-row.drop-below::after {
+  bottom: -3px;
+}
+.layer-row.drop-into {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+.layer-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-width: var(--touch);
+  height: var(--touch);
+  color: var(--text-dim);
+  cursor: grab;
+  touch-action: none;
+}
+.layer-handle.disabled {
+  cursor: default;
+}
+.layer-handle.disabled > svg {
+  visibility: hidden;
+}
+.layer-handle svg,
+.layer-thumb svg {
+  width: 20px;
+  height: 20px;
+}
+.layer-chevron.collapsed svg {
+  transform: rotate(-90deg);
+}
+.layer-thumb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  color: var(--text-dim);
+}
+.layer-thumb .paint-canvas {
+  width: 100%;
+  height: 100%;
+}
+.layer-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.layer-name.dim {
+  color: var(--text-dim);
+}
+.layer-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layer-type {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.layer-row .btn.icon.off {
+  color: var(--text-dim);
+}
+
 /* ===== Classic theme (Settings → Theme): grey and beige, bevelled, no blue anywhere.
    UI chrome only. The canvas, checkerboard, pixel colours and colour swatches are drawn on
    <canvas> elements and are never themed. Every colour below is a token, checked for WCAG AA

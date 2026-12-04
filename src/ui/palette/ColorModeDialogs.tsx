@@ -3,8 +3,9 @@ import { DITHER_METHODS, type DitherMethod } from '../../core/remap';
 import { COLOR_MODES, type ColorMode } from '../../core/sprite';
 import { convertColorMode, remapSprite } from '../../state/colorOps';
 import { useEditor } from '../../state/editorStore';
-import { useT } from '../../state/settingsStore';
+import { useSettings, useT } from '../../state/settingsStore';
 import { runRemap } from '../../workers/paintClient';
+import { ScopeField } from './ScopeField';
 import { Dialog } from '../Dialog';
 import { Strip } from './Strip';
 
@@ -110,7 +111,7 @@ export function RemapDialog({ onClose }: { onClose: () => void }) {
     if (busy || pal.colors.length === 0) return;
     setBusy(true);
     try {
-      await remapSprite(doc, dither, runRemap);
+      await remapSprite(doc, dither, runRemap, useSettings.getState().toolOptions.colorScope);
     } finally {
       setBusy(false);
       onClose();
@@ -126,6 +127,7 @@ export function RemapDialog({ onClose }: { onClose: () => void }) {
         <p className="hint">{t('remap.hint', { name: pal.name })}</p>
         <Strip colors={pal.colors} />
         <DitherSelect value={dither} onChange={setDither} />
+        <ScopeField />
         <div className="dialog-actions">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
             {t('common.cancel')}

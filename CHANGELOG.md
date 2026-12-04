@@ -2,6 +2,49 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-04
+
+Phase 4: layers.
+
+### Added
+- Layers panel (in the layout system: move, resize, collapse, float): finger-sized rows with
+  thumbnails (rendered lazily in the paint worker), eye and lock buttons, drag to reorder by the
+  handle or thumbnail (onto the middle of a group row = into the group), tap to select,
+  double-tap for properties. Opacity slider (live, one undo step on release) and blend mode for
+  the active layer. Looks right in the Dark and Classic themes (theme tokens only).
+- Layer types: normal, group (nesting, collapse, group opacity and blend mode, composited in
+  isolation), reference (imported image, view only: moved by dragging with any drawing tool,
+  scale and smooth/nearest display in Layer properties, never exported), background (opaque,
+  always at the bottom; the Eraser paints the secondary color there).
+- 19 blend modes: Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge, Color Burn,
+  Hard Light, Soft Light, Difference, Exclusion, Hue, Saturation, Color, Luminosity, Addition,
+  Subtract, Divide (W3C Compositing formulas in integer math).
+- GPU compositing in the viewport (integer shader, cached composite redone only in dirty rects,
+  so pan/zoom never recomposites) and a CPU compositor for export, eyedropper and tests; both
+  match pixel for pixel (e2e test for every blend mode).
+- Layer operations, each one undo step, all in the action registry with tr/en labels:
+  New layer (Shift+N), New group / group the layer (Shift+G), Duplicate (Shift+D), Delete,
+  Layer properties / rename (F2), Move up/down (Ctrl+] / Ctrl+[), Select above/below
+  (Alt+↑ / Alt+↓), Show/hide (Shift+V), Lock (Alt+L), Merge down (Ctrl+E), Flatten
+  (Ctrl+Shift+F), Layer via copy (Ctrl+J), New layer from selection (Ctrl+Shift+J), Convert to
+  background / to layer. Merge down, layer via copy and new layer from selection only touch
+  pixels inside the selection.
+- "Extract palette from image": Keep as reference layer. Eyedropper samples: current layer,
+  merged image, or merged + reference.
+- Remap to palette and the adjustments (Replace color, Invert, HSL, Brightness/Contrast, Curves)
+  have a scope: current layer / all layers (locked layers are never changed).
+- Short toast messages (e.g. drawing on a locked or hidden layer); memory warning above 512 MB
+  (every cel plus reference images).
+
+### Changed
+- Project file schema 4 (.pixelpad and autosave): layer types, lock, blend modes, groups,
+  reference images. Older files open as normal top-level layers (3 → 4 migration; frozen v3 and
+  v4 files in the tests).
+- Tools draw only on the active layer; locked, hidden and group layers refuse with a toast.
+- PNG export = visible composite (blend modes, opacity, groups); hidden and reference layers are
+  excluded.
+- Layer names are cleaned (control and bidi-override characters removed, max 64 characters).
+
 ## [0.4.1] - 2026-12-04
 
 Step 0.4.1: trackpad pinch zooms again.

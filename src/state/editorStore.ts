@@ -15,6 +15,8 @@ export interface ViewportApi {
   zoomTo(zoom: number): void;
   /** Space held: primary-button drag pans instead of drawing. */
   setPanKey(down: boolean): void;
+  /** The GPU composite of the shown frame (RGBA8, top row first); null if unavailable. */
+  readComposite(): Uint8Array | null;
 }
 
 interface EditorState {

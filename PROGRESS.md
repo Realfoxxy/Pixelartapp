@@ -7,7 +7,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 | 1 | Core canvas | done (v0.2.6) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | done (v0.3.0); step 0.2.7 side strip (v0.3.1), 0.2.8 Classic theme (v0.3.2, starting theme since v0.3.3) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
 | 3 | Color and palettes | done (v0.4.0); step 0.4.1 pinch zoom, Alt+wheel brush size (v0.4.1) | Color modes, palettes, library, palette files, extraction, remap, adjustments. Not yet verified on a real tablet |
-| 4 | Layers | not started | TODO: keep a reference image (from palette extraction) as a reference layer for eyedropper picking |
+| 4 | Layers | done (v0.5.0) | Panel, groups, reference/background layers, 19 blend modes (GPU = CPU), layer ops, schema 4. Not yet verified on a real tablet |
 | 5 | Animation | not started | |
 | 6 | Selection and transform | not started | |
 | 7 | Advanced drawing | not started | |
@@ -28,7 +28,9 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Animated GIF/WebP open as the first frame only (frames in Phase 8A). GIF/JPEG/WebP need WebGL2 in workers (OffscreenCanvas); PNG always works.
 - Selection: only Rectangle select (Phase 6 brings the full toolset); outline is static dashes (no marching animation, saves battery).
 - Built-in library: Endesga 64, AAP-64 and NES are not bundled (exact values could not be verified offline); import their Lospec .hex. Artist palettes (Sweetie 16, Endesga 32, Resurrect 64) have no formal licence text (shown as such); confirm before a commercial release.
-- Adjustments and remap act on all cels / the current cel only; scope options (all frames, all layers) come with Phases 4–5. Recent colors list is shared by all documents.
+- Color operations: scope current layer / all layers; "all frames" comes with Phase 5. Recent colors list is shared by all documents.
+- A visible reference layer between layers splits the view into segments: layers above it blend against the layers above it only (view only; export is exact, without references). The GPU composite needs 3 sprite-sized textures (+2 per group depth): ~200 MB GPU memory at 4096x4096.
+- Flatten works on the whole image (ignores the selection). Collapsing a group is view state, not an undo step. While a slider or select has focus, single-key shortcuts do not fire (text-field rule).
 - Indexed: a palette without a transparent entry maps erased pixels to its nearest color; switching to a shorter palette shows indices past its end as transparent (indices kept).
 - Spray, Hand, Zoom: no touch long-press eyedropper (a still finger sprays / navigates).
 - Tabs only; side-by-side documents later (Phase 9).
@@ -44,24 +46,21 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 ## Decisions
 
 - TypeScript 6.0.3, not 7.0.2: typescript-eslint 8.74 supports TS < 6.1 only. Revisit when it supports 7.
-- Strict CSP: meta tag in the production build only; `scripts/check-csp.mjs` checks every build.
+- Strict CSP: meta tag in the production build only; `scripts/check-csp.mjs` checks every build. CI: actions pinned to commit SHAs; only the deploy job may write.
 - Pixels: Uint32 little-endian (memory bytes R,G,B,A), straight alpha. Only `src/core/color.ts` packs/unpacks.
 - Ink: Simple = exact replace (old Pencil behaviour), Alpha = source-over, Lock alpha, Shading. Ink is computed from the stroke-start snapshot (`Painter` in `src/core/painter.ts`), so a pixel painted twice in one stroke changes once.
 - Tools redraw whole shapes from the stroke snapshot on every move (preview = final pixels, one undo step). Curve/Polygon stay pending via `session.pendingEdit`; undo/Esc cancels, Enter/tool or tab switch commits.
-- Pixel-perfect applies only to 1 px brushes. "Even out steps" = greedy runs within 1 px of their chord redrawn with even step lengths, at stroke end (Pencil) or live (Line/Curve).
-- Bucket fills on release (so a long-press can still cancel it); worker above 512x512 px; stale worker results are dropped.
-- Line snap: 2:1 / 1:2 lines span whole steps (2k x k px), so steps are exactly even.
+- Pixel-perfect applies only to 1 px brushes. "Even out steps" = greedy runs within 1 px of their chord redrawn with even step lengths, at stroke end (Pencil) or live (Line/Curve). Line snap: 2:1 / 1:2 lines span whole steps (2k x k px), so steps are exactly even.
+- Bucket fills on release (so a long-press can still cancel it); worker above 512x512 px; stale worker results are dropped. Export output capped at 16384 px per side; eyedropper samples the visible (composited) image; long-press disabled once a pen is seen.
 - Classic is a grey and beige theme option; the canvas is never themed. `data-theme` on `<html>`; Classic rules use only tokens, which `theme.test.ts` checks for WCAG AA and "no blue" (0.3.2). Since 0.3.3 Classic is the starting theme (schema 7 switches everyone once); the old look is "Dark" (id `default`).
 - Side strip width scales its icons: one width per orientation (`Layout.stripWidth`, 52–120 px, settings schema 5); `stripMetrics()` maps width to button/icon size, labels from 100 px. Handle only in Edit layout mode (UI LAYOUT RULE). Released as 0.3.1, not 0.2.7 (versions never go down).
 - Zoom is an integer 1–64x; each sprite pixel is round(zoom × devicePixelRatio) device pixels, so pixels stay equal-sized on fractional DPR.
 - Gestures: a 2nd finger within 300 ms of a 1-finger stroke cancels it (pixels restored, no undo step); later it commits it. Taps count only if ≤ 300 ms and ≤ 10 CSS px movement.
 - Extra folders: `src/state` (Zustand stores, DocumentSession per open document), `src/input` (pointer/gesture controller, DOM-free and unit-tested). Markdown is excluded from Prettier so CLAUDE.md stays verbatim.
-- CI: actions pinned to commit SHAs; only the deploy job may write.
 - PNG codec is our own (W3C spec) on CompressionStream/DecompressionStream: exact values, no canvas. GIF/JPEG/WebP: createImageBitmap (no premultiply/colour conversion) + WebGL2 readPixels in the IO worker.
 - Autosave: OPFS `autosave/<docId>/project.{a,b}` + `autosave/workspace.{a,b}`; two slots, CRC + sequence, newest valid wins (no renames). Every stored doc is restored (never dropped).
-- Project format (autosave and `.pixelpad` share it, lossless, extended by every model change): header + zlib(JSON + blobs); MIGRATIONS[n] upgrades n→n+1; schema 3 since 0.4.0; frozen v1–v3 files in `projectFormat.test.ts`.
+- Project format (autosave and `.pixelpad` share it, lossless, extended by every model change): header + zlib(JSON + blobs); MIGRATIONS[n] upgrades n→n+1; schema 4 since 0.5.0; frozen v1–v4 files in `projectFormat.test.ts`.
 - An opened .pixelpad gets a new document id (never clashes with an open tab or its autosave). "Unsaved to file" = `dirtySince` set; any change (incl. undo) sets it, only a confirmed save of that exact content clears it.
-- Export output capped at 16384 px per side; eyedropper samples the visible (composited) image; long-press disabled once a pen is seen.
 - e2e: `npm run test:e2e` builds `--mode e2e` (adds read-only `window.__pixelpad`, never in production) and runs Playwright with CDP multi-touch.
 - One autosave writer: Web Locks lock `pixelpad-autosave` held for the page's life. A second tab neither restores nor saves (notice + Settings say so) and takes over when the owner closes.
 - UI that shows user colors is drawn on canvas, because forced dark mode recolors CSS. The forced-dark e2e test runs full Chromium (`channel: 'chromium'`): the headless shell ignores `WebContentsForceDark`.
@@ -70,9 +69,11 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - A second finger during a hold-to-straighten (held or snapped) commits the stroke like any other stroke (> 300 ms in); it never cancels. Phase 13 QuickShape (extends hold-to-straighten) will use a second finger to constrain shapes, so it must not cancel strokes. Manual update check in Settings until the Phase 9 service worker.
 - All actions go through the action registry (`src/actions/registry.ts`, ACTION REGISTRY RULE); `src/actions/keyboard.ts` is the one keydown handler (DOM-free, unit-tested). Extra folder `src/actions`.
 - Shortcut keys: [ ] by physical key (e.code); + and - by the typed character, because on a Turkish Q keyboard the physical US "=" key types "-" (e.code would make "-" zoom in). Numpad +/- by code. Letters by character, with physical-key fallback for non-Latin output.
-- Tab (full canvas) collapses all panels to their icons (still reachable by touch) instead of hiding them; the panels open before are restored by the next Tab (not saved across reloads).
-- Ctrl+O opens images and project files in one picker; the top bar keeps separate "Open image" / "Open project file" buttons.
+- Tab (full canvas) collapses all panels to their icons (still reachable by touch) instead of hiding them; the panels open before are restored by the next Tab (not saved across reloads). Ctrl+O opens images and project files in one picker; the top bar keeps separate "Open image" / "Open project file" buttons.
 - Palettes live in the sprite (`Sprite.palettes`, `activePalette`, `paletteLock`); max 64 palettes, 256 colors. Indexed images keep `indices` (Uint8Array, source of truth) beside their RGBA pixels, which always equal the active palette's colors, so tools and renderer stay RGBA. Strokes conform at finish (`StrokeRecorder.finish(label, conform)`), the undo step stores index diffs too.
 - Palette edits are `PaletteCommand` (index remap via `indexMapFor`, pixels keep their color); mode conversion and remap are `SpriteColorCommand` (structural). Palette lock is a document preference, not an undo step. Palette swatch selection is UI state (`paletteUiStore`).
 - Palette and sliders are sections of the Color panel (phase spec), not a separate panel. Swatches: one canvas, 44 px (compact 32 px option). Pasted .hex text (≤ 64 KB) is parsed on the main thread; files and images in the IO worker. Extraction downsizes to ≤ 65 536 px by nearest sampling (keeps exact colors); k-means uses k-means++ with a fixed seed (same result every time).
 - Circle brush grows dot, plus, 3x3, then circle; Ctrl+wheel / trackpad pinch = zoom; Alt+wheel = brush size (0.4.1; `src/input/wheel.ts`: 40 px per step, max one step per event). One shared size step (`stepBrushSize` in `src/core/brush.ts`). The cursor shows the mask (bit-packed uniform, max 64x64).
+- Layers (0.5.0): flat `Sprite.layers` (bottom first) + `parentId`; a group's subtree is the contiguous run below it (`core/layers.ts` checks it on load). Drawable cels stay sprite-sized at (0,0); reference images live on the layer (RGBA, ≤ 1 MP from Extract), not in cels. Layer ops are `LayerCommand` (before/after layer state; images replaced, never edited in place).
+- Blending: W3C formulas (opaque backdrop = Aseprite-equivalent), integer math in `core/blend.ts` mirrored in `COMPOSITE_SHADER`; both run the same `compositePlan`. The first full-opacity layer of a chain is copied verbatim (single layers round-trip exactly).
+- Reference layers are dragged with any editing tool (they are never drawn on); Merge down with a selection moves only the selected pixels and keeps the upper layer.

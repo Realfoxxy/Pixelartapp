@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readRect, writeRect } from './image';
 import { clipInto, emptyRect, unionInto } from './rect';
-import { createSprite, estimateMemoryBytes, getCel } from './sprite';
+import { cleanLayerName, createLayer, createSprite, estimateMemoryBytes, getCel } from './sprite';
 
 describe('sprite model', () => {
   it('creates one layer, one frame and a transparent sprite-sized cel', () => {
@@ -40,5 +40,25 @@ describe('rect helpers', () => {
     expect([...part]).toEqual([5, 6, 9, 10]);
     writeRect(px, 4, { x: 0, y: 0, w: 2, h: 2 }, part);
     expect([...px.subarray(0, 6)]).toEqual([5, 6, 2, 3, 9, 10]);
+  });
+
+  it('memory estimate counts every cel and reference images', () => {
+    const s = createSprite(32, 16);
+    const ref = createLayer('r', 'reference');
+    ref.reference = {
+      image: { width: 10, height: 10, pixels: new Uint32Array(100) },
+      x: 0,
+      y: 0,
+      scale: 1,
+      smooth: true,
+    };
+    s.layers.push(ref);
+    expect(estimateMemoryBytes(s)).toBe(32 * 16 * 4 + 10 * 10 * 4);
+  });
+
+  it('cleans layer names (user text)', () => {
+    expect(cleanLayerName('  a\u0000b\u202e\u2066c  ')).toBe('abc');
+    expect(cleanLayerName('\u0007', 'Layer')).toBe('Layer');
+    expect(cleanLayerName('x'.repeat(100))).toHaveLength(64);
   });
 });

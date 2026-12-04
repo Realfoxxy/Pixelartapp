@@ -1,7 +1,7 @@
 import { createPalette } from '../core/palette';
 import { selectionFromMask } from '../core/selection';
-import { celKey, newId, type Cel, type Layer, type Sprite } from '../core/sprite';
-import type { ProjectSnapshot } from '../storage/projectFormat';
+import { celKey, newId, type Cel, type Sprite } from '../core/sprite';
+import { layersFromSnapshot, type ProjectSnapshot } from '../storage/projectFormat';
 import { DocumentSession } from './documentSession';
 
 /** Copies a document's state into a self-contained snapshot (safe to send to a worker). */
@@ -21,7 +21,29 @@ export function snapshotFromSession(doc: DocumentSession): ProjectSnapshot {
     })),
     activePalette: sprite.activePalette,
     paletteLock: sprite.paletteLock,
-    layers: sprite.layers.map((l) => ({ name: l.name, visible: l.visible, opacity: l.opacity })),
+    layers: sprite.layers.map((l) => ({
+      name: l.name,
+      type: l.type,
+      visible: l.visible,
+      locked: l.locked,
+      opacity: l.opacity,
+      blendMode: l.blendMode,
+      parent: l.parentId === null ? -1 : layerIndex.get(l.parentId)!,
+      collapsed: l.collapsed,
+      ...(l.reference
+        ? {
+            reference: {
+              x: l.reference.x,
+              y: l.reference.y,
+              scale: l.reference.scale,
+              smooth: l.reference.smooth,
+              width: l.reference.image.width,
+              height: l.reference.image.height,
+              pixels: l.reference.image.pixels.slice(),
+            },
+          }
+        : {}),
+    })),
     frames: sprite.frames.map((f) => ({ duration: f.duration })),
     cels: [...sprite.cels.values()].map((c) => ({
       layer: layerIndex.get(c.layerId)!,
@@ -49,7 +71,22 @@ export function snapshotFromSession(doc: DocumentSession): ProjectSnapshot {
  * open tab or its autosave).
  */
 export function sessionFromSnapshot(s: ProjectSnapshot, id = s.id): DocumentSession {
-  const layers: Layer[] = s.layers.map((l) => ({ id: newId('layer'), ...l }));
+  const layers = layersFromSnapshot(
+    s.layers,
+    s.layers.map(() => newId('layer')),
+  );
+  s.layers.forEach((l, i) => {
+    const r = l.reference;
+    if (r) {
+      layers[i]!.reference = {
+        image: { width: r.width, height: r.height, pixels: r.pixels },
+        x: r.x,
+        y: r.y,
+        scale: r.scale,
+        smooth: r.smooth,
+      };
+    }
+  });
   const cels = new Map<string, Cel>();
   for (const c of s.cels) {
     const layerId = layers[c.layer]!.id;

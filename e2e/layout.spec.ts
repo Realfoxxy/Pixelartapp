@@ -84,7 +84,7 @@ test.describe('customizable layout', () => {
     const ws = (await page.locator('main.workspace').boundingBox())!;
     await dragHeader(page, ts, 'color', { x: ws.x + 40, y: ws.y + ws.height / 2 });
     expect(await zoneOf(page, 'color')).toBe('left');
-    expect(await page.locator('[data-zone="right"]').count()).toBe(0);
+    expect(await zoneOf(page, 'layers')).toBe('right'); // Layers stays where it was
     await expectDrawingWorks(page, ts);
 
     const zone = page.locator('[data-zone="left"]');

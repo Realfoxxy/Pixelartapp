@@ -18,7 +18,7 @@ export const capturePalettes = (sprite: Sprite): PaletteState => ({
 const paletteBytes = (s: PaletteState) =>
   s.palettes.reduce((n, p) => n + p.colors.length * 8 + 256, 0);
 
-function applyPalettes(sprite: Sprite, s: PaletteState): void {
+export function applyPalettes(sprite: Sprite, s: PaletteState): void {
   sprite.palettes = s.palettes.map(clonePalette);
   sprite.activePalette = s.activePalette;
 }
