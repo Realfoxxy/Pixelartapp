@@ -14,6 +14,7 @@ import {
   zoomAt,
   zoomAtCenter,
 } from '../render/viewMath';
+import { compositePlan } from '../core/composite';
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { useSettings, useT } from '../state/settingsStore';
@@ -79,11 +80,8 @@ export function CanvasView() {
     let shownSelection = session.selection;
     renderer.setSelection(shownSelection.mask);
     const bindLayers = () => {
-      const cel = session.activeCel;
-      const layer = sprite.layers.find((l) => l.id === cel.layerId)!;
-      renderer.setLayers(sprite.width, sprite.height, [
-        { image: cel.image, visible: layer.visible, opacity: layer.opacity },
-      ]);
+      const plan = compositePlan(sprite, session.activeFrame, { includeReference: true });
+      renderer.setScene(sprite.width, sprite.height, plan);
     };
     bindLayers();
 
@@ -172,6 +170,7 @@ export function CanvasView() {
       setPanKey: (down) => {
         if (panCtl) panCtl.spaceDown = down;
       },
+      readComposite: () => renderer.readComposite(),
     });
 
     const previewOpts: PreviewOptions = {
@@ -347,14 +346,27 @@ export function CanvasView() {
     ro.observe(wrap);
     measure();
 
-    // Canvas Size (and later layer/frame edits) replace cels: rebuild textures and refit.
+    // Canvas Size, color modes and palette edits replace or re-render cels: rebuild textures;
+    // refit only when the size changed.
+    let shownW = sprite.width;
+    let shownH = sprite.height;
     const offStructure = session.onStructure(() => {
       activeTool?.cancel();
       activeTool = null;
       bindLayers();
+      renderer.invalidateAll();
       shownSelection = session.selection;
       renderer.setSelection(shownSelection.mask);
-      fit();
+      if (sprite.width !== shownW || sprite.height !== shownH) {
+        shownW = sprite.width;
+        shownH = sprite.height;
+        fit();
+      } else requestDraw();
+    });
+    // Layer changes (order, properties, cels): new scene, textures kept per image.
+    const offLayers = session.onLayers(() => {
+      bindLayers();
+      requestDraw();
     });
     // Selection changes (select tool, undo/redo, select all) update the outline.
     const offChange = session.onChange(() => {
@@ -455,6 +467,7 @@ export function CanvasView() {
       setViewport(null);
       offPixels();
       offStructure();
+      offLayers();
       ro.disconnect();
       if (frame) cancelAnimationFrame(frame);
       canvas.removeEventListener('pointerdown', onDown);

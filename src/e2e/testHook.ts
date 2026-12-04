@@ -1,5 +1,9 @@
 import { ACTIONS } from '../actions/registry';
+import { BLEND_MODES, blendModeCode } from '../core/blend';
+import { runPlan, type PlanItem } from '../core/composite';
 import { flattenFrame } from '../core/flatten';
+import { createImage, type PixelImage } from '../core/image';
+import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { flushAutosave, useStorageStatus } from '../state/storageStatus';
 
@@ -41,6 +45,89 @@ export interface TestHook {
   paletteLock(): boolean;
   /** Indexed mode: palette index per pixel of the active cel; else null. */
   indices(): number[] | null;
+  /** The viewport's GPU composite of the active document (packed RGBA), null if unavailable. */
+  gpuPixels(): number[] | null;
+  /**
+   * Composites fixture scenes for every blend mode (opacities, semi-transparent backdrops,
+   * groups, copy rule) on a separate GPU viewport and with the CPU compositor. Returns, per
+   * mode, the number of differing pixels (-1 = GPU unavailable).
+   */
+  compareCompositors(): Record<string, number>;
+  layerNames(): string[];
+  activeLayerName(): string;
+}
+
+/** Deterministic test image: every alpha edge case plus pseudo-random colors. */
+function fixtureImage(w: number, h: number, seed: number): PixelImage {
+  const img = createImage(w, h);
+  let s = seed;
+  const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) >>> 16) & 255;
+  const alphas = [0, 1, 127, 128, 254, 255];
+  for (let i = 0; i < img.pixels.length; i++) {
+    const a = i % 3 === 0 ? alphas[(i / 3) % alphas.length]! : rnd();
+    img.pixels[i] = ((a << 24) | (rnd() << 16) | (rnd() << 8) | rnd()) >>> 0;
+  }
+  return img;
+}
+
+function compareCompositors(): Record<string, number> {
+  const W = 48;
+  const H = 40;
+  const out: Record<string, number> = {};
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 4;
+  let vp: WebGLViewport;
+  try {
+    vp = new WebGLViewport(canvas);
+  } catch {
+    return { all: -1 };
+  }
+  const base = fixtureImage(W, H, 1);
+  const opaque = createImage(W, H);
+  opaque.pixels.set(fixtureImage(W, H, 2).pixels.map((p) => (p | 0xff000000) >>> 0));
+  const top = fixtureImage(W, H, 3);
+  const small = fixtureImage(20, 12, 4);
+  const item = (image: PixelImage, mode: number, opacity: number, copy = false, x = 0, y = 0) =>
+    ({ kind: 'image', image, x, y, opacity, mode, copy }) as PlanItem;
+  for (const name of BLEND_MODES) {
+    const m = blendModeCode(name);
+    const plan: PlanItem[] = [
+      item(opaque, 0, 255, true),
+      item(top, m, 255),
+      item(base, m, 200),
+      {
+        kind: 'group',
+        items: [item(base, 0, 255, true), item(top, m, 77), item(small, m, 255, false, 9, 17)],
+        opacity: 180,
+        mode: m,
+        copy: false,
+      },
+      item(top, m, 128, false),
+    ];
+    // Semi-transparent backdrop variant: starts from `base` instead of an opaque layer.
+    const plans = [plan, [item(base, 0, 255, true), ...plan.slice(1)]];
+    let diff = 0;
+    for (const p of plans) {
+      vp.setScene(W, H, p);
+      const gpu = vp.readComposite();
+      if (!gpu) return { all: -1 };
+      const cpu = new Uint8Array(W * H * 4);
+      runPlan(p, { x: 0, y: 0, w: W, h: H }, cpu);
+      for (let i = 0; i < cpu.length; i += 4) {
+        if (
+          cpu[i] !== gpu[i] ||
+          cpu[i + 1] !== gpu[i + 1] ||
+          cpu[i + 2] !== gpu[i + 2] ||
+          cpu[i + 3] !== gpu[i + 3]
+        )
+          diff++;
+      }
+    }
+    out[name] = diff;
+  }
+  vp.dispose();
+  return out;
 }
 
 export function installTestHook(): void {
@@ -73,6 +160,13 @@ export function installTestHook(): void {
       const idx = s().activeCel.image.indices;
       return idx ? Array.from(idx) : null;
     },
+    gpuPixels: () => {
+      const b = useEditor.getState().viewport?.readComposite();
+      return b ? Array.from(new Uint32Array(b.buffer, b.byteOffset, b.length >> 2)) : null;
+    },
+    compareCompositors,
+    layerNames: () => s().sprite.layers.map((l) => l.name),
+    activeLayerName: () => s().activeLayer.name,
   };
   (window as unknown as { __pixelpad: TestHook }).__pixelpad = hook;
 }

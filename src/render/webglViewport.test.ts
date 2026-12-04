@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { packRgba } from '../core/color';
-import { bytesOf, createImage } from '../core/image';
+import type { PlanItem } from '../core/composite';
+import { bytesOf, createImage, type PixelImage } from '../core/image';
 import { WebGLViewport, type CanvasLike } from './webglViewport';
 
 /** Minimal fake WebGL2 context: records calls, emulates texture storage per texture object. */
@@ -108,11 +109,29 @@ function createFakeGL() {
     'activeTexture',
     'getShaderInfoLog',
     'getProgramInfoLog',
+    'createFramebuffer',
+    'bindFramebuffer',
+    'framebufferTexture2D',
+    'deleteFramebuffer',
+    'clearBufferuiv',
+    'blitFramebuffer',
+    'scissor',
+    'readPixels',
   ]) {
     gl[name] ??= () => ({});
   }
   return gl as typeof gl & { calls: typeof calls; textures: typeof textures; store: typeof store };
 }
+
+const layer = (image: PixelImage, copy = true): PlanItem => ({
+  kind: 'image',
+  image,
+  x: 0,
+  y: 0,
+  opacity: 255,
+  mode: 0,
+  copy,
+});
 
 function createFakeCanvas(gl: unknown) {
   const listeners = new Map<string, (e: Event) => void>();
@@ -148,7 +167,7 @@ describe('WebGLViewport', () => {
     const gl = createFakeGL();
     const vp = new WebGLViewport(createFakeCanvas(gl));
     const img = createImage(16, 16);
-    vp.setLayers(16, 16, [{ image: img, visible: true, opacity: 255 }]);
+    vp.setScene(16, 16, [layer(img)]);
     img.pixels[3 * 16 + 4] = packRgba(1, 2, 3, 4);
     vp.invalidate(img, { x: 4, y: 3, w: 2, h: 1 });
     gl.calls.length = 0;
@@ -163,11 +182,11 @@ describe('WebGLViewport', () => {
     const gl = createFakeGL();
     const canvas = createFakeCanvas(gl);
     const vp = new WebGLViewport(canvas);
-    vp.setLayers(8, 8, [{ image: createImage(8, 8), visible: true, opacity: 255 }]);
+    vp.setScene(8, 8, [layer(createImage(8, 8))]);
     const count = (name: string) => gl.calls.filter((c) => c.name === name).length;
     vp.draw();
-    expect(count('createProgram')).toBe(1);
-    expect(count('drawArrays')).toBe(3); // background, layer, overlay
+    expect(count('createProgram')).toBe(2); // display + compositing
+    expect(count('drawArrays')).toBe(4); // composite pass, background, composite, overlay
     const mask = new Uint8Array(64);
     mask[9] = 1;
     vp.setSelection(mask);
@@ -185,7 +204,7 @@ describe('WebGLViewport', () => {
     gl.calls.length = 0;
     vp.draw();
     expect(count('texImage2D')).toBe(1);
-    expect(count('drawArrays')).toBe(4);
+    expect(count('drawArrays')).toBe(5); // + the recomposite
     vp.setSelection(null);
     gl.calls.length = 0;
     vp.draw();
@@ -198,7 +217,16 @@ describe('WebGLViewport', () => {
     const vp = new WebGLViewport(canvas);
     const img = createImage(8, 8);
     img.pixels.fill(packRgba(10, 20, 30, 128));
-    vp.setLayers(8, 8, [{ image: img, visible: true, opacity: 255 }]);
+    const img2 = createImage(4, 4);
+    img2.pixels.fill(packRgba(1, 2, 3, 4));
+    const group: PlanItem = {
+      kind: 'group',
+      items: [layer(img2)],
+      opacity: 99,
+      mode: 3,
+      copy: false,
+    };
+    vp.setScene(8, 8, [layer(img), group]);
     let restored = 0;
     vp.onRestored = () => restored++;
 
@@ -217,9 +245,59 @@ describe('WebGLViewport', () => {
     expect(vp.isContextLost).toBe(false);
     expect(restored).toBe(1);
     vp.draw();
+    // Every layer texture is rebuilt from its typed array (+ 5 targets: 2 depths x 2 + result).
     const tex = [...gl.textures.values()];
-    expect(tex).toHaveLength(1);
+    expect(tex).toHaveLength(7);
     expect(tex[0]).toEqual(bytesOf(img));
+    expect(tex[1]).toEqual(bytesOf(img2));
     expect(gl.calls.some((c) => c.name === 'drawArrays')).toBe(true);
+  });
+
+  it('keeps textures per image across scene changes, frees unused ones, recomposites dirty rects', () => {
+    const gl = createFakeGL();
+    const vp = new WebGLViewport(createFakeCanvas(gl));
+    const a = createImage(8, 8);
+    const b = createImage(8, 8);
+    vp.setScene(8, 8, [layer(a), layer(b, false)]);
+    vp.draw();
+    const uploads = () => gl.calls.filter((c) => c.name === 'texSubImage2D').length;
+    const scissors: unknown[] = [];
+    (gl as Record<string, unknown>).scissor = (...args: unknown[]) => scissors.push(args);
+    gl.calls.length = 0;
+    // A layer property change: same images, nothing re-uploaded, everything recomposited.
+    vp.setScene(8, 8, [layer(a), { ...layer(b, false), opacity: 10 }]);
+    vp.draw();
+    expect(uploads()).toBe(0);
+    expect(scissors).toEqual([[0, 0, 8, 8]]);
+    // A stroke on b: only its rect is uploaded and recomposited.
+    vp.invalidate(b, { x: 2, y: 3, w: 1, h: 2 });
+    gl.calls.length = 0;
+    vp.draw();
+    expect(uploads()).toBe(1);
+    expect(scissors.at(-1)).toEqual([2, 3, 1, 2]);
+    // Nothing changed: pan/zoom redraws without compositing.
+    gl.calls.length = 0;
+    vp.draw();
+    expect(gl.calls.filter((c) => c.name === 'drawArrays')).toHaveLength(3);
+    // Deleting a layer frees its texture.
+    let deleted = 0;
+    (gl as Record<string, unknown>).deleteTexture = () => deleted++;
+    vp.setScene(8, 8, [layer(a)]);
+    expect(deleted).toBe(1);
+  });
+
+  it('draws reference layers between composited segments (view only)', () => {
+    const gl = createFakeGL();
+    const vp = new WebGLViewport(createFakeCanvas(gl));
+    const ref = { image: createImage(2, 2), x: 1, y: 1, scale: 2, smooth: true };
+    vp.setScene(8, 8, [
+      layer(createImage(8, 8)),
+      { kind: 'ref', ref, opacity: 128, layerId: 'r' },
+      layer(createImage(8, 8)),
+    ]);
+    gl.calls.length = 0;
+    vp.draw();
+    // 2 composite passes, background, segment, reference, segment, overlay
+    expect(gl.calls.filter((c) => c.name === 'drawArrays')).toHaveLength(7);
   });
 });
