@@ -16,7 +16,6 @@ import {
   DragHandleIcon,
   EyeIcon,
   EyeOffIcon,
-  FolderIcon,
   LockIcon,
   MoreIcon,
   UnlockIcon,
@@ -326,7 +325,7 @@ export function LayersPanel() {
               className={`layer-row${l.id === active.id ? ' active' : ''}${tg ? ` drop-${tg}` : ''}${
                 drag?.id === l.id ? ' dragged' : ''
               }`}
-              style={{ paddingInlineStart: 4 + depth * 14 }}
+              style={{ paddingInlineStart: 2 + depth * 12 }}
               onClick={() => select(l)}
               onDoubleClick={() => {
                 select(l);
@@ -344,6 +343,9 @@ export function LayersPanel() {
                 onPointerCancel={() => setDrag(null)}
               >
                 <DragHandleIcon />
+                {l.type !== 'group' && (
+                  <span className="layer-thumb">{image ? <LayerThumb image={image} /> : null}</span>
+                )}
               </span>
               {l.type === 'group' ? (
                 <button
@@ -359,9 +361,6 @@ export function LayersPanel() {
                   <ChevronDownIcon />
                 </button>
               ) : null}
-              <span className="layer-thumb">
-                {l.type === 'group' ? <FolderIcon /> : image ? <LayerThumb image={image} /> : null}
-              </span>
               <span className={`layer-name${dim ? ' dim' : ''}`}>
                 <span className="layer-title">{l.name}</span>
                 {l.type !== 'normal' && (

@@ -1508,15 +1508,18 @@ select {
 .layer-handle {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 2px;
   flex: none;
-  width: 32px;
+  min-width: var(--touch);
   height: var(--touch);
   color: var(--text-dim);
   cursor: grab;
   touch-action: none;
 }
 .layer-handle.disabled {
+  cursor: default;
+}
+.layer-handle.disabled > svg {
   visibility: hidden;
 }
 .layer-handle svg,
