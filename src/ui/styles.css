@@ -1582,3 +1582,25 @@ select {
 :root[data-theme='classic'] .ref-image {
   background: var(--field);
 }
+
+/* Toast: short notice at the bottom (e.g. drawing on a locked layer). Theme tokens only. */
+.toast-host {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 50;
+}
+.toast {
+  max-width: min(90vw, 420px);
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+  font-size: 14px;
+}

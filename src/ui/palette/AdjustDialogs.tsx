@@ -3,7 +3,8 @@ import { CURVE_CHANNELS, curveLut, type Adjustment, type CurveChannel } from '..
 import type { Rgba } from '../../core/color';
 import { CelPreview } from '../../state/colorOps';
 import { useEditor } from '../../state/editorStore';
-import { useT } from '../../state/settingsStore';
+import { useSettings, useT } from '../../state/settingsStore';
+import { ScopeField } from './ScopeField';
 import { SwatchCanvas } from '../color/ColorCanvases';
 import { HexField } from '../color/ColorPicker';
 import { Dialog } from '../Dialog';
@@ -14,21 +15,27 @@ export type AdjustKind = 'replace' | 'hsl' | 'brightnessContrast' | 'curve';
  * Live preview on the active cel (selection only, if any): every parameter change recomputes
  * from the original pixels (once per frame); OK records one undo step, Cancel restores.
  */
-function usePreview(label: string, adj: Adjustment): { commit: () => void; cancel: () => void } {
+function usePreview(
+  label: string,
+  adj: Adjustment,
+): { commit: () => void; cancel: () => void; layerCount: number } {
   const doc = useEditor((s) => s.session);
+  const scope = useSettings((s) => s.toolOptions.colorScope);
+  const [layerCount, setLayerCount] = useState(1);
   const preview = useRef<CelPreview | null>(null);
   const frame = useRef(0);
   const latest = useRef(adj);
   useEffect(() => {
-    const p = new CelPreview(doc, label);
+    const p = new CelPreview(doc, label, scope);
     preview.current = p;
+    setLayerCount(p.layerCount);
     p.update(latest.current);
     return () => {
       cancelAnimationFrame(frame.current);
       p.cancel(); // no-op after commit
       preview.current = null;
     };
-  }, [doc, label]);
+  }, [doc, label, scope]);
   const key = JSON.stringify(adj);
   useEffect(() => {
     latest.current = adj;
@@ -45,6 +52,7 @@ function usePreview(label: string, adj: Adjustment): { commit: () => void; cance
       p.commit();
     },
     cancel: () => preview.current?.cancel(),
+    layerCount,
   };
 }
 
@@ -254,7 +262,7 @@ export function AdjustDialog({ kind, onClose }: { kind: AdjustKind; onClose: () 
           ? { kind, brightness, contrast }
           : { kind, channel, points };
   const title = t(TITLES[kind]).replace(/…$/, '');
-  const { commit, cancel } = usePreview(title, adj);
+  const { commit, cancel, layerCount } = usePreview(title, adj);
   const ok = () => {
     commit();
     onClose();
@@ -267,6 +275,8 @@ export function AdjustDialog({ kind, onClose }: { kind: AdjustKind; onClose: () 
     <Dialog title={title} onClose={close} onConfirm={ok}>
       <div className="dialog-stack">
         <p className="hint">{t('adjust.scope')}</p>
+        <ScopeField />
+        {layerCount === 0 && <p className="hint">{t('scope.locked')}</p>}
         {kind === 'replace' && (
           <>
             <ColorField label={t('adjust.from')} color={from} onChange={setFrom} />

@@ -31,6 +31,7 @@ import { PaletteLibraryDialog } from './palette/PaletteLibraryDialog';
 import { deleteActivePalette } from './palette/paletteActions';
 import { useEditor } from '../state/editorStore';
 import { useShortcuts } from './useShortcuts';
+import { Toast } from './Toast';
 import { useSettings, useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
 
@@ -64,6 +65,7 @@ export function App() {
       <DockLayout>
         <CanvasView />
       </DockLayout>
+      <Toast />
       {dialog === 'resetLayout' && (
         <ConfirmDialog
           title={t('layout.reset')}

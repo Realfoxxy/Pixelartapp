@@ -27,6 +27,16 @@ import {
 } from '../core/sprite';
 import type { Conform } from '../commands/strokeRecorder';
 
+/** Background layers are opaque: alpha 255 for every pixel in `rect`. */
+function forceOpaque(image: PixelImage, rect: Rect): void {
+  const { width, pixels } = image;
+  for (let y = rect.y; y < rect.y + rect.h; y++) {
+    for (let i = y * width + rect.x, end = i + rect.w; i < end; i++) {
+      pixels[i] = (pixels[i]! | 0xff000000) >>> 0;
+    }
+  }
+}
+
 /** Random id (UUID v4 where available). */
 export function newDocumentId(): string {
   const c = globalThis.crypto;
@@ -144,8 +154,20 @@ export class DocumentSession {
     return c >>> 0;
   }
 
-  /** Color-mode rule for painted pixels (undefined in RGBA mode). */
+  /**
+   * Rule for painted pixels: the color mode (undefined in RGBA mode), and on a background layer
+   * every painted pixel is made opaque.
+   */
   get conform(): Conform | undefined {
+    const base = this.modeConform;
+    if (this.activeLayer.type !== 'background') return base;
+    return (image, rect) => {
+      forceOpaque(image, rect);
+      base?.(image, rect);
+    };
+  }
+
+  private get modeConform(): Conform | undefined {
     const mode = this.sprite.colorMode;
     if (mode === 'grayscale') return (image, rect) => void conformGray(image, rect);
     if (mode === 'indexed') {
@@ -220,6 +242,8 @@ export class DocumentSession {
     if (cmd.structural) for (const fn of this.structureListeners) fn();
     if (cmd.layers) for (const fn of this.layersListeners) fn();
     if (cmd.dirty) this.emitPixels(cmd.dirty.image as PixelImage, cmd.dirty.rect);
+    if (cmd.dirtyList)
+      for (const d of cmd.dirtyList) this.emitPixels(d.image as PixelImage, d.rect);
     this.emitChange();
   }
 

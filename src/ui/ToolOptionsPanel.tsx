@@ -412,6 +412,7 @@ export function ToolOptionsPanel() {
             items={[
               { value: 'layer', label: t('sample.layer') },
               { value: 'merged', label: t('sample.merged') },
+              { value: 'reference', label: t('sample.reference') },
             ]}
             onChange={(v) => set({ eyedropperSample: v })}
           />
