@@ -12,7 +12,8 @@ async function touchStroke(page: Page, ts: Touchscreen, a: [number, number], b: 
   await ts.start(p);
   await ts.drag([p], [q], 6);
   await ts.end();
-  await page.waitForTimeout(50);
+  // Let the gesture recognizer settle: under load a quick tap after a stroke gets no click.
+  await page.waitForTimeout(700);
 }
 
 /**
@@ -20,7 +21,7 @@ async function touchStroke(page: Page, ts: Touchscreen, a: [number, number], b: 
  * click for a tap that follows the previous one within its double-tap window: pause first.
  */
 async function tap(ts: Touchscreen, el: Locator) {
-  await el.scrollIntoViewIfNeeded();
+  await el.evaluate((e) => e.scrollIntoView({ block: 'center' })); // fully inside the panel
   await el.page().waitForTimeout(350);
   const b = (await el.boundingBox())!;
   await ts.tap([{ x: b.x + b.width / 2, y: b.y + b.height / 2 }]);
@@ -57,7 +58,7 @@ test('layers by touch: add, rename, draw on the active layer only, hide, lock, o
   // Hidden: drawing is refused with a toast.
   const undo0 = await hook(page, (h) => h.undoCount());
   await tap(ts, row(page, 'Ink').getByRole('button', { name: /^Hide layer/ }));
-  expect((await hook(page, (h) => h.layers()))[1]!.visible).toBe(false);
+  await expect.poll(() => hook(page, (h) => h.layers()[1]!.visible)).toBe(false);
   await touchStroke(page, ts, [2, 8], [12, 8]);
   await expect(page.locator('.toast')).toHaveText('This layer is hidden');
   expect(await hook(page, (h) => h.undoCount())).toBe(undo0 + 1); // only the hide step

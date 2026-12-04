@@ -54,6 +54,8 @@ const swatch = (page: Page, name: string) =>
 
 test('color picker shows exact colors under forced dark mode', async ({ page }) => {
   await openApp(page);
+  // The whole picker must be on screen: collapse the Layers panel below it.
+  await page.getByRole('button', { name: 'Collapse Layers' }).click();
   // Default primary is opaque black: hue 0, thumb in the bottom-left corner.
   const sv = await bounds(svCanvas(page));
   let px = await snapshot(page);

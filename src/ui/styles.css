@@ -1410,8 +1410,8 @@ select {
    Color panel it keeps a usable height (the Color panel's sections scroll instead). */
 .zone-left .zone-panels .panel[data-panel='layers'],
 .zone-right .zone-panels .panel[data-panel='layers'] {
-  flex: 1.4 1 0;
-  min-height: min(380px, 60%);
+  flex: 1 1 0;
+  min-height: min(300px, 45%);
 }
 .layers-panel {
   display: flex;
