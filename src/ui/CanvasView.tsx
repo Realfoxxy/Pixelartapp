@@ -193,6 +193,7 @@ export function CanvasView() {
         if (panCtl) panCtl.spaceDown = down;
       },
       readComposite: () => renderer.readComposite(),
+      compositePasses: () => renderer.compositePasses,
     });
 
     const previewOpts: PreviewOptions = {

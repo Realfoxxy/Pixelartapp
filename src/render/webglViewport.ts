@@ -637,6 +637,9 @@ export class WebGLViewport {
     return this.pingPong[depth]!;
   }
 
+  /** Composite passes run so far (tests: pan/zoom must reuse the cached composite). */
+  compositePasses = 0;
+
   /** Uploads dirty images and recomposites the dirty rect of every segment. */
   private composite(): void {
     for (const t of this.images.values()) this.uploadDirty(t);
@@ -647,6 +650,7 @@ export class WebGLViewport {
     const h = Math.min(this.spriteH, r.y + r.h) - y;
     r.x = r.y = r.w = r.h = 0;
     if (w <= 0 || h <= 0 || !this.comp || !this.cu) return;
+    this.compositePasses++;
     const gl = this.gl;
     gl.disable(gl.BLEND);
     gl.enable(gl.SCISSOR_TEST);

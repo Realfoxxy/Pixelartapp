@@ -119,6 +119,8 @@ test('20 layers at 512x512: GPU composite equals the export; pan/zoom stays fast
   }
   await page.locator('.layer-blend select').selectOption('multiply');
   // Pan/zoom: 30 zoom steps redraw without recompositing (cached composite).
+  const passes = await hook(page, (h) => h.compositePasses());
+  expect(passes).toBeGreaterThan(0);
   const ms = await page.evaluate(async () => {
     const canvas = document.querySelector<HTMLCanvasElement>('canvas.canvas')!;
     const r = canvas.getBoundingClientRect();
@@ -138,7 +140,11 @@ test('20 layers at 512x512: GPU composite equals the export; pan/zoom stays fast
     return (performance.now() - t0) / 30;
   });
   console.log(`avg frame during zoom: ${ms.toFixed(1)} ms`);
-  expect(ms).toBeLessThan(100); // software GL in CI; a real tablet is far faster
+  // The real check: zooming reused the cached composite (no composite pass at all). Wall-clock
+  // time on a shared CI runner with software GL varies too much (86-164 ms seen for the same
+  // build) to be the gate; the bound below only catches a gross regression.
+  expect(await hook(page, (h) => h.compositePasses())).toBe(passes);
+  expect(ms).toBeLessThan(400);
   const flat = await hook(page, (h) => h.flatPixels());
   expect(await hook(page, (h) => h.gpuPixels())).toEqual(flat);
   expect(errors).toEqual([]);

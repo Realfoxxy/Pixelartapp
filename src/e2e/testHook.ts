@@ -53,6 +53,8 @@ export interface TestHook {
   indices(): number[] | null;
   /** The viewport's GPU composite of the active document (packed RGBA), null if unavailable. */
   gpuPixels(): number[] | null;
+  /** Composite passes the viewport has run (-1 = no viewport). */
+  compositePasses(): number;
   /**
    * Composites fixture scenes for every blend mode (opacities, semi-transparent backdrops,
    * groups, copy rule) on a separate GPU viewport and with the CPU compositor. Returns, per
@@ -185,6 +187,7 @@ export function installTestHook(): void {
       const b = useEditor.getState().viewport?.readComposite();
       return b ? Array.from(new Uint32Array(b.buffer, b.byteOffset, b.length >> 2)) : null;
     },
+    compositePasses: () => useEditor.getState().viewport?.compositePasses() ?? -1,
     compareCompositors,
     layerNames: () => s().sprite.layers.map((l) => l.name),
     layers: () =>

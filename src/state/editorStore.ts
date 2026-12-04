@@ -16,6 +16,8 @@ export interface ViewportApi {
   setPanKey(down: boolean): void;
   /** The GPU composite of the shown frame (RGBA8, top row first); null if unavailable. */
   readComposite(): Uint8Array | null;
+  /** Composite passes the viewport has run (cached composite check). */
+  compositePasses(): number;
 }
 
 interface EditorState {
