@@ -98,6 +98,25 @@ export function formatShortcut(sc: Shortcut, mac: boolean): string {
   return parts.join(mac ? '' : '+');
 }
 
+/**
+ * A mouse-wheel gesture over the canvas (handled by the canvas view, not the keyboard handler;
+ * listed in tooltips and the shortcuts dialog). A trackpad pinch arrives as mod + wheel.
+ */
+export interface WheelGesture {
+  dir: 'up' | 'down';
+  mod?: boolean;
+  alt?: boolean;
+}
+
+/** e.g. "Alt+Wheel up" (or "⌥Wheel up" on macOS); `dirLabel` is the translated direction. */
+export function formatWheel(w: WheelGesture, mac: boolean, dirLabel: string): string {
+  const parts: string[] = [];
+  if (w.mod) parts.push(mac ? '⌘' : 'Ctrl');
+  if (w.alt) parts.push(mac ? '⌥' : 'Alt');
+  parts.push(dirLabel);
+  return parts.join(mac ? '' : '+');
+}
+
 /** US-layout physical key + Shift for the characters used in shortcuts (conflict checks only). */
 const US_CHARS: Record<string, { code: string; shift: boolean }> = {
   '=': { code: 'Equal', shift: false },

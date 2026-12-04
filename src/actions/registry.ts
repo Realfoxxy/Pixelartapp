@@ -62,7 +62,7 @@ import { togglePanels, useLayoutUi } from '../ui/layout/layoutStore';
 import * as pal from '../ui/palette/paletteActions';
 import { clearSwatchSelection } from '../ui/palette/paletteUiStore';
 import { adjustActiveCel } from '../state/colorOps';
-import type { Shortcut } from './shortcut';
+import type { Shortcut, WheelGesture } from './shortcut';
 
 /**
  * ACTION REGISTRY: every user action is defined once here. Toolbar buttons, keyboard shortcuts,
@@ -107,6 +107,8 @@ export interface ActionDef {
   yieldToControl?: 'keyboard' | 'any';
   /** Auto-repeat of a held key runs it again. */
   repeat?: boolean;
+  /** Wheel gestures over the canvas that do the same (handled in CanvasView, documented here). */
+  wheel?: readonly WheelGesture[];
 }
 
 export type ActionId =
@@ -303,6 +305,7 @@ const DEFS: Defs = {
     label: 'brush.bigger',
     icon: PlusIcon,
     shortcuts: [c('BracketRight')],
+    wheel: [{ dir: 'up', alt: true }],
     repeat: true,
     run: () => ed().stepBrushSize(1),
   },
@@ -311,6 +314,7 @@ const DEFS: Defs = {
     label: 'brush.smaller',
     icon: MinusIcon,
     shortcuts: [c('BracketLeft')],
+    wheel: [{ dir: 'down', alt: true }],
     repeat: true,
     run: () => ed().stepBrushSize(-1),
   },
@@ -610,6 +614,7 @@ const DEFS: Defs = {
     label: 'view.zoomIn',
     icon: ZoomInIcon,
     shortcuts: [k('+', { shift: 'any' }), k('=', { shift: 'any' }), c('NumpadAdd')],
+    wheel: [{ dir: 'up' }, { dir: 'up', mod: true }],
     repeat: true,
     enabled: hasViewport,
     run: () => viewport()?.zoomStep(1),
@@ -619,6 +624,7 @@ const DEFS: Defs = {
     label: 'view.zoomOut',
     icon: ZoomOutIcon,
     shortcuts: [k('-'), c('NumpadSubtract')],
+    wheel: [{ dir: 'down' }, { dir: 'down', mod: true }],
     repeat: true,
     enabled: hasViewport,
     run: () => viewport()?.zoomStep(-1),

@@ -20,7 +20,7 @@ export interface Brush {
   readonly offset: number;
 }
 
-/** One brush-size step (buttons, [ ] keys, Ctrl+wheel): rounds and clamps to 1–64. */
+/** One brush-size step (buttons, [ ] keys, Alt+wheel): rounds and clamps to 1–64. */
 export function stepBrushSize(size: number, delta: number): number {
   return clampBrushSize(size + delta);
 }

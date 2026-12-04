@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { getAction, isActionEnabled, runAction, type ActionId } from '../actions/registry';
-import { formatShortcut } from '../actions/shortcut';
+import { formatShortcut, formatWheel } from '../actions/shortcut';
 import type { StringKey } from '../i18n';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useT } from '../state/settingsStore';
@@ -9,12 +9,20 @@ import { useAppUi } from './appUiStore';
 export const isMac = (): boolean =>
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 
-/** Tooltip text: "Label (Shortcut)". */
+/** Tooltip text: "Label (Shortcut / Wheel gesture)", first of each. */
 export function actionTitle(t: (k: StringKey) => string, id: ActionId): string {
   const a = getAction(id);
   const label = t(a.label);
+  const mac = isMac();
   const sc = a.shortcuts[0];
-  return sc ? `${label} (${formatShortcut(sc, isMac())})` : label;
+  const w = a.wheel?.[0];
+  const keys = [
+    ...(sc ? [formatShortcut(sc, mac)] : []),
+    ...(w
+      ? [formatWheel(w, mac, t(w.dir === 'up' ? 'shortcuts.wheelUp' : 'shortcuts.wheelDown'))]
+      : []),
+  ];
+  return keys.length > 0 ? `${label} (${keys.join(' / ')})` : label;
 }
 
 /** Re-renders when anything an action's enabled() reads may have changed. */

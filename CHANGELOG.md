@@ -2,6 +2,23 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-04
+
+Step 0.4.1: trackpad pinch zooms again.
+
+### Changed
+- Ctrl/Cmd + wheel over the canvas zooms (centered on the cursor), like a plain wheel. Browsers
+  send a laptop trackpad pinch as Ctrl+wheel, so pinching zooms again instead of changing the
+  brush size. Small pinch deltas add up to whole zoom steps (zoom stays integer); one mouse-wheel
+  notch is still one step in pixel, line and page delta modes.
+- Brush size moved to Alt + wheel (1 per notch, the same step as the buttons and [ ]). While Alt
+  shows the temporary eyedropper, Alt+wheel resizes the tool active before Alt, never picks a
+  color, and releasing Alt after it never focuses the browser menu bar.
+- Zoom and brush-size tooltips and the Keyboard shortcuts dialog list the wheel gestures (tr/en).
+
+### Fixed
+- Laptop trackpad pinch changed the brush size instead of zooming (since 0.2.6).
+
 ## [0.4.0] - 2026-12-04
 
 Phase 3: color and palettes.
