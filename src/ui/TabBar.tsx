@@ -5,8 +5,11 @@ import { useAppUi } from './appUiStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CloseIcon } from './icons';
 
-/** One tab per open document. Closing a non-blank sprite asks first. */
-export function TabBar() {
+/**
+ * One tab per open document. Closing a non-blank sprite asks first. `inline`: inside the top
+ * bar (landscape), which saves a whole row of canvas height.
+ */
+export function TabBar({ inline = false }: { inline?: boolean }) {
   const t = useT();
   const docs = useDocuments();
   const activate = useEditor((s) => s.activateDocument);
@@ -18,7 +21,7 @@ export function TabBar() {
   useSessionRevision(active); // size label follows Canvas Size / undo
 
   return (
-    <nav className="tabbar" aria-label={t('tabs.label')}>
+    <nav className={`tabbar${inline ? ' inline' : ''}`} aria-label={t('tabs.label')}>
       <div className="tabs" role="tablist">
         {docs.documents.map((doc) => (
           <Tab

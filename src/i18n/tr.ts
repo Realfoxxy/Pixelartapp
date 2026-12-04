@@ -232,6 +232,7 @@ export const tr: Record<StringKey, string> = {
   'brush.line': 'Çizgi fırça',
   'brush.angle': 'Açı',
   'ink.title': 'Mürekkep',
+  'options.more': 'Diğer seçenekler',
   'ink.simple': 'Basit',
   'ink.alpha': 'Alfa birleştirme',
   'ink.lockAlpha': 'Alfayı kilitle',

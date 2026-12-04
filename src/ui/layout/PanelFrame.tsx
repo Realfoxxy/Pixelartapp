@@ -1,10 +1,11 @@
-import { createContext, useContext, useRef, type CSSProperties } from 'react';
+import { createContext, useContext, useMemo, useRef, type CSSProperties } from 'react';
 import { useT } from '../../state/settingsStore';
 import { ChevronDownIcon, CloseIcon, ResizeCornerIcon } from '../icons';
 import type { PanelDragController } from './dragController';
 import { dispatchLayout, useLayoutUi } from './layoutStore';
 import { MoveMenu } from './MoveMenu';
 import { PanelBoundary } from './PanelBoundary';
+import { PlacementContext } from './placement';
 import { PANEL_VIEWS } from './panels';
 import { PANELS, type PanelId, type ZoneId } from './registry';
 
@@ -22,12 +23,15 @@ export function PanelFrame({
   style,
   autoCollapsed = false,
   zone,
+  alone = false,
 }: {
   id: PanelId;
   variant: PanelVariant;
   style?: CSSProperties;
   /** Zone of a docked panel. */
   zone?: ZoneId;
+  /** The only panel shown in its zone. */
+  alone?: boolean;
   /** Overlay of a panel collapsed only for lack of space (it cannot be pinned open). */
   autoCollapsed?: boolean;
 }) {
@@ -42,6 +46,7 @@ export function PanelFrame({
   // Bars without a title row: the tools column/row and anything in the top bar zone. Their
   // handle (collapse; in Edit layout: drag + Move to) sits at the end of the bar.
   const bare = variant === 'docked' && (zone === 'top' || id === 'tools');
+  const placement = useMemo(() => ({ variant, zone: zone ?? null, alone }), [variant, zone, alone]);
 
   const dragHandlers = movable
     ? {
@@ -71,7 +76,9 @@ export function PanelFrame({
       >
         <div className="panel-body">
           <PanelBoundary message={t('panel.error', { panel: title })} retry={t('panel.retry')}>
-            <Content />
+            <PlacementContext.Provider value={placement}>
+              <Content />
+            </PlacementContext.Provider>
           </PanelBoundary>
         </div>
         <div
@@ -133,7 +140,9 @@ export function PanelFrame({
         </span>
         {Header && (
           <span className="panel-header-extra">
-            <Header />
+            <PlacementContext.Provider value={placement}>
+              <Header />
+            </PlacementContext.Provider>
           </span>
         )}
         {editing && <MoveMenu id={id} title={title} />}
@@ -178,7 +187,9 @@ export function PanelFrame({
       </div>
       <div className="panel-body">
         <PanelBoundary message={t('panel.error', { panel: title })} retry={t('panel.retry')}>
-          <Content />
+          <PlacementContext.Provider value={placement}>
+            <Content />
+          </PlacementContext.Provider>
         </PanelBoundary>
       </div>
       {variant === 'floating' && editing && <FloatResizeHandle id={id} title={title} panel={ref} />}

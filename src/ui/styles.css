@@ -1242,7 +1242,7 @@ select {
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
-.strip {
+.swatch-strip {
   position: relative;
   display: block;
   height: 24px;
@@ -1251,7 +1251,7 @@ select {
   border-radius: 4px;
   overflow: hidden;
 }
-.strip.tall {
+.swatch-strip.tall {
   height: var(--touch);
 }
 .dialog.wide {
@@ -1303,7 +1303,7 @@ select {
   border-radius: 8px;
   background: var(--panel-2);
 }
-.library-item .strip {
+.library-item .swatch-strip {
   grid-column: 2 / 4;
 }
 .library-name {
@@ -1748,6 +1748,133 @@ select {
   padding: 2px;
 }
 
+/* Tool options as a one-row bar (top/bottom zone): what does not fit goes to More. */
+.tool-options.bar {
+  position: relative;
+  flex-wrap: nowrap;
+  height: 100%;
+  gap: 8px;
+  padding: 2px 4px 2px 8px;
+  overflow: hidden;
+}
+.opt-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.tool-options.bar .opt-group {
+  flex-wrap: nowrap;
+}
+.opt-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 8px;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.opt-value {
+  min-width: 52px;
+  padding: 0 6px;
+}
+.opt-more.has-more {
+  border-color: var(--border);
+}
+.popover {
+  position: fixed;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(440px, calc(100vw - 8px));
+  max-height: calc(100dvh - 8px);
+  padding: 8px;
+  overflow: auto;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+}
+.opt-more-menu .opt-item {
+  flex-wrap: wrap;
+}
+.preset-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(var(--touch), 1fr));
+  gap: 4px;
+  width: 260px;
+}
+.preset-chips .btn {
+  padding: 0;
+  border-color: var(--border);
+}
+.opt-range.wide {
+  width: 100%;
+}
+
+.tabbar.inline {
+  flex: 1 1 auto;
+  min-width: 96px;
+  margin: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tabbar.inline .tabs {
+  min-width: 0;
+}
+
+/* Layers in the bottom dock: controls in the header row, rows in a fixed left column (Phase 5
+   adds the frame cells to its right: rows = layers, columns = frames). */
+.layer-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.panel-header-extra .layer-controls {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.panel-header-extra .layer-props {
+  flex-wrap: nowrap;
+}
+.panel-header-extra .layer-props .layer-opacity {
+  flex: 0 1 240px;
+}
+.panel-header-extra .layer-props .layer-opacity span {
+  min-width: 0;
+}
+.panel-header-extra .layer-props .layer-blend {
+  flex: 0 1 160px;
+}
+.layers-panel.bar {
+  height: 100%;
+  padding: 2px 0;
+}
+.layers-panel.bar .layer-list {
+  width: 360px;
+  max-width: 100%;
+  min-height: 100%;
+  padding-inline-end: 2px;
+  border-right: 1px solid var(--border);
+}
+
+.touch-tooltip {
+  position: fixed;
+  z-index: 30;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.85rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 /* ===== Classic theme (Settings → Theme): grey and beige, bevelled, no blue anywhere.
    UI chrome only. The canvas, checkerboard, pixel colours and colour swatches are drawn on
    <canvas> elements and are never themed. Every colour below is a token, checked for WCAG AA
@@ -1812,6 +1939,7 @@ select {
 }
 :root[data-theme='classic'] .dialog,
 :root[data-theme='classic'] .menu,
+:root[data-theme='classic'] .popover,
 :root[data-theme='classic'] .banner,
 :root[data-theme='classic'] .panel-floating,
 :root[data-theme='classic'] .panel-overlay {

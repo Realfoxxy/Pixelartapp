@@ -4,7 +4,7 @@ import { SwatchCanvas } from '../color/ColorCanvases';
 import { LayersIcon, PaletteIcon, PencilIcon, SettingsIcon } from '../icons';
 import { ColorChips } from '../palette/ColorChips';
 import { PaletteSection } from '../palette/PaletteSection';
-import { LayersPanel } from '../layers/LayersPanel';
+import { LayersHeader, LayersPanel } from '../layers/LayersPanel';
 import { ToolPanel } from '../ToolPanel';
 import { ToolOptionsPanel } from '../ToolOptionsPanel';
 import { useEditor } from '../../state/editorStore';
@@ -33,5 +33,5 @@ export const PANEL_VIEWS: Record<PanelId, PanelView> = {
   toolOptions: { Content: ToolOptionsPanel, Icon: SettingsIcon },
   palette: { Content: PaletteSection, Icon: PaletteIcon, Header: ColorChips },
   color: { Content: ColorPanel, Icon: ColorPanelIcon },
-  layers: { Content: LayersPanel, Icon: LayersIcon },
+  layers: { Content: LayersPanel, Icon: LayersIcon, Header: LayersHeader },
 };

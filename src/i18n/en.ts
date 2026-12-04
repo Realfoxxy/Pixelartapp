@@ -229,6 +229,7 @@ export const en = {
   'brush.line': 'Line brush',
   'brush.angle': 'Angle',
   'ink.title': 'Ink',
+  'options.more': 'More options',
   'ink.simple': 'Simple',
   'ink.alpha': 'Alpha compositing',
   'ink.lockAlpha': 'Lock alpha',

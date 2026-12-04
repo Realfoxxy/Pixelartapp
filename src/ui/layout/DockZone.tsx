@@ -108,7 +108,13 @@ export function DockZone({
           )}
           <div className="zone-panels">
             {shown.map((id) => (
-              <PanelFrame key={id} id={id} variant="docked" zone={zone.id} />
+              <PanelFrame
+                key={id}
+                id={id}
+                variant="docked"
+                zone={zone.id}
+                alone={shown.length === 1}
+              />
             ))}
           </div>
         </div>

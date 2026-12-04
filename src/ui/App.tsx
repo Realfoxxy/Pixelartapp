@@ -15,6 +15,7 @@ import { ShortcutsDialog } from './ShortcutsDialog';
 import { useAppUi } from './appUiStore';
 import { TabBar } from './TabBar';
 import { DockLayout } from './layout/DockLayout';
+import { useLayoutUi } from './layout/layoutStore';
 import { TopBar } from './TopBar';
 import { useOpenFiles } from './useOpenFiles';
 import { AdjustDialog } from './palette/AdjustDialogs';
@@ -32,6 +33,7 @@ import { deleteActivePalette } from './palette/paletteActions';
 import { useEditor } from '../state/editorStore';
 import { useShortcuts } from './useShortcuts';
 import { Toast } from './Toast';
+import { TouchTooltip } from './TouchTooltip';
 import { LayerPropertiesDialog } from './layers/LayerPropertiesDialog';
 import { useSettings, useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
@@ -48,6 +50,8 @@ export function App() {
   const notice = useAppUi((s) => s.notice);
   const clearNotice = useAppUi((s) => s.clearNotice);
   const paletteName = useEditor((s) => s.session.palette.name);
+  // Landscape: the tabs sit in the top bar (TopBar); portrait: their own row.
+  const landscape = useLayoutUi((s) => s.orientation === 'landscape');
   useEffect(() => {
     useAppUi.getState().setFiles({
       pickAny: () => void pickAny(),
@@ -61,12 +65,13 @@ export function App() {
   return (
     <div className="app">
       <TopBar />
-      <TabBar />
+      {!landscape && <TabBar />}
       <FileReminderBanner onSave={() => openDialog('saveProject')} />
       <DockLayout>
         <CanvasView />
       </DockLayout>
       <Toast />
+      <TouchTooltip />
       {dialog === 'resetLayout' && (
         <ConfirmDialog
           title={t('layout.reset')}
