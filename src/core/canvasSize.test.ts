@@ -3,7 +3,7 @@ import { DocumentSession } from '../state/documentSession';
 import { anchorOffset, estimateResizedBytes, type Anchor } from './canvasSize';
 import { packRgba } from './color';
 import { rectSelection } from './selection';
-import { celKey, newId } from './sprite';
+import { createLayer, celKey } from './sprite';
 
 const A = packRgba(255, 0, 0, 255);
 const B = packRgba(0, 0, 255, 77);
@@ -50,7 +50,7 @@ describe('Canvas Size', () => {
 
   it('applies to every layer and frame and to the selection mask', () => {
     const d = doc();
-    const layer = { id: newId('layer'), name: 'L2', visible: true, opacity: 255 };
+    const layer = createLayer('L2');
     d.sprite.layers.push(layer);
     d.sprite.frames.push({ duration: 100 });
     const img = { width: 3, height: 2, pixels: new Uint32Array([1, 2, 3, 4, 5, 6]) };

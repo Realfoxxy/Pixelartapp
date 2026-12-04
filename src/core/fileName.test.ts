@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fileNameWithExtension, sanitizeFileName, stripExtension } from './fileName';
 import { flattenFrame } from './flatten';
-import { createSprite, celKey, newId } from './sprite';
+import { createLayer, createSprite, celKey } from './sprite';
 import { packRgba } from './color';
 
 describe('sanitizeFileName', () => {
@@ -52,7 +52,7 @@ describe('flattenFrame', () => {
     const s = createSprite(1, 1);
     const base = s.cels.values().next().value!;
     base.image.pixels[0] = packRgba(0, 0, 255, 255);
-    const top = { id: newId('layer'), name: 'top', visible: true, opacity: 255 };
+    const top = createLayer('top');
     s.layers.push(top);
     const img = { width: 1, height: 1, pixels: new Uint32Array([packRgba(255, 0, 0, 255)]) };
     s.cels.set(celKey(top.id, 0), { layerId: top.id, frame: 0, x: 0, y: 0, image: img });
