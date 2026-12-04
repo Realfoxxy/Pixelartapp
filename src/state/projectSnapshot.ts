@@ -1,3 +1,4 @@
+import { createPalette } from '../core/palette';
 import { selectionFromMask } from '../core/selection';
 import { celKey, newId, type Cel, type Layer, type Sprite } from '../core/sprite';
 import type { ProjectSnapshot } from '../storage/projectFormat';
@@ -13,6 +14,13 @@ export function snapshotFromSession(doc: DocumentSession): ProjectSnapshot {
     width: sprite.width,
     height: sprite.height,
     colorMode: sprite.colorMode,
+    palettes: sprite.palettes.map((p) => ({
+      name: p.name,
+      colors: p.colors.slice(),
+      meta: { ...p.meta },
+    })),
+    activePalette: sprite.activePalette,
+    paletteLock: sprite.paletteLock,
     layers: sprite.layers.map((l) => ({ name: l.name, visible: l.visible, opacity: l.opacity })),
     frames: sprite.frames.map((f) => ({ duration: f.duration })),
     cels: [...sprite.cels.values()].map((c) => ({
@@ -23,6 +31,9 @@ export function snapshotFromSession(doc: DocumentSession): ProjectSnapshot {
       width: c.image.width,
       height: c.image.height,
       pixels: c.image.pixels.slice(),
+      ...(sprite.colorMode === 'indexed' && c.image.indices
+        ? { indices: c.image.indices.slice() }
+        : {}),
     })),
     selection: doc.selection.mask ? doc.selection.mask.slice() : null,
     view: { zoom: doc.view.zoom, panX: doc.view.panX, panY: doc.view.panY },
@@ -47,13 +58,19 @@ export function sessionFromSnapshot(s: ProjectSnapshot, id = s.id): DocumentSess
       frame: c.frame,
       x: c.x,
       y: c.y,
-      image: { width: c.width, height: c.height, pixels: c.pixels },
+      image:
+        s.colorMode === 'indexed' && c.indices
+          ? { width: c.width, height: c.height, pixels: c.pixels, indices: c.indices }
+          : { width: c.width, height: c.height, pixels: c.pixels },
     });
   }
   const sprite: Sprite = {
     width: s.width,
     height: s.height,
     colorMode: s.colorMode,
+    palettes: s.palettes.map((p) => createPalette(p.name, p.colors, p.meta)),
+    activePalette: s.activePalette,
+    paletteLock: s.paletteLock,
     layers,
     frames: s.frames.map((f) => ({ ...f })),
     cels,

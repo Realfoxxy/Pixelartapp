@@ -10,7 +10,8 @@ export interface CanvasHost {
 
 const stateBytes = (s: CanvasState) => {
   let n = s.selection.mask?.byteLength ?? 0;
-  for (const c of s.cels.values()) n += c.image.pixels.byteLength;
+  for (const c of s.cels.values())
+    n += c.image.pixels.byteLength + (c.image.indices?.byteLength ?? 0);
   return n;
 };
 

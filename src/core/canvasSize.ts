@@ -1,6 +1,8 @@
 import { createImage, type PixelImage } from './image';
 import { selectionFromMask, type Selection } from './selection';
-import { celKey, type Cel, type Sprite } from './sprite';
+import { renderIndexed } from './colorMode';
+import { transparentIndex } from './palette';
+import { activePaletteOf, celKey, type Cel, type Sprite } from './sprite';
 
 /** 3x3 anchor: index = row * 3 + col (0 = top-left, 4 = center, 8 = bottom-right). */
 export type Anchor = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -19,21 +21,28 @@ export function anchorOffset(
   return { dx: along(oldW, newW, anchor % 3), dy: along(oldH, newH, Math.floor(anchor / 3)) };
 }
 
-/** Copies `src` placed at (dx, dy) into a new transparent w x h image (outside parts are cropped). */
+/**
+ * Copies `src` placed at (dx, dy) into a new transparent w x h image (outside parts are cropped).
+ * Indexed images keep their indices; new pixels get `fillIndex` (the transparent entry).
+ */
 export function placeImage(
   src: PixelImage,
   w: number,
   h: number,
   dx: number,
   dy: number,
+  fillIndex = 0,
 ): PixelImage {
-  const out = createImage(w, h);
+  const img = createImage(w, h);
+  const indices = src.indices ? new Uint8Array(w * h).fill(fillIndex) : undefined;
+  const out: PixelImage = indices ? { ...img, indices } : img;
   const x0 = Math.max(0, dx);
   const x1 = Math.min(w, dx + src.width);
   if (x0 >= x1) return out;
   for (let y = Math.max(0, dy); y < Math.min(h, dy + src.height); y++) {
     const s = (y - dy) * src.width + (x0 - dx);
     out.pixels.set(src.pixels.subarray(s, s + (x1 - x0)), y * w + x0);
+    indices?.set(src.indices!.subarray(s, s + (x1 - x0)), y * w + x0);
   }
   return out;
 }
@@ -79,14 +88,19 @@ export function resizeCanvas(
   anchor: Anchor,
 ): CanvasState {
   const { dx, dy } = anchorOffset(sprite.width, sprite.height, newW, newH, anchor);
+  const fill = Math.max(0, transparentIndex(activePaletteOf(sprite).colors));
   const cels = new Map<string, Cel>();
+  const colors = activePaletteOf(sprite).colors;
   for (const cel of sprite.cels.values()) {
+    const image = placeImage(cel.image, newW, newH, cel.x + dx, cel.y + dy, fill);
+    // Indexed: new pixels show the fill entry's color (transparent unless the palette has none).
+    if (image.indices) renderIndexed(image, colors);
     cels.set(celKey(cel.layerId, cel.frame), {
       layerId: cel.layerId,
       frame: cel.frame,
       x: 0,
       y: 0,
-      image: placeImage(cel.image, newW, newH, cel.x + dx, cel.y + dy),
+      image,
     });
   }
   const mask = selection.mask

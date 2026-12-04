@@ -99,3 +99,41 @@ export function hsvToRgb({ h, s, v }: Hsv): [number, number, number] {
     Math.round((rgb[2] + m) * 255),
   ];
 }
+
+export interface Hsl {
+  /** Hue 0–360 */ h: number;
+  /** Saturation 0–1 */ s: number;
+  /** Lightness 0–1 */ l: number;
+}
+
+export function rgbToHsl(r: number, g: number, b: number): Hsl {
+  const rf = r / 255,
+    gf = g / 255,
+    bf = b / 255;
+  const max = Math.max(rf, gf, bf);
+  const min = Math.min(rf, gf, bf);
+  const d = max - min;
+  const l = (max + min) / 2;
+  const { h } = rgbToHsv(r, g, b);
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  return { h, s: Math.min(1, s), l };
+}
+
+/** HSL to [r, g, b] in 0–255 (rounded). */
+export function hslToRgb({ h, s, l }: Hsl): [number, number, number] {
+  const v = l + s * Math.min(l, 1 - l);
+  const sv = v === 0 ? 0 : 2 * (1 - l / v);
+  return hsvToRgb({ h, s: sv, v });
+}
+
+/** Rec. 601 luma of a color, 0–255 (rounded). Used by Grayscale mode. */
+export function luma(c: Rgba): number {
+  return Math.round(0.299 * red(c) + 0.587 * green(c) + 0.114 * blue(c));
+}
+
+/** The grey with the color's luma and the same alpha. */
+export function toGray(c: Rgba): Rgba {
+  if (alpha(c) === 0) return TRANSPARENT;
+  const y = luma(c);
+  return packRgba(y, y, y, alpha(c));
+}
