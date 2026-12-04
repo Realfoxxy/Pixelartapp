@@ -1,7 +1,8 @@
 import type { ComponentType } from 'react';
 import { ColorPanel } from '../color/ColorPanel';
 import { SwatchCanvas } from '../color/ColorCanvases';
-import { PencilIcon, SettingsIcon } from '../icons';
+import { LayersIcon, PencilIcon, SettingsIcon } from '../icons';
+import { LayersPanel } from '../layers/LayersPanel';
 import { ToolPanel } from '../ToolPanel';
 import { ToolOptionsPanel } from '../ToolOptionsPanel';
 import { useEditor } from '../../state/editorStore';
@@ -22,4 +23,5 @@ export const PANEL_VIEWS: Record<PanelId, { Content: ComponentType; Icon: Compon
   tools: { Content: ToolPanel, Icon: PencilIcon },
   toolOptions: { Content: ToolOptionsPanel, Icon: SettingsIcon },
   color: { Content: ColorPanel, Icon: ColorPanelIcon },
+  layers: { Content: LayersPanel, Icon: LayersIcon },
 };

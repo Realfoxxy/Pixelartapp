@@ -9,6 +9,9 @@ import { sniffImage, type ImageFormat } from './imageSniff';
 import { decodePng } from './png';
 
 /** Operations served by the IO worker. Pure async functions, also callable directly in tests. */
+/** Largest reference layer image kept from "Extract palette" (4 MB of RGBA). */
+export const REFERENCE_MAX_PIXELS = 1024 * 1024;
+
 export const ioOps = {
   exportPng: (a: { image: PixelImage; scale: number }): Promise<Uint8Array> =>
     exportScaledPng(a.image, a.scale),
@@ -37,10 +40,18 @@ export const ioOps = {
    */
   decodeReference: async (a: {
     bytes: Uint8Array;
-  }): Promise<{ width: number; height: number; pixels: Uint32Array; uniqueCount: number }> => {
+  }): Promise<{
+    width: number;
+    height: number;
+    pixels: Uint32Array;
+    uniqueCount: number;
+    /** The image for a reference layer: at most REFERENCE_MAX_PIXELS (nearest downscale). */
+    full: { width: number; height: number; pixels: Uint32Array };
+  }> => {
     const { image } = await ioOps.decodeImage(a);
     const small = downsample(image.pixels, image.width, image.height);
-    const pixels = small.pixels === image.pixels ? image.pixels : small.pixels;
+    const pixels = small.pixels === image.pixels ? image.pixels.slice() : small.pixels;
+    const full = downsample(image.pixels, image.width, image.height, REFERENCE_MAX_PIXELS);
     const { uniqueCount } = extractPalette(pixels, {
       method: 'exact',
       count: 16,
@@ -48,7 +59,7 @@ export const ioOps = {
       mergeDeltaE: 0,
       sort: 'none',
     });
-    return { width: small.width, height: small.height, pixels, uniqueCount };
+    return { width: small.width, height: small.height, pixels, uniqueCount, full };
   },
 
   /** Palette extraction on already downsized pixels (the UI keeps a copy and sends it). */

@@ -75,6 +75,7 @@ import { hasCels, isLockedDeep, panelRows } from '../core/layers';
 import { MAX_LAYERS } from '../core/limits';
 import { translate } from '../i18n';
 import { showToast } from '../ui/toastStore';
+import { warnIfLargeMemory } from '../ui/memoryWarning';
 import type { Shortcut, WheelGesture } from './shortcut';
 
 /**
@@ -255,7 +256,10 @@ const activeLayer = () => doc().activeLayer;
 /** Runs a layer operation; a refusal with a reason shows it as a toast. */
 const layerOp = (fn: () => boolean) => () => {
   if (!idle()) return;
-  if (fn()) return;
+  if (fn()) {
+    warnIfLargeMemory(doc());
+    return;
+  }
   const why = layerOpError();
   if (why) {
     const lang = useSettings.getState().uiLanguage;

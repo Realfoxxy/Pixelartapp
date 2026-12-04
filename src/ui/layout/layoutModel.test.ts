@@ -40,13 +40,13 @@ function expectEachPanelOnce(l: Layout) {
 }
 
 describe('default layouts', () => {
-  it('landscape: tools left, color right; portrait: tools left, color bottom', () => {
+  it('landscape: tools left, color + layers right; portrait: tools left, the rest bottom', () => {
     const l = defaultLayout('landscape');
     expect(l.zones.left.panels).toEqual(['tools']);
-    expect(l.zones.right.panels).toEqual(['color']);
+    expect(l.zones.right.panels).toEqual(['color', 'layers']);
     expect(l.zones.bottom.panels).toEqual(['toolOptions']);
     const p = defaultLayout('portrait');
-    expect(p.zones.bottom.panels).toEqual(['toolOptions', 'color']);
+    expect(p.zones.bottom.panels).toEqual(['toolOptions', 'color', 'layers']);
     expect(p.zones.bottom.size).toBe(PANELS.color.defaultH);
   });
   it('canvas minimum is half of the shorter screen side', () => {
@@ -60,7 +60,7 @@ describe('layout reducer', () => {
     const l = run(defaultLayout('landscape'), { type: 'dock', id: 'color', zone: 'left' });
     expect(l.zones.left.panels).toEqual(['tools', 'color']);
     expect(l.zones.left.active).toBe('color');
-    expect(l.zones.right.panels).toEqual([]);
+    expect(l.zones.right.panels).toEqual(['layers']);
     // The left zone grows to fit the wider panel.
     expect(l.zones.left.size).toBeGreaterThanOrEqual(PANELS.color.minW);
     expectEachPanelOnce(l);
@@ -86,7 +86,7 @@ describe('layout reducer', () => {
       w: 240,
       h: 300,
     });
-    expect(l.zones.right.panels).toEqual([]);
+    expect(l.zones.right.panels).toEqual(['layers']);
     expect(l.floating).toEqual([{ id: 'color', x: 0, y: 100, w: 240, h: 300 }]);
     l = run(l, { type: 'float', id: 'color', x: 1280 - 240 - 5, y: 700 - 300 - 3 });
     expect(l.floating[0]).toMatchObject({ x: 1040, y: 400 });
@@ -198,7 +198,7 @@ describe('sanitizeLayout (untrusted input)', () => {
     expect(l.zones.left.panels).toEqual(['tools']);
     expect(l.zones.left.active).toBe('tools');
     expect(l.floating).toEqual([]);
-    expect(l.zones.right.panels).toEqual(['color']);
+    expect(l.zones.right.panels).toEqual(['color', 'layers']); // layers re-added (missing)
     expect(l.collapsed).toEqual(['color']);
     expectEachPanelOnce(l);
   });
@@ -218,7 +218,7 @@ describe('sanitizeLayout (untrusted input)', () => {
       'landscape',
     );
     expect(l.zones.left.size).toBe(PANELS.tools.maxW);
-    expect(l.zones.right.panels).toEqual([]);
+    expect(l.zones.right.panels).toEqual(['layers']); // only the re-added missing panel
     expect(l.floating.length).toBeLessThanOrEqual(MAX_FLOATING);
     expect(l.floating[0]!.x).toBe(100_000);
     expect(l.collapsed).toEqual(['tools']);
@@ -244,11 +244,12 @@ describe('resolveLayout (space runs out)', () => {
     let r = resolveLayout(l, { w: 700, h: 600 }, 300);
     expect(r.zones.right.size).toBe(700 - PANELS.tools.defaultW - 300);
     expect(r.autoCollapsed).toEqual([]);
-    // 500 wide, canvas min 300: color (priority 50) collapses to its icon, tools stays.
+    // 500 wide, canvas min 300: color (priority 50) and layers (60) collapse to icons, tools
+    // (100) stays.
     r = resolveLayout(l, { w: 500, h: 600 }, 300);
-    expect(r.autoCollapsed).toEqual(['color']);
+    expect(r.autoCollapsed).toEqual(['color', 'layers']);
     expect(r.zones.right.size).toBe(STRIP);
-    expect(r.zones.right.collapsed).toEqual(['color']);
+    expect(r.zones.right.collapsed).toEqual(['color', 'layers']);
     expect(r.zones.left.expanded).toEqual(['tools']);
     expect(500 - r.zones.left.size - r.zones.right.size).toBeGreaterThanOrEqual(300);
     // The saved layout is unchanged: the panel comes back when space returns.
@@ -263,7 +264,7 @@ describe('resolveLayout (space runs out)', () => {
     // 300 high: color's minimum does not leave 180 for the canvas, so it collapses; the
     // smaller, more important tool options stay open.
     const r = resolveLayout(defaultLayout('portrait'), { w: 360, h: 300 }, 180);
-    expect(r.autoCollapsed).toEqual(['color']);
+    expect(r.autoCollapsed).toEqual(['color', 'layers']);
     expect(r.zones.bottom.expanded).toEqual(['toolOptions']);
     expect(r.zones.bottom.size).toBe(300 - 180);
     // 250 high: both collapse to icons.

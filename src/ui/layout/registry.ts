@@ -5,7 +5,7 @@ import type { StringKey } from '../../i18n';
  * system places it. Later phases add their panels here instead of adding fixed DOM.
  * Components and icons are mapped in panels.tsx.
  */
-export const PANEL_IDS = ['tools', 'toolOptions', 'color'] as const;
+export const PANEL_IDS = ['tools', 'toolOptions', 'color', 'layers'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 export const ZONE_IDS = ['left', 'right', 'bottom'] as const;
@@ -63,6 +63,18 @@ export const PANELS: Readonly<Record<PanelId, PanelSpec>> = {
     defaultW: 240,
     defaultH: 320,
     priority: 50,
+    defaultZone: { landscape: 'right', portrait: 'bottom' },
+  },
+  layers: {
+    id: 'layers',
+    titleKey: 'panel.layers',
+    minW: 200,
+    maxW: 420,
+    minH: 160,
+    maxH: 560,
+    defaultW: 240,
+    defaultH: 300,
+    priority: 60,
     defaultZone: { landscape: 'right', portrait: 'bottom' },
   },
 };

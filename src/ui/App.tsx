@@ -32,6 +32,7 @@ import { deleteActivePalette } from './palette/paletteActions';
 import { useEditor } from '../state/editorStore';
 import { useShortcuts } from './useShortcuts';
 import { Toast } from './Toast';
+import { LayerPropertiesDialog } from './layers/LayerPropertiesDialog';
 import { useSettings, useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
 
@@ -139,6 +140,7 @@ export function App() {
       )}
       {dialog === 'colorMode' && <ColorModeDialog onClose={closeDialog} />}
       {dialog === 'remap' && <RemapDialog onClose={closeDialog} />}
+      {dialog === 'layerProperties' && <LayerPropertiesDialog onClose={closeDialog} />}
       {dialog === 'adjust.replace' && <AdjustDialog kind="replace" onClose={closeDialog} />}
       {dialog === 'adjust.hsl' && <AdjustDialog kind="hsl" onClose={closeDialog} />}
       {dialog === 'adjust.brightnessContrast' && (

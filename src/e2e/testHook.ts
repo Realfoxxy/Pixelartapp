@@ -3,6 +3,7 @@ import { BLEND_MODES, blendModeCode } from '../core/blend';
 import { runPlan, type PlanItem } from '../core/composite';
 import { flattenFrame } from '../core/flatten';
 import { createImage, type PixelImage } from '../core/image';
+import { getCel } from '../core/sprite';
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { flushAutosave, useStorageStatus } from '../state/storageStatus';
@@ -55,6 +56,17 @@ export interface TestHook {
   compareCompositors(): Record<string, number>;
   layerNames(): string[];
   activeLayerName(): string;
+  /** Layers bottom first: name, type, visible, locked, opacity (0–255), blend mode. */
+  layers(): {
+    name: string;
+    type: string;
+    visible: boolean;
+    locked: boolean;
+    opacity: number;
+    blendMode: string;
+  }[];
+  /** Pixels of layer `index` (bottom = 0) in the active frame; null for groups/references. */
+  layerPixels(index: number): number[] | null;
 }
 
 /** Deterministic test image: every alpha edge case plus pseudo-random colors. */
@@ -134,7 +146,10 @@ export function installTestHook(): void {
   const s = () => useEditor.getState().session;
   const hook: TestHook = {
     size: () => ({ width: s().sprite.width, height: s().sprite.height }),
-    pixels: () => Array.from(s().activeCel.image.pixels),
+    pixels: () => {
+      const cel = getCel(s().sprite, s().activeLayerId, s().activeFrame);
+      return cel ? Array.from(cel.image.pixels) : [];
+    },
     flatPixels: () => Array.from(flattenFrame(s().sprite, s().activeFrame).pixels),
     zoom: () => s().view.zoom,
     undoCount: () => s().history.undoCount,
@@ -166,6 +181,20 @@ export function installTestHook(): void {
     },
     compareCompositors,
     layerNames: () => s().sprite.layers.map((l) => l.name),
+    layers: () =>
+      s().sprite.layers.map((l) => ({
+        name: l.name,
+        type: l.type,
+        visible: l.visible,
+        locked: l.locked,
+        opacity: l.opacity,
+        blendMode: l.blendMode,
+      })),
+    layerPixels: (i) => {
+      const l = s().sprite.layers[i];
+      const cel = l ? getCel(s().sprite, l.id, s().activeFrame) : undefined;
+      return cel ? Array.from(cel.image.pixels) : null;
+    },
     activeLayerName: () => s().activeLayer.name,
   };
   (window as unknown as { __pixelpad: TestHook }).__pixelpad = hook;
