@@ -98,6 +98,10 @@ test('layers by touch: add, rename, draw on the active layer only, hide, lock, o
 test('20 layers at 512x512: GPU composite equals the export; pan/zoom stays fast', async ({
   page,
 }) => {
+  // Heavy on purpose (20 layers, software GL in CI): it took 25-27 s of the default 30 s on the
+  // CI runner already in 0.5.0 and is CPU-bound there; locally it takes ~5 s. Its own speed
+  // check is the frame-time assertion below, not the test timeout.
+  test.setTimeout(60_000);
   const errors = collectErrors(page);
   await openApp(page);
   await page.getByRole('button', { name: 'New sprite' }).first().click();
