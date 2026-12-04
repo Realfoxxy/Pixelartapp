@@ -3,6 +3,13 @@ import { StrokeRecorder } from '../commands/strokeRecorder';
 import type { Command } from '../commands/command';
 import { CanvasSizeCommand, captureCanvas } from '../commands/canvasSizeCommand';
 import { SetSelectionCommand } from '../commands/selectionCommand';
+import {
+  captureLayers,
+  LayerCommand,
+  sameLayerState,
+  type LayerState,
+} from '../commands/layerCommand';
+import { findLayer, hasCels, isLockedDeep, isShown } from '../core/layers';
 import { resizeCanvas, type Anchor } from '../core/canvasSize';
 import type { PixelImage } from '../core/image';
 import type { Rect } from '../core/rect';
@@ -10,7 +17,14 @@ import { noSelection, type Selection } from '../core/selection';
 import { toGray, type Rgba } from '../core/color';
 import { conformGray, conformIndexed } from '../core/colorMode';
 import { NearestColor, type Palette } from '../core/palette';
-import { activePaletteOf, createSprite, getCel, type Cel, type Sprite } from '../core/sprite';
+import {
+  activePaletteOf,
+  createSprite,
+  getCel,
+  type Cel,
+  type Layer,
+  type Sprite,
+} from '../core/sprite';
 import type { Conform } from '../commands/strokeRecorder';
 
 /** Random id (UUID v4 where available). */
@@ -40,6 +54,10 @@ export interface PendingEdit {
 export type PixelsListener = (image: PixelImage, rect: Rect) => void;
 export type ChangeListener = () => void;
 export type StructureListener = () => void;
+export type LayersListener = () => void;
+
+/** Why the active layer cannot be drawn on (null = it can). */
+export type DrawBlock = 'locked' | 'hidden' | 'group' | 'reference' | null;
 
 /**
  * One open document: its sprite, its own undo history, view and (later) selection.
@@ -82,6 +100,7 @@ export class DocumentSession {
   private pixelListeners = new Set<PixelsListener>();
   private changeListeners = new Set<ChangeListener>();
   private structureListeners = new Set<StructureListener>();
+  private layersListeners = new Set<LayersListener>();
 
   constructor(
     public name: string,
@@ -136,6 +155,22 @@ export class DocumentSession {
     return undefined;
   }
 
+  get activeLayer(): Layer {
+    return findLayer(this.sprite.layers, this.activeLayerId) ?? this.sprite.layers[0]!;
+  }
+
+  /** Why tools may not draw on the active layer now (locked, hidden, a group or reference). */
+  get drawBlock(): DrawBlock {
+    const layers = this.sprite.layers;
+    const l = this.activeLayer;
+    if (l.type === 'group') return 'group';
+    if (l.type === 'reference') return 'reference';
+    if (!hasCels(l)) return 'group';
+    if (isLockedDeep(layers, l)) return 'locked';
+    if (!isShown(layers, l)) return 'hidden';
+    return null;
+  }
+
   get activeCel(): Cel {
     const cel = getCel(this.sprite, this.activeLayerId, this.activeFrame);
     if (!cel) throw new Error('active cel missing');
@@ -158,6 +193,18 @@ export class DocumentSession {
     return () => this.structureListeners.delete(fn);
   }
 
+  /** Called when layers change (order, properties, cels): views rebuild their layer list. */
+  onLayers(fn: LayersListener): () => void {
+    this.layersListeners.add(fn);
+    return () => this.layersListeners.delete(fn);
+  }
+
+  /** Layer properties changed live (e.g. an opacity slider being dragged; no undo step yet). */
+  emitLayers(): void {
+    for (const fn of this.layersListeners) fn();
+    this.emitChange();
+  }
+
   /** Tell views that pixels inside `rect` of `image` changed. */
   emitPixels(image: PixelImage, rect: Rect): void {
     for (const fn of this.pixelListeners) fn(image, rect);
@@ -171,6 +218,7 @@ export class DocumentSession {
   private emitCommand(cmd: Command | undefined): void {
     if (!cmd) return;
     if (cmd.structural) for (const fn of this.structureListeners) fn();
+    if (cmd.layers) for (const fn of this.layersListeners) fn();
     if (cmd.dirty) this.emitPixels(cmd.dirty.image as PixelImage, cmd.dirty.rect);
     this.emitChange();
   }
@@ -209,6 +257,42 @@ export class DocumentSession {
     this.history.push(cmd);
     this.markChanged();
     this.emitChange();
+  }
+
+  /** Captures the layer state before a live edit (see commitLayers). */
+  captureLayers(withPalettes = false): LayerState {
+    return captureLayers(this, withPalettes);
+  }
+
+  /**
+   * Records the layer changes made since `before` as one undo step (they are already applied).
+   * Returns false if nothing changed.
+   */
+  commitLayers(label: string, before: LayerState): boolean {
+    const after = captureLayers(this, !!before.palettes);
+    if (sameLayerState(before, after)) return false;
+    this.history.push(new LayerCommand(label, this, before, after));
+    this.markChanged();
+    for (const fn of this.layersListeners) fn();
+    this.emitChange();
+    return true;
+  }
+
+  /**
+   * Runs a layer operation as one undo step. `edit` mutates layers, their properties and the
+   * cel map (never the pixels of an existing image: it puts new images in new cels). It may
+   * return false to cancel (nothing changed). No-op while a stroke is active.
+   */
+  layerEdit(label: string, edit: () => boolean | void, withPalettes = false): boolean {
+    if (this.recorder.active) return false;
+    this.pendingEdit?.commit();
+    const before = captureLayers(this, withPalettes);
+    if (edit() === false) {
+      // Undo any partial change the edit made before giving up.
+      new LayerCommand(label, this, before, before).undo();
+      return false;
+    }
+    return this.commitLayers(label, before);
   }
 
   setPendingEdit(p: PendingEdit | null): void {

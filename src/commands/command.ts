@@ -10,4 +10,6 @@ export interface Command {
   readonly dirty?: { readonly image: object; readonly rect: Rect };
   /** True if do/undo change the sprite's size or replace cels (views must rebuild). */
   readonly structural?: boolean;
+  /** True if do/undo change layers (order, properties, cels): views rebuild their layer list. */
+  readonly layers?: boolean;
 }
