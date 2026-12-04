@@ -5,7 +5,27 @@ import { useEditor } from '../state/editorStore';
 
 /** App-level dialogs opened by actions (toolbar, shortcuts, help). */
 export type AppDialog =
-  'settings' | 'new' | 'export' | 'saveProject' | 'canvasSize' | 'resetLayout' | 'shortcuts';
+  | 'settings'
+  | 'new'
+  | 'export'
+  | 'saveProject'
+  | 'canvasSize'
+  | 'resetLayout'
+  | 'shortcuts'
+  | 'paletteLibrary'
+  | 'palettePaste'
+  | 'paletteExport'
+  | 'paletteRamp'
+  | 'paletteExtract'
+  | 'paletteRename'
+  | 'paletteDelete'
+  | 'paletteEditColor'
+  | 'colorMode'
+  | 'remap'
+  | 'adjust.replace'
+  | 'adjust.hsl'
+  | 'adjust.brightnessContrast'
+  | 'adjust.curve';
 
 export interface FilePicker {
   /** Images and project files. */
@@ -20,6 +40,10 @@ interface AppUiState {
   closing: DocumentSession | null;
   /** Set by the mounted App (file pickers need its hook state). */
   files: FilePicker | null;
+  /** A short message (plain text) shown in a dialog, e.g. after a palette import. */
+  notice: { title: string; message: string } | null;
+  showNotice: (title: string, message: string) => void;
+  clearNotice: () => void;
   openDialog: (d: AppDialog) => void;
   closeDialog: () => void;
   /** Closes a tab; asks first if it holds work (non-blank or with undo steps). */
@@ -32,6 +56,9 @@ export const useAppUi = create<AppUiState>((set) => ({
   dialog: null,
   closing: null,
   files: null,
+  notice: null,
+  showNotice: (title, message) => set({ notice: { title, message } }),
+  clearNotice: () => set({ notice: null }),
   openDialog: (dialog) => set({ dialog }),
   closeDialog: () => set({ dialog: null }),
   requestClose: (doc) => {

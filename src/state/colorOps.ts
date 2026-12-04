@@ -22,7 +22,7 @@ import {
   type PaletteEdit,
 } from '../core/palette';
 import type { Rect } from '../core/rect';
-import { remapPixels, type DitherMethod } from '../core/remap';
+import { remapPixels, type DitherMethod, type RemapResult } from '../core/remap';
 import { readMaskRect } from '../core/selection';
 import type { ColorMode } from '../core/sprite';
 import type { DocumentSession } from './documentSession';
@@ -145,19 +145,35 @@ function hasTransparency(doc: DocumentSession): boolean {
   return false;
 }
 
+/** Computes a remap (nearest/dithered palette colors) of one image; may run in a worker. */
+export type RemapRunner = (req: {
+  pixels: Uint32Array;
+  width: number;
+  height: number;
+  colors: number[];
+  method: DitherMethod;
+  mask: Uint8Array | null;
+}) => RemapResult | Promise<RemapResult>;
+
+const syncRemap: RemapRunner = (r) =>
+  remapPixels(r.pixels, r.width, r.height, r.colors, r.method, r.mask);
+
 /**
  * Converts the whole sprite to another color mode as one undo step. To Indexed: every cel is
  * mapped to the active palette (nearest, Bayer or Floyd–Steinberg); a transparent entry is
  * appended when the sprite has transparent pixels and the palette has none and has room.
+ * Resolves false (nothing changed) if the document was edited meanwhile.
  */
-export function convertColorMode(
+export async function convertColorMode(
   doc: DocumentSession,
   to: ColorMode,
   dither: DitherMethod,
-): boolean {
+  run: RemapRunner = syncRemap,
+): Promise<boolean> {
   const sp = doc.sprite;
   if (doc.recorder.active || to === sp.colorMode) return false;
   if (to === 'indexed' && doc.palette.colors.length === 0) return false;
+  const version = doc.contentVersion;
   const before = captureColorState(sp);
   const after = captureColorState(sp);
   after.colorMode = to;
@@ -171,13 +187,23 @@ export function convertColorMode(
       pal.colors = [...pal.colors, 0];
     }
     for (const [k, cel] of after.cels) {
-      after.cels.set(k, { ...cel, image: convertImage(cel.image, 'indexed', pal.colors, dither) });
+      const { width, height } = cel.image;
+      const r = await run({
+        pixels: cel.image.pixels,
+        width,
+        height,
+        colors: pal.colors.slice(),
+        method: dither,
+        mask: null,
+      });
+      after.cels.set(k, { ...cel, image: { width, height, pixels: r.pixels, indices: r.indices } });
     }
   } else {
     for (const [k, cel] of after.cels) {
       after.cels.set(k, { ...cel, image: convertImage(cel.image, to, [], 'none') });
     }
   }
+  if (doc.contentVersion !== version || doc.recorder.active) return false;
   doc.execute(new SpriteColorCommand(`Color mode: ${to}`, sp, before, after));
   return true;
 }
@@ -186,10 +212,15 @@ export function convertColorMode(
  * "Remap sprite to palette" (RGBA mode): every cel's colors become the nearest active-palette
  * colors (optionally dithered), clipped to the selection; one undo step.
  */
-export function remapSprite(doc: DocumentSession, dither: DitherMethod): boolean {
+export async function remapSprite(
+  doc: DocumentSession,
+  dither: DitherMethod,
+  run: RemapRunner = syncRemap,
+): Promise<boolean> {
   const sp = doc.sprite;
-  const colors = doc.palette.colors;
+  const colors = doc.palette.colors.slice();
   if (doc.recorder.active || sp.colorMode !== 'rgba' || colors.length === 0) return false;
+  const version = doc.contentVersion;
   const before = captureColorState(sp);
   const after = captureColorState(sp);
   const mask = doc.selection.mask;
@@ -197,9 +228,17 @@ export function remapSprite(doc: DocumentSession, dither: DitherMethod): boolean
     const { width, height } = cel.image;
     // Cels are sprite-sized and at (0, 0) until layers/cel offsets arrive (Phase 4).
     const m = mask && mask.length === width * height ? mask : null;
-    const { pixels } = remapPixels(cel.image.pixels, width, height, colors, dither, m);
+    const { pixels } = await run({
+      pixels: cel.image.pixels,
+      width,
+      height,
+      colors,
+      method: dither,
+      mask: m,
+    });
     after.cels.set(k, { ...cel, image: { width, height, pixels } });
   }
+  if (doc.contentVersion !== version || doc.recorder.active) return false;
   doc.execute(new SpriteColorCommand('Remap to palette', sp, before, after));
   return true;
 }

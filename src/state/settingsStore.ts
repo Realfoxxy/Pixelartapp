@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { detectLanguage, translate, type Language, type StringKey } from '../i18n';
 import { localSettingsStorage, type SettingsStorage } from '../storage/settingsStorage';
 import {
+  MAX_RECENT_COLORS,
+  type SwatchSize,
   clampHoldDelay,
   parseSettings,
   serializeSettings,
@@ -37,6 +39,10 @@ interface SettingsState extends PersistedSettings {
   /** Both orientations back to the default layout. */
   resetLayouts: () => void;
   setSection: (id: SectionId, open: boolean) => void;
+  toggleFavorite: (paletteId: string) => void;
+  /** Moves a color to the front of the recent colors (no-op if it is already first). */
+  addRecentColor: (c: number) => void;
+  setSwatchSize: (size: SwatchSize) => void;
   /** Writes a pending (debounced) save now, e.g. when the page is hidden. */
   flushSave: () => void;
 }
@@ -78,6 +84,24 @@ export function createSettingsStore(storage: SettingsStorage) {
       }),
     setSection: (id, open) =>
       set((s) => (s.sections[id] === open ? s : { sections: { ...s.sections, [id]: open } })),
+    toggleFavorite: (id) =>
+      set((s) => ({
+        paletteFavorites: s.paletteFavorites.includes(id)
+          ? s.paletteFavorites.filter((f) => f !== id)
+          : [...s.paletteFavorites, id].slice(-100),
+      })),
+    addRecentColor: (c) =>
+      set((s) =>
+        s.recentColors[0] === c >>> 0
+          ? s
+          : {
+              recentColors: [c >>> 0, ...s.recentColors.filter((r) => r !== c >>> 0)].slice(
+                0,
+                MAX_RECENT_COLORS,
+              ),
+            },
+      ),
+    setSwatchSize: (swatchSize) => set({ swatchSize }),
     flushSave: () => {
       if (timer !== null) saveNow();
     },
@@ -90,13 +114,16 @@ export function createSettingsStore(storage: SettingsStorage) {
         s.holdToStraighten !== prev.holdToStraighten ||
         s.holdDelayMs !== prev.holdDelayMs ||
         s.fileReminder !== prev.fileReminder ||
-        s.theme !== prev.theme
+        s.theme !== prev.theme ||
+        s.paletteFavorites !== prev.paletteFavorites ||
+        s.swatchSize !== prev.swatchSize
       ) {
         saveNow();
       } else if (
         s.layouts !== prev.layouts ||
         s.sections !== prev.sections ||
-        s.toolOptions !== prev.toolOptions
+        s.toolOptions !== prev.toolOptions ||
+        s.recentColors !== prev.recentColors
       ) {
         if (timer !== null) clearTimeout(timer);
         timer = setTimeout(saveNow, LAYOUT_SAVE_DELAY_MS);

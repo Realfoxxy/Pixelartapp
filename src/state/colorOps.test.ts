@@ -41,10 +41,10 @@ function paint(d: DocumentSession, i: number, color: number) {
 }
 
 describe('color modes and palettes on a document', () => {
-  it('converts to Indexed (transparent entry appended) and back, undoable', () => {
+  it('converts to Indexed (transparent entry appended) and back, undoable', async () => {
     const d = doc();
     const orig = d.activeCel.image.pixels.slice();
-    expect(convertColorMode(d, 'indexed', 'none')).toBe(true);
+    expect(await convertColorMode(d, 'indexed', 'none')).toBe(true);
     expect(d.sprite.colorMode).toBe('indexed');
     expect(d.palette.colors).toEqual([RED, GREEN, BLUE, 0]);
     const img = d.activeCel.image;
@@ -56,9 +56,9 @@ describe('color modes and palettes on a document', () => {
     expect(d.palette.colors).toEqual([RED, GREEN, BLUE]);
   });
 
-  it('Indexed: editing a palette entry recolors every pixel using it; undo restores', () => {
+  it('Indexed: editing a palette entry recolors every pixel using it; undo restores', async () => {
     const d = doc();
-    convertColorMode(d, 'indexed', 'none');
+    await convertColorMode(d, 'indexed', 'none');
     const purple = packRgba(128, 0, 128, 255);
     setActiveColors(d, 'Edit color', [purple, GREEN, BLUE, 0]);
     const px = d.activeCel.image.pixels;
@@ -67,9 +67,9 @@ describe('color modes and palettes on a document', () => {
     expect(d.activeCel.image.pixels[0]).toBe(RED);
   });
 
-  it('Indexed: moving and removing entries keeps the pixels’ colors', () => {
+  it('Indexed: moving and removing entries keeps the pixels’ colors', async () => {
     const d = doc();
-    convertColorMode(d, 'indexed', 'none');
+    await convertColorMode(d, 'indexed', 'none');
     const before = d.activeCel.image.pixels.slice();
     editActivePalette(d, 'Move', moveEntries(d.palette.colors, [0], 3));
     expect(d.palette.colors).toEqual([GREEN, BLUE, RED, 0]);
@@ -83,9 +83,9 @@ describe('color modes and palettes on a document', () => {
     expect(d.activeCel.image.indices![0]).toBe(0);
   });
 
-  it('Indexed: strokes snap to the palette and record indices (undo restores them)', () => {
+  it('Indexed: strokes snap to the palette and record indices (undo restores them)', async () => {
     const d = doc();
-    convertColorMode(d, 'indexed', 'none');
+    await convertColorMode(d, 'indexed', 'none');
     paint(d, 3, packRgba(10, 10, 250, 255));
     expect(d.activeCel.image.pixels[3]).toBe(BLUE);
     expect(d.activeCel.image.indices![3]).toBe(2);
@@ -94,32 +94,32 @@ describe('color modes and palettes on a document', () => {
     expect(d.activeCel.image.pixels[3]).toBe(0);
   });
 
-  it('switching palettes in Indexed mode is a palette swap', () => {
+  it('switching palettes in Indexed mode is a palette swap', async () => {
     const d = doc();
-    convertColorMode(d, 'indexed', 'none');
+    await convertColorMode(d, 'indexed', 'none');
     addPalette(d, createPalette('Swap', [BLUE, RED, GREEN, 0]));
     expect(d.activeCel.image.pixels[0]).toBe(BLUE);
     switchPalette(d, 1);
     expect(d.activeCel.image.pixels[0]).toBe(RED);
   });
 
-  it('palette lock snaps tool colors; grayscale makes them grey', () => {
+  it('palette lock snaps tool colors; grayscale makes them grey', async () => {
     const d = doc();
     expect(d.constrainColor(NEAR_RED)).toBe(NEAR_RED);
     setPaletteLock(d, true);
     expect(d.constrainColor(NEAR_RED)).toBe(RED);
     expect(d.history.canUndo).toBe(false);
     setPaletteLock(d, false);
-    convertColorMode(d, 'grayscale', 'none');
+    await convertColorMode(d, 'grayscale', 'none');
     paint(d, 3, RED);
     expect(d.activeCel.image.pixels[3]).toBe(packRgba(76, 76, 76, 255));
   });
 
-  it('remap and adjustments leave pixels outside the selection untouched', () => {
+  it('remap and adjustments leave pixels outside the selection untouched', async () => {
     const d = doc();
     d.setSelection(rectSelection(4, 2, { x: 0, y: 1, w: 2, h: 1 }));
     const before = d.activeCel.image.pixels.slice();
-    expect(remapSprite(d, 'floyd')).toBe(true);
+    expect(await remapSprite(d, 'floyd')).toBe(true);
     const after = d.activeCel.image.pixels;
     for (const i of [0, 1, 2, 3, 6, 7]) expect(after[i]).toBe(before[i]);
     expect(after[4]).toBe(RED);
@@ -133,7 +133,7 @@ describe('color modes and palettes on a document', () => {
     expect(inv[4]).not.toBe(before[4]);
   });
 
-  it('a cancelled preview restores pixels and records nothing', () => {
+  it('a cancelled preview restores pixels and records nothing', async () => {
     const d = doc();
     const before = d.activeCel.image.pixels.slice();
     const p = new CelPreview(d, 'HSL');
@@ -146,7 +146,7 @@ describe('color modes and palettes on a document', () => {
 
   it('save -> open: Indexed project with two palettes is identical (pixels, indices, palettes)', async () => {
     const d = doc();
-    convertColorMode(d, 'indexed', 'floyd');
+    await convertColorMode(d, 'indexed', 'floyd');
     setPaletteLock(d, true);
     const bytes = await encodeProject(snapshotForFile(d, 1));
     const back = sessionFromProjectFile(await decodeProject(bytes));

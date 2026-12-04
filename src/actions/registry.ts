@@ -49,8 +49,19 @@ import {
   UndoIcon,
   ZoomInIcon,
   ZoomOutIcon,
+  AdjustIcon,
+  EditIcon,
+  ImageIcon,
+  LibraryIcon,
+  LockIcon,
+  PaletteIcon,
+  RampIcon,
+  TrashIcon,
 } from '../ui/icons';
 import { togglePanels, useLayoutUi } from '../ui/layout/layoutStore';
+import * as pal from '../ui/palette/paletteActions';
+import { clearSwatchSelection } from '../ui/palette/paletteUiStore';
+import { adjustActiveCel } from '../state/colorOps';
 import type { Shortcut } from './shortcut';
 
 /**
@@ -59,7 +70,16 @@ import type { Shortcut } from './shortcut';
  * read from it. A new tool or command adds its action here.
  */
 
-export const ACTION_GROUPS = ['tools', 'view', 'color', 'file', 'edit', 'select'] as const;
+export const ACTION_GROUPS = [
+  'tools',
+  'view',
+  'color',
+  'palette',
+  'adjust',
+  'file',
+  'edit',
+  'select',
+] as const;
 export type ActionGroup = (typeof ACTION_GROUPS)[number];
 
 export interface ActionDef {
@@ -121,6 +141,35 @@ export type ActionId =
   | 'select.none'
   | 'color.swap'
   | 'color.default'
+  | 'color.mode'
+  | 'color.remap'
+  | 'palette.addColor'
+  | 'palette.removeColors'
+  | 'palette.duplicateColors'
+  | 'palette.editColor'
+  | 'palette.selectNone'
+  | 'palette.sortHue'
+  | 'palette.sortSaturation'
+  | 'palette.sortLightness'
+  | 'palette.ramp'
+  | 'palette.new'
+  | 'palette.duplicate'
+  | 'palette.rename'
+  | 'palette.delete'
+  | 'palette.prev'
+  | 'palette.next'
+  | 'palette.lock'
+  | 'palette.library'
+  | 'palette.import'
+  | 'palette.paste'
+  | 'palette.export'
+  | 'palette.extract'
+  | 'palette.compact'
+  | 'adjust.replace'
+  | 'adjust.invert'
+  | 'adjust.hsl'
+  | 'adjust.brightnessContrast'
+  | 'adjust.curve'
   | 'view.zoomIn'
   | 'view.zoomOut'
   | 'view.fit'
@@ -156,6 +205,8 @@ const c = (code: string, extra: Omit<Shortcut, 'code'> = {}): Shortcut => ({ cod
 const tool = (id: ToolId) => () => ed().setTool(id);
 const opts = () => useSettings.getState();
 const pending = () => ed().session.pendingEdit;
+/** No stroke in progress and no shape waiting (palette and color edits are safe). */
+const idle = () => !ed().session.recorder.active && pending() === null;
 /** A registry entry for a tool with its default shortcut. */
 const toolDef = (
   id: ToolId,
@@ -333,6 +384,224 @@ const DEFS: Defs = {
       ed().setPrimary(packRgba(0, 0, 0, 255));
       ed().setSecondary(packRgba(255, 255, 255, 255));
     },
+  },
+  'color.mode': {
+    group: 'color',
+    label: 'color.mode',
+    icon: PaletteIcon,
+    shortcuts: [k('m', { shift: true })],
+    enabled: idle,
+    run: () => ui().openDialog('colorMode'),
+  },
+  'color.remap': {
+    group: 'color',
+    label: 'color.remap',
+    shortcuts: [],
+    enabled: () => idle() && ed().session.sprite.colorMode === 'rgba',
+    run: () => ui().openDialog('remap'),
+  },
+  // Palette
+  'palette.addColor': {
+    group: 'palette',
+    label: 'palette.addColor',
+    icon: PlusIcon,
+    shortcuts: [],
+    enabled: () => idle() && pal.canAddColor(),
+    run: pal.addCurrentColor,
+  },
+  'palette.removeColors': {
+    group: 'palette',
+    label: 'palette.removeColors',
+    icon: TrashIcon,
+    shortcuts: [],
+    enabled: () => idle() && pal.hasSelection(),
+    run: pal.removeSelectedColors,
+  },
+  'palette.duplicateColors': {
+    group: 'palette',
+    label: 'palette.duplicateColors',
+    shortcuts: [],
+    enabled: () => idle() && pal.hasSelection() && pal.canAddColor(),
+    run: pal.duplicateSelectedColors,
+  },
+  'palette.editColor': {
+    group: 'palette',
+    label: 'palette.editColor',
+    icon: EditIcon,
+    shortcuts: [],
+    enabled: () => idle() && pal.hasSelection(),
+    run: () => ui().openDialog('paletteEditColor'),
+  },
+  'palette.selectNone': {
+    group: 'palette',
+    label: 'palette.selectNone',
+    shortcuts: [],
+    enabled: pal.hasSelection,
+    run: clearSwatchSelection,
+  },
+  'palette.sortHue': {
+    group: 'palette',
+    label: 'palette.sortHue',
+    shortcuts: [],
+    enabled: idle,
+    run: () => pal.sortActive('hue'),
+  },
+  'palette.sortSaturation': {
+    group: 'palette',
+    label: 'palette.sortSaturation',
+    shortcuts: [],
+    enabled: idle,
+    run: () => pal.sortActive('saturation'),
+  },
+  'palette.sortLightness': {
+    group: 'palette',
+    label: 'palette.sortLightness',
+    shortcuts: [],
+    enabled: idle,
+    run: () => pal.sortActive('lightness'),
+  },
+  'palette.ramp': {
+    group: 'palette',
+    label: 'palette.ramp',
+    icon: RampIcon,
+    shortcuts: [],
+    enabled: () => idle() && pal.canAddColor(),
+    run: () => ui().openDialog('paletteRamp'),
+  },
+  'palette.new': {
+    group: 'palette',
+    label: 'palette.new',
+    shortcuts: [],
+    enabled: idle,
+    run: pal.newPalette,
+  },
+  'palette.duplicate': {
+    group: 'palette',
+    label: 'palette.duplicate',
+    shortcuts: [],
+    enabled: idle,
+    run: pal.duplicateActivePalette,
+  },
+  'palette.rename': {
+    group: 'palette',
+    label: 'palette.rename',
+    shortcuts: [],
+    enabled: idle,
+    run: () => ui().openDialog('paletteRename'),
+  },
+  'palette.delete': {
+    group: 'palette',
+    label: 'palette.delete',
+    icon: TrashIcon,
+    shortcuts: [],
+    enabled: () => idle() && pal.canDeletePalette(),
+    run: () => ui().openDialog('paletteDelete'),
+  },
+  'palette.prev': {
+    group: 'palette',
+    label: 'palette.prev',
+    shortcuts: [c('BracketLeft', { alt: true })],
+    enabled: () => idle() && ed().session.sprite.palettes.length > 1,
+    run: () => pal.stepPalette(-1),
+  },
+  'palette.next': {
+    group: 'palette',
+    label: 'palette.next',
+    shortcuts: [c('BracketRight', { alt: true })],
+    enabled: () => idle() && ed().session.sprite.palettes.length > 1,
+    run: () => pal.stepPalette(1),
+  },
+  'palette.lock': {
+    group: 'palette',
+    label: 'palette.lock',
+    icon: LockIcon,
+    shortcuts: [k('k', { shift: true })],
+    run: pal.toggleLock,
+  },
+  'palette.library': {
+    group: 'palette',
+    label: 'palette.library',
+    icon: LibraryIcon,
+    shortcuts: [k('p', { alt: true })],
+    enabled: idle,
+    run: () => ui().openDialog('paletteLibrary'),
+  },
+  'palette.import': {
+    group: 'palette',
+    label: 'palette.import',
+    icon: OpenIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: () => void pal.importPaletteFiles(),
+  },
+  'palette.paste': {
+    group: 'palette',
+    label: 'palette.paste',
+    shortcuts: [],
+    enabled: idle,
+    run: () => ui().openDialog('palettePaste'),
+  },
+  'palette.export': {
+    group: 'palette',
+    label: 'palette.export',
+    icon: ExportIcon,
+    shortcuts: [],
+    enabled: () => ed().session.palette.colors.length > 0,
+    run: () => ui().openDialog('paletteExport'),
+  },
+  'palette.extract': {
+    group: 'palette',
+    label: 'palette.extract',
+    icon: ImageIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: () => ui().openDialog('paletteExtract'),
+  },
+  'palette.compact': {
+    group: 'palette',
+    label: 'palette.compact',
+    shortcuts: [],
+    run: () => {
+      const s = useSettings.getState();
+      s.setSwatchSize(s.swatchSize === 'compact' ? 'normal' : 'compact');
+    },
+  },
+  // Adjustments: on the selection (or the whole cel), live preview, one undo step.
+  'adjust.replace': {
+    group: 'adjust',
+    label: 'adjust.replace',
+    shortcuts: [k('r', { shift: true })],
+    enabled: idle,
+    run: () => ui().openDialog('adjust.replace'),
+  },
+  'adjust.invert': {
+    group: 'adjust',
+    label: 'adjust.invert',
+    icon: AdjustIcon,
+    shortcuts: [k('i', { shift: true })],
+    enabled: idle,
+    run: () => adjustActiveCel(ed().session, 'Invert colors', { kind: 'invert' }),
+  },
+  'adjust.hsl': {
+    group: 'adjust',
+    label: 'adjust.hsl',
+    shortcuts: [k('h', { shift: true })],
+    enabled: idle,
+    run: () => ui().openDialog('adjust.hsl'),
+  },
+  'adjust.brightnessContrast': {
+    group: 'adjust',
+    label: 'adjust.brightnessContrast',
+    shortcuts: [k('b', { shift: true })],
+    enabled: idle,
+    run: () => ui().openDialog('adjust.brightnessContrast'),
+  },
+  'adjust.curve': {
+    group: 'adjust',
+    label: 'adjust.curve',
+    shortcuts: [k('c', { shift: true })],
+    enabled: idle,
+    run: () => ui().openDialog('adjust.curve'),
   },
   // View. "+" and "-" match the typed character, so the keys labelled + and - work on every
   // layout (on a Turkish Q keyboard the physical US "=" key types "-").
