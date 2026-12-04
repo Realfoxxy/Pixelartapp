@@ -18,9 +18,16 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * 5 = each layout gets `stripWidth` (resizable collapsed-icon strip on the side edges) (0.3.1).
  * 6 = adds `theme` ('default' | 'classic') (0.3.2).
  * 7 = Classic becomes the starting theme; every saved file switches to it once (0.3.3).
+ * 8 = adds `paletteFavorites`, `recentColors`, `swatchSize`; sections color.sliders and
+ *     color.palette; tool options shadeUsePalette / shadePaletteFrom / shadePaletteTo (0.4.0).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 7;
+export const SETTINGS_SCHEMA_VERSION = 8;
+
+export const MAX_FAVORITES = 100;
+export const MAX_RECENT_COLORS = 16;
+export const SWATCH_SIZES = ['normal', 'compact'] as const;
+export type SwatchSize = (typeof SWATCH_SIZES)[number];
 
 export const HOLD_DELAY_MIN_MS = 300;
 export const HOLD_DELAY_MAX_MS = 1000;
@@ -44,9 +51,19 @@ export interface PersistedSettings {
   toolOptions: ToolOptions;
   /** UI theme (chrome only; the canvas is never themed). */
   theme: Theme;
+  /** Built-in library palette ids marked as favorites. */
+  paletteFavorites: string[];
+  /** Colors used most recently, newest first (packed RGBA). */
+  recentColors: number[];
+  /** Palette swatch cells: normal = 44 px touch targets, compact = 32 px. */
+  swatchSize: SwatchSize;
 }
 
-export const defaultSections = (): Record<SectionId, boolean> => ({ 'color.picker': true });
+export const defaultSections = (): Record<SectionId, boolean> => ({
+  'color.picker': true,
+  'color.sliders': false,
+  'color.palette': true,
+});
 
 export const defaultSettings = (): PersistedSettings => ({
   language: null,
@@ -58,6 +75,9 @@ export const defaultSettings = (): PersistedSettings => ({
   fileReminder: true,
   toolOptions: defaultToolOptions(),
   theme: STARTING_THEME,
+  paletteFavorites: [],
+  recentColors: [],
+  swatchSize: 'normal',
 });
 
 /** Default values (a fresh copy for each use comes from defaultSettings()). */
@@ -90,6 +110,8 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
   5: (o) => ({ ...o, theme: 'default' }),
   // 6 -> 7: Classic is now the starting theme; switch everyone to it once (Settings can undo).
   6: (o) => ({ ...o, theme: 'classic' }),
+  // 7 -> 8: palettes arrive; nothing to carry over (new fields start at their defaults).
+  7: (o) => ({ ...o, paletteFavorites: [], recentColors: [], swatchSize: 'normal' }),
 };
 
 export function clampHoldDelay(ms: number): number {
@@ -135,6 +157,23 @@ export function parseSettings(text: string | null): LoadedSettings {
   if (typeof o.fileReminder === 'boolean') s.fileReminder = o.fileReminder;
   s.toolOptions = sanitizeToolOptions(o.toolOptions);
   s.theme = sanitizeTheme(o.theme);
+  if (Array.isArray(o.paletteFavorites)) {
+    s.paletteFavorites = [
+      ...new Set(
+        o.paletteFavorites.filter(
+          (v): v is string => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v),
+        ),
+      ),
+    ].slice(0, MAX_FAVORITES);
+  }
+  if (Array.isArray(o.recentColors)) {
+    s.recentColors = o.recentColors
+      .filter((c): c is number => typeof c === 'number' && Number.isInteger(c))
+      .map((c) => c >>> 0)
+      .slice(0, MAX_RECENT_COLORS);
+  }
+  if ((SWATCH_SIZES as readonly unknown[]).includes(o.swatchSize))
+    s.swatchSize = o.swatchSize as SwatchSize;
   const layouts = o.layouts;
   if (typeof layouts === 'object' && layouts !== null && !Array.isArray(layouts)) {
     const l = layouts as Raw;
@@ -165,5 +204,8 @@ export function serializeSettings(s: PersistedSettings): string {
     fileReminder: s.fileReminder,
     toolOptions: s.toolOptions,
     theme: s.theme,
+    paletteFavorites: s.paletteFavorites,
+    recentColors: s.recentColors,
+    swatchSize: s.swatchSize,
   });
 }

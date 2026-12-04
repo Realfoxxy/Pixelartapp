@@ -24,7 +24,42 @@ const V2_FILE =
   '"active":null}},"floating":[{"id":"color","x":10,"y":20,"w":240,"h":300}],"collapsed":[]}},' +
   '"sections":{"color.picker":false}}';
 
+/** Frozen copy of a settings file written by 0.3.3 (schema 7). Never edit; add new fixtures. */
+const V7_FILE =
+  '{"version":7,"language":"en","gridVisible":true,"holdToStraighten":true,"holdDelayMs":500,' +
+  '"sections":{"color.picker":false},"fileReminder":false,"toolOptions":{"ink":"shading",' +
+  '"shadeRamp":[4278190080,4294967295]},"theme":"default"}';
+
 describe('settings format', () => {
+  it('opens a schema-7 file saved by 0.3.3 (7 -> 8: palette settings start at defaults)', () => {
+    const { settings } = parseSettings(V7_FILE);
+    expect(settings.sections).toEqual({
+      'color.picker': false,
+      'color.sliders': false,
+      'color.palette': true,
+    });
+    expect(settings.toolOptions.shadeRamp).toEqual([4278190080, 4294967295]);
+    expect(settings.toolOptions.shadeUsePalette).toBe(false);
+    expect(settings.theme).toBe('default');
+    expect(settings.fileReminder).toBe(false);
+    expect(settings.paletteFavorites).toEqual([]);
+    expect(settings.recentColors).toEqual([]);
+    expect(settings.swatchSize).toBe('normal');
+  });
+
+  it('palette settings are validated (hostile values dropped)', () => {
+    const raw = JSON.stringify({
+      version: 8,
+      paletteFavorites: ['pico-8', '<img>', 5, 'pico-8'],
+      recentColors: [1, 'x', 2.5, 4294967295],
+      swatchSize: 'huge',
+    });
+    const { settings } = parseSettings(raw);
+    expect(settings.paletteFavorites).toEqual(['pico-8']);
+    expect(settings.recentColors).toEqual([1, 4294967295]);
+    expect(settings.swatchSize).toBe('normal');
+  });
+
   it('opens a schema-1 file saved by 0.2.2', () => {
     const { settings, writable } = parseSettings(V1_FILE);
     // Migration 1 -> 2: default layouts and sections are added, nothing else changes.
@@ -34,10 +69,13 @@ describe('settings format', () => {
       holdToStraighten: false,
       holdDelayMs: 800,
       layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
-      sections: { 'color.picker': true },
+      sections: { 'color.picker': true, 'color.sliders': false, 'color.palette': true },
       fileReminder: true,
       toolOptions: defaultToolOptions(),
       theme: 'classic',
+      paletteFavorites: [],
+      recentColors: [],
+      swatchSize: 'normal',
     });
     expect(writable).toBe(true);
   });
@@ -138,7 +176,10 @@ describe('settings format', () => {
     expect(parseSettings(null).settings.theme).toBe('classic');
     const dark = parseSettings('{"version":7,"theme":"default"}').settings;
     expect(dark.theme).toBe('default'); // migrated once only, never again
-    expect(JSON.parse(serializeSettings(dark))).toMatchObject({ version: 7, theme: 'default' });
+    expect(JSON.parse(serializeSettings(dark))).toMatchObject({
+      version: SETTINGS_SCHEMA_VERSION,
+      theme: 'default',
+    });
     for (const bad of ['"windows"', '"CLASSIC"', '7', 'null', '["default"]', '{}']) {
       expect(parseSettings(`{"version":7,"theme":${bad}}`).settings.theme).toBe('classic');
     }
@@ -186,7 +227,11 @@ describe('settings format', () => {
     const { settings } = parseSettings(
       '{"version":2,"sections":{"color.picker":"no","evil":true}}',
     );
-    expect(settings.sections).toEqual({ 'color.picker': true });
+    expect(settings.sections).toEqual({
+      'color.picker': true,
+      'color.sliders': false,
+      'color.palette': true,
+    });
   });
   it('uses defaults when nothing was saved (pre-0.2.2) or the file is corrupt', () => {
     for (const text of [null, '', 'garbage', '[]', '{"gridVisible":false}', '{"version":0}']) {

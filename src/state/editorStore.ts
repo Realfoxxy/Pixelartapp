@@ -30,6 +30,8 @@ interface EditorState {
   /** Straight (non-premultiplied) RGBA. */
   primary: Rgba;
   secondary: Rgba;
+  /** Which color the picker, sliders and palette taps change. */
+  colorSlot: 'primary' | 'secondary';
   viewport: ViewportApi | null;
   setTool: (tool: ToolId) => void;
   setBrushSize: (size: number) => void;
@@ -39,6 +41,9 @@ interface EditorState {
   setPrimary: (c: Rgba) => void;
   setSecondary: (c: Rgba) => void;
   swapColors: () => void;
+  setColorSlot: (slot: 'primary' | 'secondary') => void;
+  /** Sets the color of the active slot. */
+  setSlotColor: (c: Rgba) => void;
   /** Opens a new blank sprite in a new tab. */
   newDocument: (width: number, height: number) => void;
   /** Adds an already-built document (opened file, restored autosave) as a new tab. */
@@ -66,6 +71,7 @@ export const useEditor = create<EditorState>((set, get) => {
     brushShape: 'square',
     primary: packRgba(0, 0, 0, 255),
     secondary: packRgba(255, 255, 255, 255),
+    colorSlot: 'primary',
     viewport: null,
     setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, previousTool: s.tool })),
     setBrushSize: (brushSize) => set({ brushSize: clampBrushSize(brushSize) }),
@@ -74,6 +80,9 @@ export const useEditor = create<EditorState>((set, get) => {
     setPrimary: (primary) => set({ primary }),
     setSecondary: (secondary) => set({ secondary }),
     swapColors: () => set((s) => ({ primary: s.secondary, secondary: s.primary })),
+    setColorSlot: (colorSlot) => set({ colorSlot }),
+    setSlotColor: (c) =>
+      set((s) => (s.colorSlot === 'primary' ? { primary: c } : { secondary: c })),
     newDocument: (width, height) => docs.open(blankDocument(width, height)),
     openDocument: (doc) => docs.open(doc),
     activateDocument: (id) => docs.activate(id),

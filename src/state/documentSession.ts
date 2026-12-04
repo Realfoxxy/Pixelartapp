@@ -7,7 +7,11 @@ import { resizeCanvas, type Anchor } from '../core/canvasSize';
 import type { PixelImage } from '../core/image';
 import type { Rect } from '../core/rect';
 import { noSelection, type Selection } from '../core/selection';
-import { createSprite, getCel, type Cel, type Sprite } from '../core/sprite';
+import { toGray, type Rgba } from '../core/color';
+import { conformGray, conformIndexed } from '../core/colorMode';
+import { NearestColor, type Palette } from '../core/palette';
+import { activePaletteOf, createSprite, getCel, type Cel, type Sprite } from '../core/sprite';
+import type { Conform } from '../commands/strokeRecorder';
 
 /** Random id (UUID v4 where available). */
 export function newDocumentId(): string {
@@ -58,6 +62,12 @@ export class DocumentSession {
   lastStrokePoint: { x: number; y: number } | null = null;
   /** Uncommitted Curve / Polygon in this document. Set only via setPendingEdit(). */
   pendingEdit: PendingEdit | null = null;
+  /**
+   * Palette entry the user last picked (swatch tap). In Indexed mode a stroke in that exact
+   * color uses this entry even when the palette holds the same color twice. -1 = none.
+   */
+  paletteHint = -1;
+  private nearestCache: { colors: readonly Rgba[]; finder: NearestColor } | null = null;
   /** Bumped on every change React may need to show (undo state, view zoom, ...). */
   revision = 0;
   /** Bumped on every content change (edit, undo, redo, rename). */
@@ -84,6 +94,46 @@ export class DocumentSession {
 
   static create(name: string, width: number, height: number): DocumentSession {
     return new DocumentSession(name, createSprite(width, height));
+  }
+
+  /** The palette tools and Indexed pixels use. */
+  get palette(): Palette {
+    return activePaletteOf(this.sprite);
+  }
+
+  /** Nearest-color finder for the active palette (rebuilt when the palette changes). */
+  get nearest(): NearestColor {
+    const colors = this.palette.colors;
+    const c = this.nearestCache;
+    if (c && c.colors === colors && c.finder.colors.length === colors.length) return c.finder;
+    // Palette arrays are replaced on every edit, so identity tells when to rebuild.
+    const finder = new NearestColor(colors.slice());
+    this.nearestCache = { colors, finder };
+    return finder;
+  }
+
+  /**
+   * The color a tool really paints with: the nearest palette color with palette lock or in
+   * Indexed mode, grey in Grayscale mode, else unchanged. Transparent (eraser) stays transparent.
+   */
+  constrainColor(c: Rgba): Rgba {
+    const sp = this.sprite;
+    if (c >>> 24 === 0) return 0;
+    if (sp.colorMode === 'grayscale') return toGray(c);
+    if ((sp.paletteLock || sp.colorMode === 'indexed') && this.palette.colors.length > 0)
+      return this.nearest.color(c);
+    return c >>> 0;
+  }
+
+  /** Color-mode rule for painted pixels (undefined in RGBA mode). */
+  get conform(): Conform | undefined {
+    const mode = this.sprite.colorMode;
+    if (mode === 'grayscale') return (image, rect) => void conformGray(image, rect);
+    if (mode === 'indexed') {
+      return (image, rect) =>
+        void conformIndexed(image, rect, this.palette.colors, this.nearest, this.paletteHint);
+    }
+    return undefined;
   }
 
   get activeCel(): Cel {

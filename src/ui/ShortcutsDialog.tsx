@@ -10,6 +10,8 @@ const GROUP_LABEL: Record<ActionGroup, StringKey> = {
   tools: 'group.tools',
   view: 'group.view',
   color: 'group.color',
+  palette: 'group.palette',
+  adjust: 'group.adjust',
   file: 'group.file',
   edit: 'group.edit',
   select: 'group.select',

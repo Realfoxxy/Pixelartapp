@@ -17,6 +17,19 @@ import { TabBar } from './TabBar';
 import { DockLayout } from './layout/DockLayout';
 import { TopBar } from './TopBar';
 import { useOpenFiles } from './useOpenFiles';
+import { AdjustDialog } from './palette/AdjustDialogs';
+import { ColorModeDialog, RemapDialog } from './palette/ColorModeDialogs';
+import { ExtractDialog } from './palette/ExtractDialog';
+import {
+  EditSwatchDialog,
+  PaletteExportDialog,
+  PalettePasteDialog,
+  RampDialog,
+  RenamePaletteDialog,
+} from './palette/PaletteDialogs';
+import { PaletteLibraryDialog } from './palette/PaletteLibraryDialog';
+import { deleteActivePalette } from './palette/paletteActions';
+import { useEditor } from '../state/editorStore';
 import { useShortcuts } from './useShortcuts';
 import { useSettings, useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
@@ -30,6 +43,9 @@ export function App() {
   const { openFiles, pickAny, pickImages, pickProject } = opener;
   const restoreFailed = useStorageStatus((s) => s.restoreFailed);
   const lockedNotice = useStorageStatus((s) => s.showLockedNotice);
+  const notice = useAppUi((s) => s.notice);
+  const clearNotice = useAppUi((s) => s.clearNotice);
+  const paletteName = useEditor((s) => s.session.palette.name);
   useEffect(() => {
     useAppUi.getState().setFiles({
       pickAny: () => void pickAny(),
@@ -101,6 +117,34 @@ export function App() {
           message={t('restore.failedBody', { count: restoreFailed })}
           onClose={() => useStorageStatus.setState({ restoreFailed: 0 })}
         />
+      )}
+      {dialog === 'paletteLibrary' && <PaletteLibraryDialog onClose={closeDialog} />}
+      {dialog === 'palettePaste' && <PalettePasteDialog onClose={closeDialog} />}
+      {dialog === 'paletteExport' && <PaletteExportDialog onClose={closeDialog} />}
+      {dialog === 'paletteRamp' && <RampDialog onClose={closeDialog} />}
+      {dialog === 'paletteExtract' && <ExtractDialog onClose={closeDialog} />}
+      {dialog === 'paletteRename' && <RenamePaletteDialog onClose={closeDialog} />}
+      {dialog === 'paletteEditColor' && <EditSwatchDialog onClose={closeDialog} />}
+      {dialog === 'paletteDelete' && (
+        <ConfirmDialog
+          title={t('palette.delete')}
+          message={t('palette.deleteConfirm', { name: paletteName })}
+          confirmLabel={t('palette.delete')}
+          danger
+          onConfirm={deleteActivePalette}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog === 'colorMode' && <ColorModeDialog onClose={closeDialog} />}
+      {dialog === 'remap' && <RemapDialog onClose={closeDialog} />}
+      {dialog === 'adjust.replace' && <AdjustDialog kind="replace" onClose={closeDialog} />}
+      {dialog === 'adjust.hsl' && <AdjustDialog kind="hsl" onClose={closeDialog} />}
+      {dialog === 'adjust.brightnessContrast' && (
+        <AdjustDialog kind="brightnessContrast" onClose={closeDialog} />
+      )}
+      {dialog === 'adjust.curve' && <AdjustDialog kind="curve" onClose={closeDialog} />}
+      {notice && (
+        <MessageDialog title={notice.title} message={notice.message} onClose={clearNotice} />
       )}
       {dialog === 'settings' && <SettingsDialog onClose={closeDialog} />}
       {dialog === 'shortcuts' && <ShortcutsDialog onClose={closeDialog} />}

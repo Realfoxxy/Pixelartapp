@@ -13,21 +13,25 @@ export function PaintCanvas({
   paint,
   token,
   className,
+  alpha = false,
 }: {
   paint: Painter;
+  /** True: pixels with alpha 0 show the (themed) element behind the canvas. */
+  alpha?: boolean;
   /** Changes whenever the painted content changes (e.g. the color or hue). */
   token: string | number;
   className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const paintRef = useRef(paint);
+  const alphaRef = useRef(alpha);
   const st = useRef<{ img: ImageData | null; w: number; h: number }>({ img: null, w: 0, h: 0 });
 
   const draw = useCallback(() => {
     const canvas = ref.current;
     const s = st.current;
     if (!canvas || s.w <= 0 || s.h <= 0) return;
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: alphaRef.current });
     if (!ctx) return;
     if (canvas.width !== s.w || canvas.height !== s.h) {
       canvas.width = s.w;

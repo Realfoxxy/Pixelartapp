@@ -1091,6 +1091,299 @@ select {
   font-size: 0.85rem;
 }
 
+/* ---- Phase 3: color panel sections, palette, palette dialogs. Tokens only (both themes);
+   user colors are painted on <canvas> and never themed. */
+.color-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.section-head .section-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.recent {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--touch));
+  grid-auto-rows: var(--touch);
+  gap: 4px;
+  max-height: var(--touch);
+  overflow: hidden;
+}
+.sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.channel {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr) 4.2em;
+  align-items: center;
+  gap: 8px;
+}
+.channel-label {
+  color: var(--text-dim);
+  text-align: center;
+}
+.channel-value {
+  width: 100%;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: right;
+}
+.bar.slim {
+  height: 32px;
+  min-height: 32px;
+}
+.palette-switcher {
+  flex: 0 1 50%;
+  min-width: 0;
+  max-width: 60%;
+  text-overflow: ellipsis;
+}
+.palette-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.palette-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.palette-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.palette-menu hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.btn.menu-item {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+}
+.menu-label {
+  flex: 1;
+}
+.swatch-grid {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.swatch-grid:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.palette-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.strip {
+  position: relative;
+  display: block;
+  height: 24px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.strip.tall {
+  height: var(--touch);
+}
+.dialog.wide {
+  width: min(720px, 94vw);
+}
+.dialog-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.search-row input[type='search'] {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+}
+.check input {
+  min-height: 0;
+  width: 20px;
+  height: 20px;
+}
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-item {
+  display: grid;
+  grid-template-columns: var(--touch) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.library-item .strip {
+  grid-column: 2 / 4;
+}
+.library-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.library-meta {
+  grid-column: 2 / 4;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.library-actions {
+  display: flex;
+  gap: 4px;
+}
+.btn.fav svg {
+  fill: currentColor;
+}
+.extract-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .extract-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.ref-image {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.ref-image.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  color: var(--text-dim);
+  text-align: center;
+}
+.extract-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--touch));
+  gap: 4px;
+}
+.extract-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.textarea {
+  width: 100%;
+  min-height: 140px;
+  padding: 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  resize: vertical;
+}
+.curve-editor {
+  position: relative;
+  width: min(320px, calc(100% - 20px));
+  margin: 10px;
+  aspect-ratio: 1;
+  touch-action: none;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.curve-editor svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.curve-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  fill: none;
+}
+.curve-line {
+  stroke: var(--text);
+  stroke-width: 2;
+  fill: none;
+}
+.curve-point {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.curve-point.active {
+  fill: var(--accent);
+}
+.slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.slider-field input[type='range'] {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: var(--accent);
+}
+
 /* ===== Classic theme (Settings → Theme): grey and beige, bevelled, no blue anywhere.
    UI chrome only. The canvas, checkerboard, pixel colours and colour swatches are drawn on
    <canvas> elements and are never themed. Every colour below is a token, checked for WCAG AA
@@ -1271,4 +1564,21 @@ select {
   :root[data-theme='classic'] * {
     scrollbar-color: var(--bevel-lo) var(--track);
   }
+}
+:root[data-theme='classic'] .textarea {
+  background: var(--field);
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--bevel-lo);
+}
+:root[data-theme='classic'] .palette-menu,
+:root[data-theme='classic'] .library-item {
+  background: var(--panel);
+  border-radius: 2px;
+  box-shadow:
+    inset 1px 1px 0 var(--bevel-hi),
+    inset -1px -1px 0 var(--bevel-lo);
+}
+:root[data-theme='classic'] .curve-editor,
+:root[data-theme='classic'] .ref-image {
+  background: var(--field);
 }

@@ -34,6 +34,13 @@ export interface TestHook {
   pendingShape(): boolean;
   /** Selection bounding box, null = no selection. */
   selectionBounds(): { x: number; y: number; w: number; h: number } | null;
+  colorMode(): string;
+  /** Every palette of the active document (colors as packed RGBA). */
+  palettes(): { name: string; colors: number[] }[];
+  activePalette(): number;
+  paletteLock(): boolean;
+  /** Indexed mode: palette index per pixel of the active cel; else null. */
+  indices(): number[] | null;
 }
 
 export function installTestHook(): void {
@@ -58,6 +65,14 @@ export function installTestHook(): void {
     brushSize: () => useEditor.getState().brushSize,
     pendingShape: () => s().pendingEdit !== null,
     selectionBounds: () => (s().selection.mask ? { ...s().selection.bounds } : null),
+    colorMode: () => s().sprite.colorMode,
+    palettes: () => s().sprite.palettes.map((p) => ({ name: p.name, colors: [...p.colors] })),
+    activePalette: () => s().sprite.activePalette,
+    paletteLock: () => s().sprite.paletteLock,
+    indices: () => {
+      const idx = s().activeCel.image.indices;
+      return idx ? Array.from(idx) : null;
+    },
   };
   (window as unknown as { __pixelpad: TestHook }).__pixelpad = hook;
 }

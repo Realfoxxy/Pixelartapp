@@ -1,10 +1,15 @@
 import type { Rect } from './rect';
 
-/** An RGBA image: straight-alpha pixels packed as described in color.ts. */
+/**
+ * An RGBA image: straight-alpha pixels packed as described in color.ts. In Indexed mode it also
+ * has `indices` (one palette index per pixel, the source of truth); `pixels` then always holds
+ * the palette colors of those indices, so tools and the renderer can keep working on RGBA.
+ */
 export interface PixelImage {
   readonly width: number;
   readonly height: number;
   readonly pixels: Uint32Array;
+  readonly indices?: Uint8Array;
 }
 
 export function createImage(width: number, height: number): PixelImage {

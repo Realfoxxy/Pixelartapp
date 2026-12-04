@@ -1,4 +1,15 @@
+import { colorOfIndex } from '../core/colorMode';
 import { isValidSpriteSize, MAX_FRAMES, MAX_LAYERS } from '../core/limits';
+import {
+  cleanMeta,
+  cleanPaletteName,
+  DB32,
+  DB32_META,
+  MAX_PALETTE_COLORS,
+  MAX_PALETTES,
+  type PaletteMeta,
+} from '../core/palette';
+import { COLOR_MODES, type ColorMode } from '../core/sprite';
 import { FileError } from '../io/errors';
 import { zlibCompress, zlibInflateCapped } from '../io/zlib';
 
@@ -6,10 +17,11 @@ import { zlibCompress, zlibInflateCapped } from '../io/zlib';
  * PixelPad project file (".pixelpad"; the same bytes are used for autosave). Layout (little-endian):
  *   "PXPD" | u16 schemaVersion | u16 0 | u32 rawLength | zlib(raw)
  *   raw = u32 jsonLength | JSON (UTF-8) | binary blobs (cel pixels, selection mask)
+ * Cel blobs hold RGBA8 pixels, or one palette index per pixel in Indexed mode (schema 3+).
  * The JSON carries `schemaVersion` too. Older versions are upgraded by MIGRATIONS on load;
  * files from a newer app version are refused (never partially read).
  */
-export const PROJECT_SCHEMA_VERSION = 2;
+export const PROJECT_SCHEMA_VERSION = 3;
 export const PROJECT_FILE_EXTENSION = 'pixelpad';
 const MAGIC = 0x44505850; // "PXPD"
 const HEADER = 12;
@@ -23,7 +35,11 @@ export interface ProjectSnapshot {
   name: string;
   width: number;
   height: number;
-  colorMode: 'rgba';
+  colorMode: ColorMode;
+  /** Schema 3+: every palette of the project, in order (at least one). */
+  palettes: SnapshotPalette[];
+  activePalette: number;
+  paletteLock: boolean;
   layers: { name: string; visible: boolean; opacity: number }[];
   frames: { duration: number }[];
   cels: {
@@ -34,6 +50,8 @@ export interface ProjectSnapshot {
     width: number;
     height: number;
     pixels: Uint32Array;
+    /** Indexed mode only: palette index per pixel (the source of truth; pixels are derived). */
+    indices?: Uint8Array;
   }[];
   selection: Uint8Array | null;
   view: { zoom: number; panX: number; panY: number };
@@ -41,6 +59,13 @@ export interface ProjectSnapshot {
   activeFrame: number;
   /** Project-file status (schema 2+): when last saved to a file, and since when changed after. */
   fileStatus: FileStatus;
+}
+
+export interface SnapshotPalette {
+  name: string;
+  /** Packed straight RGBA (see color.ts). */
+  colors: number[];
+  meta: PaletteMeta;
 }
 
 export interface FileStatus {
@@ -58,15 +83,22 @@ interface BlobRef {
   length: number;
 }
 
-/** JSON part of schema v2 (v1 = the same without `fileStatus`). */
-interface ProjectJsonV2 {
-  schemaVersion: 2;
+/**
+ * JSON part of schema v3. v2 = the same without palettes, activePalette, paletteLock (colorMode
+ * always 'rgba'); v1 = v2 without `fileStatus`.
+ */
+interface ProjectJsonV3 {
+  schemaVersion: 3;
   app: 'pixelpad';
   document: { id: string; name: string };
   sprite: {
     width: number;
     height: number;
-    colorMode: 'rgba';
+    colorMode: ColorMode;
+    /** Colors as "rrggbbaa" hex strings. */
+    palettes: { name: string; colors: string[]; meta?: PaletteMeta }[];
+    activePalette: number;
+    paletteLock: boolean;
     layers: { name: string; visible: boolean; opacity: number }[];
     frames: { duration: number }[];
     cels: ({
@@ -93,7 +125,32 @@ type Migration = (json: Record<string, unknown>) => Record<string, unknown>;
 export const MIGRATIONS: Record<number, Migration> = {
   // 1 -> 2 (0.2.4): project-file status did not exist; v1 data was never saved to a file.
   1: (j) => ({ ...j, fileStatus: { savedAt: null, dirtySince: null } }),
+  // 2 -> 3 (0.4.0): palettes and color modes. Older projects were RGBA and get the default palette.
+  2: (j) => {
+    const sprite = j.sprite && typeof j.sprite === 'object' ? j.sprite : {};
+    return {
+      ...j,
+      sprite: {
+        ...sprite,
+        palettes: [{ name: 'Default', colors: DB32.map(colorToHex8), meta: DB32_META }],
+        activePalette: 0,
+        paletteLock: false,
+      },
+    };
+  },
 };
+
+/** "rrggbbaa" (lower case) of a packed color. */
+function colorToHex8(c: number): string {
+  const b = (c >>> 0).toString(16).padStart(8, '0'); // aabbggrr
+  return b.slice(6, 8) + b.slice(4, 6) + b.slice(2, 4) + b.slice(0, 2);
+}
+
+function hex8ToColor(s: unknown): number | null {
+  if (typeof s !== 'string' || !/^[0-9a-fA-F]{8}$/.test(s)) return null;
+  const n = (i: number) => parseInt(s.slice(i, i + 2), 16);
+  return ((n(6) << 24) | (n(4) << 16) | (n(2) << 8) | n(0)) >>> 0;
+}
 
 export function migrateProjectJson(
   json: Record<string, unknown>,
@@ -122,14 +179,22 @@ export async function encodeProject(
     offset += b.byteLength;
     return ref;
   };
-  const json: ProjectJsonV2 = {
-    schemaVersion: 2,
+  const indexed = s.colorMode === 'indexed';
+  const json: ProjectJsonV3 = {
+    schemaVersion: 3,
     app: 'pixelpad',
     document: { id: s.id, name: s.name },
     sprite: {
       width: s.width,
       height: s.height,
       colorMode: s.colorMode,
+      palettes: s.palettes.map((p) => ({
+        name: p.name,
+        colors: p.colors.map(colorToHex8),
+        meta: { ...p.meta },
+      })),
+      activePalette: s.activePalette,
+      paletteLock: s.paletteLock,
       layers: s.layers.map((l) => ({ name: l.name, visible: l.visible, opacity: l.opacity })),
       frames: s.frames.map((f) => ({ duration: f.duration })),
       cels: s.cels.map((c) => ({
@@ -139,7 +204,11 @@ export async function encodeProject(
         y: c.y,
         width: c.width,
         height: c.height,
-        ...add(new Uint8Array(c.pixels.buffer, c.pixels.byteOffset, c.pixels.byteLength)),
+        ...add(
+          indexed
+            ? indicesOf(c)
+            : new Uint8Array(c.pixels.buffer, c.pixels.byteOffset, c.pixels.byteLength),
+        ),
       })),
     },
     selection: s.selection ? add(s.selection) : null,
@@ -170,6 +239,13 @@ export async function encodeProject(
   out.set(z, HEADER);
   return out;
 }
+
+const indicesOf = (c: ProjectSnapshot['cels'][number]): Uint8Array => {
+  if (!c.indices || c.indices.length !== c.width * c.height) {
+    throw new RangeError('indexed cel without indices');
+  }
+  return c.indices;
+};
 
 const isInt = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
@@ -224,7 +300,7 @@ export async function decodeProject(
   const j = migrateProjectJson(
     parsed as Record<string, unknown>,
     version,
-  ) as unknown as ProjectJsonV2;
+  ) as unknown as ProjectJsonV3;
   const blobBase = 4 + jsonLength;
   const blob = (ref: BlobRef | undefined, expected: number): Uint8Array => {
     if (!ref || !isInt(ref.offset, 0, rawLength) || ref.length !== expected)
@@ -242,7 +318,20 @@ export async function decodeProject(
   if (isInt(sp.width, 1, 0xffffffff) && isInt(sp.height, 1, 0xffffffff)) {
     if (!isValidSpriteSize(sp.width, sp.height)) overLimits('sprite size');
   } else fail('bad sprite size');
-  if (sp.colorMode !== 'rgba') throw new FileError('unsupported-format', 'color mode');
+  if (!(COLOR_MODES as readonly unknown[]).includes(sp.colorMode)) {
+    throw new FileError('unsupported-format', 'color mode');
+  }
+  const indexed = sp.colorMode === 'indexed';
+  if (!Array.isArray(sp.palettes) || sp.palettes.length < 1 || sp.palettes.length > MAX_PALETTES)
+    fail('bad palettes');
+  const palettes: SnapshotPalette[] = sp.palettes.map((p) => {
+    if (!p || typeof p.name !== 'string' || !Array.isArray(p.colors)) fail('bad palette');
+    if (p.colors.length > MAX_PALETTE_COLORS) fail('palette too long');
+    const colors = p.colors.map((h) => hex8ToColor(h) ?? fail('bad palette color'));
+    const meta = p.meta && typeof p.meta === 'object' ? cleanMeta(p.meta) : {};
+    return { name: cleanPaletteName(p.name), colors, meta };
+  });
+  const activePalette = isInt(sp.activePalette, 0, palettes.length - 1) ? sp.activePalette : 0;
   if (!Array.isArray(sp.layers) || sp.layers.length < 1) fail('bad layers');
   if (sp.layers.length > MAX_LAYERS) overLimits('layers');
   if (!Array.isArray(sp.frames) || sp.frames.length < 1) fail('bad frames');
@@ -278,6 +367,22 @@ export async function decodeProject(
     const key = `${c.layer}:${c.frame}`;
     if (seen.has(key)) fail('duplicate cel');
     seen.add(key);
+    if (indexed) {
+      const indices = blob(c, c.width * c.height);
+      const colors = palettes[activePalette]!.colors;
+      const pixels = new Uint32Array(indices.length);
+      for (let i = 0; i < indices.length; i++) pixels[i] = colorOfIndex(colors, indices[i]!);
+      return {
+        layer: c.layer,
+        frame: c.frame,
+        x: c.x,
+        y: c.y,
+        width: c.width,
+        height: c.height,
+        pixels,
+        indices,
+      };
+    }
     const bytes = blob(c, c.width * c.height * 4);
     return {
       layer: c.layer,
@@ -305,7 +410,10 @@ export async function decodeProject(
     name: doc.name.slice(0, 200),
     width: sp.width,
     height: sp.height,
-    colorMode: 'rgba',
+    colorMode: sp.colorMode,
+    palettes,
+    activePalette,
+    paletteLock: sp.paletteLock === true,
     layers,
     frames,
     cels,

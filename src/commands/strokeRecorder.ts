@@ -1,6 +1,13 @@
 import { readRect, writeRect, type PixelImage } from '../core/image';
 import { clipInto, emptyRect, isEmptyRect, unionInto, type Rect } from '../core/rect';
+import { readMaskRect } from '../core/selection';
 import { PixelDiffCommand } from './pixelDiff';
+
+/**
+ * Color-mode rule applied to the painted rect before the step is recorded (Indexed: assign
+ * palette indices and snap colors; Grayscale: snap to grey).
+ */
+export type Conform = (image: PixelImage, rect: Rect) => void;
 
 /**
  * Records a live edit (brush stroke) so it can become ONE undo step or be cancelled.
@@ -54,24 +61,32 @@ export class StrokeRecorder {
     }
   }
 
-  /** Ends the stroke. Returns a diff command, or null if no pixel actually changed. */
-  finish(label: string): PixelDiffCommand | null {
+  /**
+   * Ends the stroke. `conform` (color modes) runs on the painted rect first. Returns a diff
+   * command, or null if no pixel (or palette index) actually changed.
+   */
+  finish(label: string, conform?: Conform): PixelDiffCommand | null {
     const image = this.image;
     this.image = null;
     if (!image) return null;
     const rect = { ...this.dirty };
     clipInto(rect, image.width, image.height);
     if (isEmptyRect(rect)) return null;
+    const idxBefore = image.indices ? readMaskRect(image.indices, image.width, rect) : undefined;
+    conform?.(image, rect);
     const before = readRect(this.snapshot, image.width, rect);
     const after = readRect(image.pixels, image.width, rect);
+    const idxAfter = image.indices ? readMaskRect(image.indices, image.width, rect) : undefined;
     let changed = false;
     for (let i = 0; i < before.length; i++) {
-      if (before[i] !== after[i]) {
+      if (before[i] !== after[i] || (idxBefore && idxBefore[i] !== idxAfter![i])) {
         changed = true;
         break;
       }
     }
-    return changed ? new PixelDiffCommand(label, image, rect, before, after) : null;
+    return changed
+      ? new PixelDiffCommand(label, image, rect, before, after, idxBefore, idxAfter)
+      : null;
   }
 
   /** Restores every touched pixel and returns the restored rect (empty if nothing to redraw). */

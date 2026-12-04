@@ -71,5 +71,5 @@ export const isPanelId = (v: unknown): v is PanelId =>
   typeof v === 'string' && (PANEL_IDS as readonly string[]).includes(v);
 
 /** Collapsible panel sections whose open/closed state is saved. */
-export const SECTION_IDS = ['color.picker'] as const;
+export const SECTION_IDS = ['color.picker', 'color.sliders', 'color.palette'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];

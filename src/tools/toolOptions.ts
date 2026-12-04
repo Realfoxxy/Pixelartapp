@@ -41,6 +41,10 @@ export interface ToolOptions {
   zoomOut: boolean;
   /** Shading ink: ordered color ramp (dark to light by convention). */
   shadeRamp: Rgba[];
+  /** Shading ink takes its ramp from the active palette (swatches from..to) instead. */
+  shadeUsePalette: boolean;
+  shadePaletteFrom: number;
+  shadePaletteTo: number;
 }
 
 export const defaultToolOptions = (): ToolOptions => ({
@@ -62,6 +66,9 @@ export const defaultToolOptions = (): ToolOptions => ({
   eyedropperSample: 'merged',
   zoomOut: false,
   shadeRamp: [],
+  shadeUsePalette: false,
+  shadePaletteFrom: 0,
+  shadePaletteTo: 7,
 });
 
 export const DEFAULT_TOOL_OPTIONS: Readonly<ToolOptions> = defaultToolOptions();
@@ -111,5 +118,8 @@ export function sanitizeToolOptions(raw: unknown): ToolOptions {
       .filter((c): c is number => typeof c === 'number' && Number.isInteger(c))
       .map((c) => c >>> 0)
       .slice(0, MAX_RAMP),
+    shadeUsePalette: bool(o.shadeUsePalette, d.shadeUsePalette),
+    shadePaletteFrom: int(o.shadePaletteFrom, 0, 255, d.shadePaletteFrom),
+    shadePaletteTo: int(o.shadePaletteTo, 0, 255, d.shadePaletteTo),
   };
 }

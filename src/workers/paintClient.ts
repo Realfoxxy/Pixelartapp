@@ -1,7 +1,8 @@
 import type { FillRequest, FillResult, FillRunner } from '../tools/tool';
 import { computeFill } from '../tools/bucketTool';
 import { RpcClient } from './rpc';
-import type { PaintOps } from './paintOps';
+import type { PaintOps, RemapRequest } from './paintOps';
+import { remapPixels, type RemapResult } from '../core/remap';
 
 /** Large flood fills run here, off the UI thread. */
 export const paintWorker = new RpcClient<PaintOps>(
@@ -28,3 +29,18 @@ export const runFill: FillRunner = (req: FillRequest) => {
     .call('fillRegion', { ...req, pixels, sel }, transfer)
     .catch((): FillResult => computeFill(req));
 };
+
+/**
+ * Palette remap / Indexed conversion of one image: small images here, large ones in the paint
+ * worker (with copies; the document keeps its own pixels).
+ */
+export function runRemap(req: RemapRequest): RemapResult | Promise<RemapResult> {
+  const local = () =>
+    remapPixels(req.pixels, req.width, req.height, req.colors, req.method, req.mask);
+  if (req.width * req.height <= WORKER_FILL_PIXELS || typeof Worker === 'undefined') return local();
+  const pixels = req.pixels.slice();
+  const mask = req.mask ? req.mask.slice() : null;
+  const transfer: Transferable[] = [pixels.buffer];
+  if (mask) transfer.push(mask.buffer);
+  return paintWorker.call('remap', { ...req, pixels, mask }, transfer).catch(local);
+}

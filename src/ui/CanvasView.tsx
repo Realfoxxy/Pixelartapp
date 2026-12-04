@@ -25,6 +25,7 @@ import {
   type PreviewOptions,
   type Tool,
   type ToolContext,
+  type ToolId,
   type ViewControl,
 } from '../tools/tool';
 import { runFill } from '../workers/paintClient';
@@ -33,6 +34,19 @@ import { runFill } from '../workers/paintClient';
 const SNAP_FLASH_MS = 350;
 /** Grab radius of curve / polygon handles in CSS px (a comfortable touch target). */
 const HANDLE_GRAB_CSS_PX = 22;
+
+/** Tools whose color counts as "used" (recent colors). */
+const PAINTING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
+  'pencil',
+  'line',
+  'curve',
+  'rectangle',
+  'ellipse',
+  'contour',
+  'polygon',
+  'bucket',
+  'spray',
+]);
 
 export function CanvasView() {
   const t = useT();
@@ -240,6 +254,9 @@ export function CanvasView() {
           batchMoves: true,
         };
         tool.down(ctx, sp.x, sp.y, devX, devY);
+        if (variant !== 'erase' && PAINTING_TOOLS.has(tool.id)) {
+          useSettings.getState().addRecentColor(session.constrainColor(ctx.color));
+        }
         if (tool.tick) {
           tickLast = performance.now();
           if (!tickFrame) tickFrame = requestAnimationFrame(tickLoop);

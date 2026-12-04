@@ -10,8 +10,11 @@ export function Dialog({
   onClose,
   onConfirm,
   children,
+  wide = false,
 }: {
   title: string;
+  /** Wider dialog (lists, side-by-side previews). */
+  wide?: boolean;
   onClose: () => void;
   /** Main action for Enter. Without it, Enter submits the dialog's form if it has one. */
   onConfirm?: () => void;
@@ -48,7 +51,7 @@ export function Dialog({
     >
       <div
         ref={ref}
-        className="dialog"
+        className={`dialog${wide ? ' wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -1,7 +1,16 @@
 import { createImage, type PixelImage } from './image';
 import { isValidSpriteSize, MAX_SPRITE_SIZE } from './limits';
+import { newId } from './id';
+import { defaultPalette, type Palette } from './palette';
 
-export type ColorMode = 'rgba';
+/**
+ * - rgba: free 32-bit color.
+ * - indexed: every cel also holds palette indices (PixelImage.indices, the source of truth); its
+ *   RGBA pixels are always the active palette's colors for those indices.
+ * - grayscale: RGBA pixels with r = g = b (alpha kept).
+ */
+export const COLOR_MODES = ['rgba', 'indexed', 'grayscale'] as const;
+export type ColorMode = (typeof COLOR_MODES)[number];
 
 export interface Layer {
   readonly id: string;
@@ -29,7 +38,12 @@ export interface Sprite {
   /** Changed only by canvas-size commands. */
   width: number;
   height: number;
-  readonly colorMode: ColorMode;
+  colorMode: ColorMode;
+  /** At least one. Indexed sprites use the active one. */
+  palettes: Palette[];
+  activePalette: number;
+  /** Tools may only draw with colors of the active palette (always true in effect for Indexed). */
+  paletteLock: boolean;
   layers: Layer[];
   frames: Frame[];
   /** Keyed by celKey(layerId, frame). Missing = empty cel. */
@@ -38,9 +52,7 @@ export interface Sprite {
 
 export const celKey = (layerId: string, frame: number): string => `${layerId}:${frame}`;
 
-let nextId = 1;
-/** Unique id within this app session. */
-export const newId = (prefix: string): string => `${prefix}${nextId++}`;
+export { newId };
 
 /** New sprite with one layer, one frame and one transparent, sprite-sized cel. */
 export function createSprite(width: number, height: number): Sprite {
@@ -53,6 +65,9 @@ export function createSprite(width: number, height: number): Sprite {
     width,
     height,
     colorMode: 'rgba',
+    palettes: [defaultPalette()],
+    activePalette: 0,
+    paletteLock: false,
     layers: [layer],
     frames: [{ duration: 100 }],
     cels: new Map([[celKey(layer.id, 0), cel]]),
@@ -62,6 +77,10 @@ export function createSprite(width: number, height: number): Sprite {
 export function getCel(sprite: Sprite, layerId: string, frame: number): Cel | undefined {
   return sprite.cels.get(celKey(layerId, frame));
 }
+
+/** The palette tools and Indexed pixels use. */
+export const activePaletteOf = (sprite: Sprite): Palette =>
+  sprite.palettes[sprite.activePalette] ?? sprite.palettes[0]!;
 
 /** Rough RAM estimate: width x height x 4 bytes x non-empty cels (CLAUDE.md). */
 export function estimateMemoryBytes(sprite: Sprite): number {
