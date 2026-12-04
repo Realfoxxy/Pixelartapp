@@ -118,10 +118,20 @@ test.describe('Phase 2 drawing tools (touch)', () => {
     await ts.end();
     expect(await hook(page, (h) => h.zoom())).toBeGreaterThan(z);
     await tool(page, 'Pencil');
-    await page.getByRole('combobox', { name: 'Ink' }).selectOption('alpha');
+    const ink = page.getByRole('group', { name: 'Ink' });
+    await ink.getByRole('button', { name: 'Alpha compositing' }).click();
     await page.reload();
     await page.waitForFunction(() => window.__pixelpad?.autosaveState() === 'on');
     await tool(page, 'Pencil');
-    await expect(page.getByRole('combobox', { name: 'Ink' })).toHaveValue('alpha');
+    await expect(ink.getByRole('button', { name: 'Alpha compositing' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // Per tool: the Line tool keeps its own ink.
+    await tool(page, 'Line');
+    await expect(ink.getByRole('button', { name: 'Simple' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

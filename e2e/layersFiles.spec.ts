@@ -29,7 +29,8 @@ async function stroke(page: Page, a: [number, number], b: [number, number]) {
   await page.mouse.up();
 }
 
-const panel = (page: Page) => page.locator('.layers-panel');
+// The whole Layers panel: in the bottom dock its toolbar, opacity and blend sit in the header.
+const panel = (page: Page) => page.locator('[data-panel="layers"]');
 
 test('a .pixelpad with groups and blend modes opens identical in a fresh profile; a 0.4.x file still opens', async ({
   page,

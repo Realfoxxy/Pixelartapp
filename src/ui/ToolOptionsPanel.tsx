@@ -455,9 +455,12 @@ export function ToolOptionsPanel() {
               {it.node}
             </div>
           ))}
-          <ActionButton id="tool.resetOptions" className="btn">
-            <span>{t('action.resetToolOptions')}</span>
-          </ActionButton>
+          {/* Reset is a one-shot action: it closes the menu. */}
+          <div className="opt-item" onClick={() => setMore(null)}>
+            <ActionButton id="tool.resetOptions" className="btn">
+              <span>{t('action.resetToolOptions')}</span>
+            </ActionButton>
+          </div>
         </Popover>
       )}
     </div>

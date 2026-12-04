@@ -1638,6 +1638,7 @@ select {
   touch-action: manipulation;
 }
 .panel-bare-col > .panel-handle {
+  padding: 0;
   border-top: 1px solid var(--border);
 }
 .panel-bare-row > .panel-handle {
@@ -1676,8 +1677,8 @@ select {
   gap: 4px;
 }
 .color-chips .swatch {
-  width: 40px;
-  height: 40px;
+  width: var(--touch);
+  height: var(--touch);
 }
 /* The Color panel fills its height: the saturation/value square takes what is left. */
 .panel-body:has(> .colorpanel) {

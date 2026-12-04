@@ -1,7 +1,18 @@
-import { test } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
 import { canvasCenter, collectErrors, expect, hook, openApp } from './helpers';
 
-test('plain and Ctrl wheel (trackpad pinch) zoom; Alt+wheel changes the brush size', async ({
+/**
+ * "Fit" can pick a zoom between two wheel steps (e.g. 14x); one notch out puts the view on the
+ * step ladder, so a notch in and a notch out return to the same zoom.
+ */
+async function onZoomStep(page: Page, zoom: () => Promise<number>): Promise<number> {
+  const fit = await zoom();
+  await page.mouse.wheel(0, 100);
+  await expect.poll(zoom).toBeLessThan(fit);
+  return zoom();
+}
+
+test('plain and Ctrl wheel (trackpad pinch) zoom; Alt+wheel changes the active tool size', async ({
   page,
 }) => {
   const errors = collectErrors(page);
@@ -9,8 +20,9 @@ test('plain and Ctrl wheel (trackpad pinch) zoom; Alt+wheel changes the brush si
   const c = await canvasCenter(page);
   await page.mouse.move(c.x, c.y);
   const zoom = () => hook(page, (h) => h.zoom());
-  const size = () => hook(page, (h) => h.brushSize());
-  const z0 = await zoom();
+  // Per-tool sizes: the Pencil's own size (while Alt is held, the Eyedropper is shown).
+  const size = () => hook(page, (h) => h.toolBrushSize('pencil'));
+  const z0 = await onZoomStep(page, zoom);
   expect(await size()).toBe(1);
 
   await page.mouse.wheel(0, -100);
@@ -42,6 +54,10 @@ test('plain and Ctrl wheel (trackpad pinch) zoom; Alt+wheel changes the brush si
   expect(await zoom()).toBe(z1);
   expect(await hook(page, (h) => h.primary())).toBe(primary);
   expect(await hook(page, (h) => h.undoCount())).toBe(0);
+  // Only the Pencil changed: the Eraser keeps its own size.
+  expect(await hook(page, (h) => h.toolBrushSize('eraser'))).toBe(4);
+  // Releasing Alt did not move focus to a browser menu bar or any control.
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -50,7 +66,7 @@ test('20 fractional pinch deltas zoom exactly 2 integer steps', async ({ page })
   const c = await canvasCenter(page);
   await page.mouse.move(c.x, c.y);
   const zoom = () => hook(page, (h) => h.zoom());
-  const z0 = await zoom();
+  const z0 = await onZoomStep(page, zoom);
   // Reference: two mouse notches from the same start.
   await page.mouse.wheel(0, -100);
   await expect.poll(zoom).toBeGreaterThan(z0);

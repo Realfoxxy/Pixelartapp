@@ -1,7 +1,8 @@
 import { test, type Locator, type Page } from '@playwright/test';
 import { collectErrors, expect, hook, openApp, spriteToClient, Touchscreen } from './helpers';
 
-const panel = (page: Page) => page.locator('.layers-panel');
+// The whole Layers panel: in the bottom dock its toolbar, opacity and blend sit in the header.
+const panel = (page: Page) => page.locator('[data-panel="layers"]');
 const row = (page: Page, name: string) =>
   panel(page).locator('[data-layer-row]', { hasText: name });
 

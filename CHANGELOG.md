@@ -2,6 +2,56 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-04
+
+Step 0.5.1: usability pass (clipped bottom dock, per-tool options, new default layout).
+
+### Fixed
+- Bottom dock clipped on Android tablets (landscape): with `viewport-fit=cover` the page runs
+  under the taskbar / navigation bar, and the dock padded itself with the safe-area inset inside
+  its fixed-height grid row, so the inset ate the panel and the rest sat under the system bar.
+  The app shell now uses `100dvh` and applies all safe-area insets once; the workspace is
+  measured from its own box and `visualViewport`. The "spinner" was a half-visible native
+  number spinner: number fields have no native spinners anymore.
+- A panel that fails to render shows a short message with "Try again" (never a blank or
+  half-drawn panel).
+- The palette's colour-strip CSS class clashed with the collapsed-panel strip (a collapsed panel
+  in the bottom dock showed a 24 px sliver).
+
+### Added
+- Per-tool options: every tool keeps its own size, shape and angle, ink, pixel-perfect (and
+  strength), outline/filled, from corner/center, square, tolerance, contiguous, connectivity,
+  sample all layers, spray radius/density and eyedropper source. Switching tools restores that
+  tool's values. Pencil starts at 1 px square with pixel-perfect, Eraser at 4 px circle.
+  [ ], Shift+[ ], Alt+wheel and the -/+ buttons change the active tool's size (while Alt shows
+  the eyedropper: the tool active before Alt). "Reset this tool's options" (More menu).
+  The shading ramp stays shared (it belongs to the palette).
+- New default layout. Landscape: tool options bar under the top bar; Palette (with primary /
+  secondary colour and Swap in its header) and Color picker on the left; a slim one-column tools
+  bar on the right; Layers at the bottom (about 25 % of the screen height, at least 3 rows),
+  designed for the Phase 5 Layers + Timeline. Portrait: Palette | Layers at the bottom, the
+  Color picker collapsed to its icon, tools on the right.
+- Top bar zone in the layout system (only bar panels such as Tool options and Tools dock there).
+- Tool options bar: one row with icons, short labels and tooltips; what does not fit goes into a
+  "More" menu (never a second row over the canvas). Size, angle, tolerance and density open
+  presets + slider on tap (no on-screen keyboard). Ink is four icon buttons.
+- Long-press any button (touch/pen) to see its name and shortcut; the press does not click.
+- Settings: "Use new default layout" when an update kept a customized layout.
+- Tests: Playwright checks that every docked panel is inside the viewport at 1280x800,
+  1920x1200 and 2560x1600 (landscape and portrait, with and without a 48 px system-bar inset),
+  no inner scrolling at 1280x800, per-tool sizes, layout migration, Turkish Q [ ] keys.
+
+### Changed
+- Palette is its own panel (split from the Color panel); the swatch grid fills the panel width.
+  Rarely used palette actions (remove colours, lock, library) moved into the palette menu.
+- Tabs sit inside the top bar in landscape (one more row for the canvas).
+- Layers in the bottom dock: toolbar, opacity and blend mode in the header row; layer rows in a
+  fixed-width column (frame cells come next to it in Phase 5).
+- Distinct icons for Open image and Canvas size.
+- Settings schema 9: per-tool options (8 -> 9 migration: the old shared values become every
+  tool's starting values); layouts equal to the 0.5.0 default get the new default, customized
+  layouts are kept (the Palette panel is added next to Color).
+
 ## [0.5.0] - 2026-12-04
 
 Phase 4: layers.
