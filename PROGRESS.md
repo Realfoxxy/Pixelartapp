@@ -6,7 +6,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 |-------|-------|--------|-------|
 | 1 | Core canvas | done (v0.2.6) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | done (v0.3.0); step 0.2.7 side strip (v0.3.1), 0.2.8 Classic theme (v0.3.2, starting theme since v0.3.3) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
-| 3 | Color and palettes | done (v0.4.0) | Color modes, palettes, library, palette files, extraction, remap, adjustments. Not yet verified on a real tablet |
+| 3 | Color and palettes | done (v0.4.0); step 0.4.1 pinch zoom, Alt+wheel brush size (v0.4.1) | Color modes, palettes, library, palette files, extraction, remap, adjustments. Not yet verified on a real tablet |
 | 4 | Layers | not started | TODO: keep a reference image (from palette extraction) as a reference layer for eyedropper picking |
 | 5 | Animation | not started | |
 | 6 | Selection and transform | not started | |
@@ -40,7 +40,6 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Download fallback (no "Save as" picker, e.g. Firefox, Android) counts as saved once the download starts; the app cannot confirm the user kept it.
 - Reminder banner dismissal lasts for the current app run only (returns after a reload, as a banner).
 - Ctrl+1, Ctrl+PageUp/PageDown: in a normal Chrome tab the browser may switch tabs first; they work in the installed app window.
-- Laptop trackpad pinch arrives as Ctrl+wheel, so on a trackpad it now changes the brush size instead of zooming (use the zoom buttons, + / - or plain two-finger scroll).
 
 ## Decisions
 
@@ -76,4 +75,4 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Palettes live in the sprite (`Sprite.palettes`, `activePalette`, `paletteLock`); max 64 palettes, 256 colors. Indexed images keep `indices` (Uint8Array, source of truth) beside their RGBA pixels, which always equal the active palette's colors, so tools and renderer stay RGBA. Strokes conform at finish (`StrokeRecorder.finish(label, conform)`), the undo step stores index diffs too.
 - Palette edits are `PaletteCommand` (index remap via `indexMapFor`, pixels keep their color); mode conversion and remap are `SpriteColorCommand` (structural). Palette lock is a document preference, not an undo step. Palette swatch selection is UI state (`paletteUiStore`).
 - Palette and sliders are sections of the Color panel (phase spec), not a separate panel. Swatches: one canvas, 44 px (compact 32 px option). Pasted .hex text (≤ 64 KB) is parsed on the main thread; files and images in the IO worker. Extraction downsizes to ≤ 65 536 px by nearest sampling (keeps exact colors); k-means uses k-means++ with a fixed seed (same result every time).
-- Circle brush grows dot, plus, 3x3, then circle; Ctrl+wheel changes brush size. One shared size step (`stepBrushSize` in `src/core/brush.ts`). The cursor shows the mask (bit-packed uniform, max 64x64).
+- Circle brush grows dot, plus, 3x3, then circle; Ctrl+wheel / trackpad pinch = zoom; Alt+wheel = brush size (0.4.1; `src/input/wheel.ts`: 40 px per step, max one step per event). One shared size step (`stepBrushSize` in `src/core/brush.ts`). The cursor shows the mask (bit-packed uniform, max 64x64).

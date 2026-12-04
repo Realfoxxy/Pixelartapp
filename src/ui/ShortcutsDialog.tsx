@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ACTION_GROUPS, ACTIONS, type ActionGroup } from '../actions/registry';
-import { formatShortcut } from '../actions/shortcut';
+import { formatShortcut, formatWheel } from '../actions/shortcut';
 import type { StringKey } from '../i18n';
 import { useT } from '../state/settingsStore';
 import { isMac } from './ActionButton';
@@ -24,10 +24,15 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const mac = isMac();
   const rows = useMemo(
     () =>
-      ACTIONS.filter((a) => a.shortcuts.length > 0).map((a) => ({
+      ACTIONS.filter((a) => a.shortcuts.length > 0 || (a.wheel?.length ?? 0) > 0).map((a) => ({
         action: a,
         label: t(a.label),
-        keys: a.shortcuts.map((sc) => formatShortcut(sc, mac)),
+        keys: [
+          ...a.shortcuts.map((sc) => formatShortcut(sc, mac)),
+          ...(a.wheel ?? []).map((w) =>
+            formatWheel(w, mac, t(w.dir === 'up' ? 'shortcuts.wheelUp' : 'shortcuts.wheelDown')),
+          ),
+        ],
         hold: a.holdOnly || a.release !== undefined,
       })),
     [t, mac],

@@ -4,6 +4,7 @@ import {
   type PointerHost,
   type StrokeVariant,
 } from '../input/pointerController';
+import { WheelAccumulator, wheelAction } from '../input/wheel';
 import {
   deviceScale,
   deviceToSprite,
@@ -387,21 +388,33 @@ export function CanvasView() {
     const onCancel = (e: PointerEvent) => pc.cancel(e);
     const onLeave = () => pc.leave();
     const onContext = (e: Event) => e.preventDefault();
-    let wheelAcc = 0;
-    let wheelBrush = false;
+    const wheel = new WheelAccumulator();
+    // Alt+wheel used: the Alt release must not focus the browser menu bar (Windows/Firefox).
+    let altUpArmed = false;
+    const onAltUp = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt') return;
+      e.preventDefault();
+      disarmAltUp();
+    };
+    const disarmAltUp = () => {
+      if (!altUpArmed) return;
+      altUpArmed = false;
+      window.removeEventListener('keyup', onAltUp, true);
+      window.removeEventListener('blur', disarmAltUp);
+    };
     const onWheel = (e: WheelEvent) => {
-      e.preventDefault(); // never scroll or zoom the page (Ctrl+wheel is browser zoom)
-      // Ctrl (Cmd on macOS) + wheel = brush size; plain wheel = zoom. One notch = one step.
-      const brush = e.ctrlKey || e.metaKey;
-      if (brush !== wheelBrush) {
-        wheelBrush = brush;
-        wheelAcc = 0;
+      e.preventDefault(); // never scroll, zoom or navigate the page
+      // Plain and Ctrl/Cmd wheel (= trackpad pinch) zoom; Alt+wheel changes the brush size.
+      // Holding Alt shows the temporary eyedropper: the size is shared, so the tool active
+      // before Alt gets the new size, and a wheel never picks a color.
+      const dir = wheel.feed(e);
+      if (e.altKey && !altUpArmed) {
+        altUpArmed = true;
+        window.addEventListener('keyup', onAltUp, true);
+        window.addEventListener('blur', disarmAltUp);
       }
-      wheelAcc += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
-      if (Math.abs(wheelAcc) < 40) return;
-      const dir = wheelAcc < 0 ? 1 : -1;
-      wheelAcc = 0;
-      if (brush) useEditor.getState().stepBrushSize(dir);
+      if (dir === 0) return;
+      if (wheelAction(e) === 'brush') useEditor.getState().stepBrushSize(dir);
       else zoomStepAt(dir, (e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);
     };
 
@@ -451,6 +464,7 @@ export function CanvasView() {
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('contextmenu', onContext);
       canvas.removeEventListener('wheel', onWheel);
+      disarmAltUp();
       renderer.dispose();
     };
     // t is only used for the error message; re-creating the renderer on language change is not wanted.

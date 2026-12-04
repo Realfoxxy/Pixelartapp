@@ -35,7 +35,7 @@ interface EditorState {
   viewport: ViewportApi | null;
   setTool: (tool: ToolId) => void;
   setBrushSize: (size: number) => void;
-  /** Brush size +/- delta, clamped (buttons, [ ] keys and Ctrl+wheel all use this). */
+  /** Brush size +/- delta, clamped (buttons, [ ] keys and Alt+wheel all use this). */
   stepBrushSize: (delta: number) => void;
   setBrushShape: (shape: BrushShape) => void;
   setPrimary: (c: Rgba) => void;

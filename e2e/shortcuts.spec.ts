@@ -25,7 +25,7 @@ test('+ / - zoom, Ctrl+0 fits, Ctrl+1 is 100%', async ({ page }) => {
   // The zoom buttons show the shortcut in their tooltip.
   await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveAttribute(
     'title',
-    /^Zoom in \(\+\)$/,
+    /^Zoom in \(\+ \/ Wheel up\)$/,
   );
   expect(errors).toEqual([]);
 });
@@ -84,6 +84,10 @@ test('? opens the shortcuts dialog; every listed action has a handler', async ({
   await search.fill('erase');
   await expect(dialog.locator('tr[data-action]')).toHaveCount(1);
   expect(await tool(page)).toBe('pencil');
+  // Wheel gestures are listed too: Alt+wheel = brush size.
+  await search.fill('Alt+Wheel');
+  await expect(dialog.locator('tr[data-action]')).toHaveCount(2);
+  await expect(dialog.locator('tr[data-action="brush.bigger"]')).toContainText('Alt+Wheel up');
   // Shortcuts pause while the dialog is open; Esc closes it.
   await search.blur();
   await page.keyboard.press('e');

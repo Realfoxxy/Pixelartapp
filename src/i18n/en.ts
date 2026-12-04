@@ -195,9 +195,11 @@ export const en = {
   'action.confirmDialog': 'Confirm dialog; commit shape',
   'shortcuts.search': 'Search',
   'shortcuts.none': 'No matching actions.',
+  'shortcuts.wheelUp': 'Wheel up',
+  'shortcuts.wheelDown': 'Wheel down',
   'shortcuts.hold': 'hold',
   'shortcuts.hint':
-    'Shortcuts pause while a text field has focus. Hold a tool key for more than a moment to use that tool only while it is held. On macOS, Cmd works as Ctrl.',
+    'Shortcuts pause while a text field has focus. Hold a tool key for more than a moment to use that tool only while it is held. On macOS, Cmd works as Ctrl. Over the canvas: wheel or Ctrl+wheel (trackpad pinch) zooms, Alt+wheel changes the brush size.',
   'group.tools': 'Tools',
   'group.view': 'View',
   'group.color': 'Color',

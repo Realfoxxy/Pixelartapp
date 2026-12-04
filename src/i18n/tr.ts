@@ -198,9 +198,11 @@ export const tr: Record<StringKey, string> = {
   'action.confirmDialog': 'Pencereyi onayla; şekli uygula',
   'shortcuts.search': 'Ara',
   'shortcuts.none': 'Eşleşen işlem yok.',
+  'shortcuts.wheelUp': 'Tekerlek yukarı',
+  'shortcuts.wheelDown': 'Tekerlek aşağı',
   'shortcuts.hold': 'basılı tut',
   'shortcuts.hint':
-    'Bir metin alanı seçiliyken kısayollar çalışmaz. Bir araç tuşunu kısa bir süreden uzun basılı tutarsanız o araç yalnızca tuş basılıyken kullanılır. macOS’ta Cmd, Ctrl gibi çalışır.',
+    'Bir metin alanı seçiliyken kısayollar çalışmaz. Bir araç tuşunu kısa bir süreden uzun basılı tutarsanız o araç yalnızca tuş basılıyken kullanılır. macOS’ta Cmd, Ctrl gibi çalışır. Tuvalin üzerinde: tekerlek veya Ctrl+tekerlek (dokunmatik yüzeyde iki parmakla sıkıştırma) yakınlaştırır, Alt+tekerlek fırça boyutunu değiştirir.',
   'group.tools': 'Araçlar',
   'group.view': 'Görünüm',
   'group.color': 'Renk',
