@@ -7,7 +7,31 @@ import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useSettings, useT } from '../state/settingsStore';
 import { createTools } from '../tools/index';
 import type { ToolOptionsSchema } from '../tools/tool';
-import { PIXEL_PERFECT_TOOLS, SPRAY_RADIUS_MAX, type ToolOptions } from '../tools/toolOptions';
+import { SPRAY_RADIUS_MAX, type ToolOptions } from '../tools/toolOptions';
+import type { PerToolOptions, SharedToolOptions } from '../tools/toolSettings';
+import { useActiveToolOptions } from '../state/toolState';
+
+const SHARED_KEYS = new Set<string>([
+  'colorScope',
+  'shadeRamp',
+  'shadeUsePalette',
+  'shadePaletteFrom',
+  'shadePaletteTo',
+]);
+
+/** Applies an options patch: shared keys (shading ramp, scope) to all tools, the rest per tool. */
+function setOptions(patch: Partial<ToolOptions>): void {
+  const st = useSettings.getState();
+  const shared: Partial<SharedToolOptions> = {};
+  const own: Partial<PerToolOptions> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    (SHARED_KEYS.has(k) ? (shared as Record<string, unknown>) : (own as Record<string, unknown>))[
+      k
+    ] = v;
+  }
+  if (Object.keys(shared).length) st.setSharedToolOptions(shared);
+  if (Object.keys(own).length) st.setToolOptions(useEditor.getState().tool, own);
+}
 import { ActionButton } from './ActionButton';
 import { shadeRampOf } from '../tools/stroke';
 import { paletteOwner, usePaletteUi } from './palette/paletteUiStore';
@@ -236,13 +260,13 @@ function ShadeRamp({ o, set }: { o: ToolOptions; set: (p: Partial<ToolOptions>) 
 export function ToolOptionsPanel() {
   const t = useT();
   const tool = useEditor((s) => s.tool);
-  const size = useEditor((s) => s.brushSize);
-  const setSize = useEditor((s) => s.setBrushSize);
-  const shape = useEditor((s) => s.brushShape);
   const session = useEditor((s) => s.session);
   useSessionRevision(session);
-  const o = useSettings((s) => s.toolOptions);
-  const set = useSettings((s) => s.setToolOptions);
+  const o = useActiveToolOptions();
+  const size = o.brushSize;
+  const shape = o.brushShape;
+  const setSize = (v: number) => useSettings.getState().setToolSize(tool, v);
+  const set = setOptions;
   const [ppMore, setPpMore] = useState(false);
   const schema = SCHEMAS[tool] ?? {};
   const hint = HINTS[tool];
@@ -314,15 +338,6 @@ export function ToolOptionsPanel() {
             ]}
             onChange={(v) => set({ pixelPerfectStrength: v })}
           />
-          <span className="panel-label">{t('pp.tools')}</span>
-          {PIXEL_PERFECT_TOOLS.map((id) => (
-            <Toggle
-              key={id}
-              on={o.pixelPerfectTools[id]}
-              label={t(`tool.${id}`)}
-              onChange={(on) => set({ pixelPerfectTools: { ...o.pixelPerfectTools, [id]: on } })}
-            />
-          ))}
           <span className="opt-hint">{t('pp.hint')}</span>
         </Group>
       )}
@@ -450,6 +465,7 @@ export function ToolOptionsPanel() {
         </Group>
       )}
       {hint && <span className="opt-hint">{t(hint)}</span>}
+      <ActionButton id="tool.resetOptions" />
     </div>
   );
 }

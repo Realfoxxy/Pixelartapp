@@ -16,7 +16,16 @@ import {
   type LayoutContext,
 } from '../ui/layout/layoutModel';
 import type { SectionId } from '../ui/layout/registry';
-import { sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
+import type { ToolId } from '../tools/tool';
+import {
+  patchShared,
+  patchTool,
+  resetTool,
+  setToolSize,
+  stepToolSize,
+  type PerToolOptions,
+  type SharedToolOptions,
+} from '../tools/toolSettings';
 import { applyTheme, sanitizeTheme, type Theme } from '../ui/theme';
 
 /** Layout, section and tool-option changes are saved this long after the last change (never mid-drag). */
@@ -32,8 +41,15 @@ interface SettingsState extends PersistedSettings {
   setHoldDelayMs: (ms: number) => void;
   setFileReminder: (on: boolean) => void;
   setTheme: (theme: Theme) => void;
-  /** Changes some tool options (validated). */
-  setToolOptions: (patch: Partial<ToolOptions>) => void;
+  /** Changes some options of one tool (validated). */
+  setToolOptions: (tool: ToolId, patch: Partial<PerToolOptions>) => void;
+  /** Changes options shared by all tools (shading ramp, color-operation scope). */
+  setSharedToolOptions: (patch: Partial<SharedToolOptions>) => void;
+  /** Size step of one tool (brush size or spray radius). */
+  stepToolSize: (tool: ToolId, delta: number) => void;
+  setToolSize: (tool: ToolId, size: number) => void;
+  /** One tool back to its factory options. */
+  resetToolOptions: (tool: ToolId) => void;
   /** Applies a layout action to the layout of ctx.orientation. */
   dispatchLayout: (action: LayoutAction, ctx: LayoutContext) => void;
   /** Both orientations back to the default layout. */
@@ -69,8 +85,11 @@ export function createSettingsStore(storage: SettingsStorage) {
     setHoldDelayMs: (ms) => set({ holdDelayMs: clampHoldDelay(ms) }),
     setFileReminder: (fileReminder) => set({ fileReminder }),
     setTheme: (theme) => set({ theme: sanitizeTheme(theme) }),
-    setToolOptions: (patch) =>
-      set((s) => ({ toolOptions: sanitizeToolOptions({ ...s.toolOptions, ...patch }) })),
+    setToolOptions: (tool, patch) => set((s) => ({ tools: patchTool(s.tools, tool, patch) })),
+    setSharedToolOptions: (patch) => set((s) => ({ tools: patchShared(s.tools, patch) })),
+    stepToolSize: (tool, delta) => set((s) => ({ tools: stepToolSize(s.tools, tool, delta) })),
+    setToolSize: (tool, size) => set((s) => ({ tools: setToolSize(s.tools, tool, size) })),
+    resetToolOptions: (tool) => set((s) => ({ tools: resetTool(s.tools, tool) })),
     dispatchLayout: (action, ctx) =>
       set((s) => {
         const next = layoutReducer(s.layouts[ctx.orientation], action, ctx);
@@ -122,7 +141,7 @@ export function createSettingsStore(storage: SettingsStorage) {
       } else if (
         s.layouts !== prev.layouts ||
         s.sections !== prev.sections ||
-        s.toolOptions !== prev.toolOptions ||
+        s.tools !== prev.tools ||
         s.recentColors !== prev.recentColors
       ) {
         if (timer !== null) clearTimeout(timer);

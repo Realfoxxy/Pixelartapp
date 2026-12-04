@@ -111,7 +111,7 @@ export function RemapDialog({ onClose }: { onClose: () => void }) {
     if (busy || pal.colors.length === 0) return;
     setBusy(true);
     try {
-      await remapSprite(doc, dither, runRemap, useSettings.getState().toolOptions.colorScope);
+      await remapSprite(doc, dither, runRemap, useSettings.getState().tools.shared.colorScope);
     } finally {
       setBusy(false);
       onClose();

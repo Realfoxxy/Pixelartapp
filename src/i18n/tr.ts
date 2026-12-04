@@ -270,6 +270,7 @@ export const tr: Record<StringKey, string> = {
   'select.hint':
     'Seçmek için sürükleyin; kaldırmak için dokunun. Tüm araçlar yalnızca seçimin içine boyar.',
   'action.togglePixelPerfect': 'Piksel-mükemmeli aç/kapat',
+  'action.resetToolOptions': 'Bu aracın seçeneklerini sıfırla',
   'action.toggleShapeFill': 'Şekil dolgusunu aç/kapat',
   'color.sliders': 'Kaydırıcılar',
   'color.palette': 'Palet',

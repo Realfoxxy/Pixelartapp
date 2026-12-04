@@ -19,6 +19,7 @@ import { isLockedDeep } from '../core/layers';
 import type { LayerState } from '../commands/layerCommand';
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
+import { stepActiveToolSize, toolOptionsOf } from '../state/toolState';
 import { useSettings, useT } from '../state/settingsStore';
 import { translate } from '../i18n';
 import { sampleColor } from '../tools/eyedropperTool';
@@ -202,10 +203,10 @@ export function CanvasView() {
     };
     const updateCursor = (devX: number, devY: number) => {
       const st = useEditor.getState();
-      const o = useSettings.getState().toolOptions;
+      const o = toolOptionsOf(st.tool);
       deviceToSprite(view, devX, devY, dpr, sp);
-      previewOpts.brushSize = st.brushSize;
-      previewOpts.brushShape = st.brushShape;
+      previewOpts.brushSize = o.brushSize;
+      previewOpts.brushShape = o.brushShape;
       previewOpts.brushAngle = o.brushAngle;
       previewOpts.sprayRadius = o.sprayRadius;
       renderer.cursor = tools[st.tool].preview(sp.x, sp.y, previewOpts);
@@ -284,9 +285,9 @@ export function CanvasView() {
           session,
           color: variant === 'secondary' ? st.secondary : st.primary,
           variant: variant === 'secondary' ? 'secondary' : 'primary',
-          brushSize: st.brushSize,
-          brushShape: st.brushShape,
-          options: useSettings.getState().toolOptions,
+          brushSize: toolOptionsOf(st.tool).brushSize,
+          brushShape: toolOptionsOf(st.tool).brushShape,
+          options: toolOptionsOf(st.tool),
           mask: session.selection.mask,
           lineFrom,
           onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
@@ -350,7 +351,7 @@ export function CanvasView() {
       },
       straighten() {
         if (!activeTool?.straighten?.()) return false;
-        renderer.lineHighlight.radius = useEditor.getState().brushSize / 2 + 0.25;
+        renderer.lineHighlight.radius = toolOptionsOf().brushSize / 2 + 0.25;
         flashUntil = performance.now() + SNAP_FLASH_MS;
         requestDraw();
         try {
@@ -372,7 +373,7 @@ export function CanvasView() {
       },
       pick(devX, devY) {
         deviceToSprite(view, devX, devY, dpr, sp);
-        const mode = useSettings.getState().toolOptions.eyedropperSample;
+        const mode = toolOptionsOf('eyedropper').eyedropperSample;
         const c = sampleColor(session, sp.x, sp.y, mode);
         if (c !== null) useEditor.getState().setPrimary(c);
       },
@@ -480,9 +481,9 @@ export function CanvasView() {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault(); // never scroll, zoom or navigate the page
-      // Plain and Ctrl/Cmd wheel (= trackpad pinch) zoom; Alt+wheel changes the brush size.
-      // Holding Alt shows the temporary eyedropper: the size is shared, so the tool active
-      // before Alt gets the new size, and a wheel never picks a color.
+      // Plain and Ctrl/Cmd wheel (= trackpad pinch) zoom; Alt+wheel changes the active tool's
+      // size. Holding Alt shows the temporary eyedropper: the tool active before Alt gets the
+      // new size (sizeTool), and a wheel never picks a color.
       const dir = wheel.feed(e);
       if (e.altKey && !altUpArmed) {
         altUpArmed = true;
@@ -490,7 +491,7 @@ export function CanvasView() {
         window.addEventListener('blur', disarmAltUp);
       }
       if (dir === 0) return;
-      if (wheelAction(e) === 'brush') useEditor.getState().stepBrushSize(dir);
+      if (wheelAction(e) === 'brush') stepActiveToolSize(dir, e.altKey);
       else zoomStepAt(dir, (e.clientX - rectLeft) * dpr, (e.clientY - rectTop) * dpr);
     };
 
@@ -507,15 +508,10 @@ export function CanvasView() {
     const unsubTool = useEditor.subscribe((s, prev) => {
       // Switching tools commits a pending Curve / Polygon (like finishing it).
       if (s.tool !== prev.tool) pendingTool()?.commit?.();
-      if (
-        hoverVisible &&
-        (s.tool !== prev.tool || s.brushSize !== prev.brushSize || s.brushShape !== prev.brushShape)
-      ) {
-        updateCursor(hoverX, hoverY);
-      }
+      if (hoverVisible && s.tool !== prev.tool) updateCursor(hoverX, hoverY);
     });
     const unsubOptions = useSettings.subscribe((s, prev) => {
-      if (hoverVisible && s.toolOptions !== prev.toolOptions) updateCursor(hoverX, hoverY);
+      if (hoverVisible && s.tools !== prev.tools) updateCursor(hoverX, hoverY);
     });
 
     return () => {

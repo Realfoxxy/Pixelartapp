@@ -7,6 +7,8 @@ import { getCel } from '../core/sprite';
 import { WebGLViewport } from '../render/webglViewport';
 import { useEditor } from '../state/editorStore';
 import { flushAutosave, useStorageStatus } from '../state/storageStatus';
+import type { ToolId } from '../tools/tool';
+import { toolOptionsOf } from '../state/toolState';
 
 /**
  * Read-only state probe for Playwright. Installed ONLY in the `e2e` build mode (see main.tsx);
@@ -34,7 +36,10 @@ export interface TestHook {
   shortcutActionIds(): string[];
   /** The registry has this action and it has a handler function. */
   actionHasHandler(id: string): boolean;
+  /** Brush size of the active tool. */
   brushSize(): number;
+  /** Brush size of one tool (per-tool options). */
+  toolBrushSize(tool: ToolId): number;
   /** A Curve / Polygon waits for Commit. */
   pendingShape(): boolean;
   /** Selection bounding box, null = no selection. */
@@ -164,7 +169,8 @@ export function installTestHook(): void {
     autosaveState: () => useStorageStatus.getState().autosave,
     shortcutActionIds: () => ACTIONS.filter((a) => a.shortcuts.length > 0).map((a) => a.id),
     actionHasHandler: (id) => typeof ACTIONS.find((a) => a.id === id)?.run === 'function',
-    brushSize: () => useEditor.getState().brushSize,
+    brushSize: () => toolOptionsOf().brushSize,
+    toolBrushSize: (tool) => toolOptionsOf(tool).brushSize,
     pendingShape: () => s().pendingEdit !== null,
     selectionBounds: () => (s().selection.mask ? { ...s().selection.bounds } : null),
     colorMode: () => s().sprite.colorMode,

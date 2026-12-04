@@ -266,6 +266,7 @@ export const en = {
   'select.none': 'Deselect',
   'select.hint': 'Drag to select; tap to deselect. Every tool paints only inside the selection.',
   'action.togglePixelPerfect': 'Toggle pixel-perfect',
+  'action.resetToolOptions': 'Reset this tool’s options',
   'action.toggleShapeFill': 'Toggle shape fill',
   'color.sliders': 'Sliders',
   'color.palette': 'Palette',

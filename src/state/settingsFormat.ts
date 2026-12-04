@@ -1,5 +1,11 @@
 import { LANGUAGES, type Language } from '../i18n';
-import { defaultToolOptions, sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
+import { sanitizeToolOptions } from '../tools/toolOptions';
+import {
+  defaultToolSettings,
+  migrateSharedToolOptions,
+  sanitizeToolSettings,
+  type ToolSettings,
+} from '../tools/toolSettings';
 import { sanitizeTheme, STARTING_THEME, type Theme } from '../ui/theme';
 import {
   defaultLayout,
@@ -20,9 +26,11 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * 7 = Classic becomes the starting theme; every saved file switches to it once (0.3.3).
  * 8 = adds `paletteFavorites`, `recentColors`, `swatchSize`; sections color.sliders and
  *     color.palette; tool options shadeUsePalette / shadePaletteFrom / shadePaletteTo (0.4.0).
+ * 9 = `toolOptions` (shared by all tools) becomes `tools` ({ shared, tools: per tool }): each
+ *     tool keeps its own size, shape, ink, ... (0.5.1).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 8;
+export const SETTINGS_SCHEMA_VERSION = 9;
 
 export const MAX_FAVORITES = 100;
 export const MAX_RECENT_COLORS = 16;
@@ -47,8 +55,8 @@ export interface PersistedSettings {
   sections: Record<SectionId, boolean>;
   /** Reminder banner for documents with changes not saved to a project file for days. */
   fileReminder: boolean;
-  /** Options of all tools (validated on load like any untrusted input). */
-  toolOptions: ToolOptions;
+  /** Options of every tool, per tool, plus a few shared ones (validated on load). */
+  tools: ToolSettings;
   /** UI theme (chrome only; the canvas is never themed). */
   theme: Theme;
   /** Built-in library palette ids marked as favorites. */
@@ -73,7 +81,7 @@ export const defaultSettings = (): PersistedSettings => ({
   layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
   sections: defaultSections(),
   fileReminder: true,
-  toolOptions: defaultToolOptions(),
+  tools: defaultToolSettings(),
   theme: STARTING_THEME,
   paletteFavorites: [],
   recentColors: [],
@@ -112,6 +120,11 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
   6: (o) => ({ ...o, theme: 'classic' }),
   // 7 -> 8: palettes arrive; nothing to carry over (new fields start at their defaults).
   7: (o) => ({ ...o, paletteFavorites: [], recentColors: [], swatchSize: 'normal' }),
+  // 8 -> 9: the shared tool options become every tool's starting values (per-tool options).
+  8: (o) => {
+    const { toolOptions, ...rest } = o;
+    return { ...rest, tools: migrateSharedToolOptions(sanitizeToolOptions(toolOptions)) };
+  },
 };
 
 export function clampHoldDelay(ms: number): number {
@@ -155,7 +168,7 @@ export function parseSettings(text: string | null): LoadedSettings {
   if (typeof o.holdToStraighten === 'boolean') s.holdToStraighten = o.holdToStraighten;
   if (typeof o.holdDelayMs === 'number') s.holdDelayMs = clampHoldDelay(o.holdDelayMs);
   if (typeof o.fileReminder === 'boolean') s.fileReminder = o.fileReminder;
-  s.toolOptions = sanitizeToolOptions(o.toolOptions);
+  s.tools = sanitizeToolSettings(o.tools);
   s.theme = sanitizeTheme(o.theme);
   if (Array.isArray(o.paletteFavorites)) {
     s.paletteFavorites = [
@@ -202,7 +215,7 @@ export function serializeSettings(s: PersistedSettings): string {
     layouts: s.layouts,
     sections: s.sections,
     fileReminder: s.fileReminder,
-    toolOptions: s.toolOptions,
+    tools: s.tools,
     theme: s.theme,
     paletteFavorites: s.paletteFavorites,
     recentColors: s.recentColors,
