@@ -13,6 +13,7 @@ import {
   type UpdateCheckResult,
 } from '../state/updateCheck';
 import { useAppUi } from './appUiStore';
+import { ActionButton } from './ActionButton';
 import { Dialog } from './Dialog';
 import { KeyboardIcon } from './icons';
 import { StorageInfo } from './StorageInfo';
@@ -52,6 +53,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </select>
       </label>
+      <LayoutOffer />
       <h3 className="section-title">{t('settings.drawing')}</h3>
       <label className="field toggle">
         <span>{t('settings.holdToStraighten')}</span>
@@ -184,6 +186,24 @@ function ProjectFiles() {
         <input type="checkbox" checked={reminder} onChange={(e) => setReminder(e.target.checked)} />
       </label>
       <p className="hint">{t('settings.fileReminderHint', { days: FILE_REMINDER_DAYS })}</p>
+    </>
+  );
+}
+
+/** After an update kept a customized layout: one tap to the new default (it is a reset). */
+function LayoutOffer() {
+  const t = useT();
+  const offer = useSettings((s) => s.layoutOffer);
+  if (!offer) return null;
+  return (
+    <>
+      <h3 className="section-title">{t('settings.layout')}</h3>
+      <div className="field">
+        <span>{t('layout.newOffer')}</span>
+        <ActionButton id="view.useNewLayout" className="btn">
+          <span>{t('layout.useNew')}</span>
+        </ActionButton>
+      </div>
     </>
   );
 }

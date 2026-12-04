@@ -35,6 +35,8 @@ const paletteMenu = (page: Page, item: string) =>
 test('built-in library: add Endesga 32 and draw with it', async ({ page }) => {
   const errors = collectErrors(page);
   await openApp(page);
+  // The library is in the palette menu (the panel keeps only the most used actions visible).
+  await page.getByRole('button', { name: 'Palette menu' }).click();
   await page.getByRole('button', { name: 'Palette library…' }).click();
   await page.getByRole('searchbox').fill('endesga');
   const row = page.locator('[data-palette="endesga-32"]');

@@ -1,4 +1,5 @@
 import { defaultToolOptions } from '../tools/toolOptions';
+import { defaultToolSettings, migrateSharedToolOptions } from '../tools/toolSettings';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultLayout, STRIP_DEFAULT, STRIP_MAX, STRIP_MIN } from '../ui/layout/layoutModel';
 import {
@@ -36,10 +37,12 @@ describe('settings format', () => {
     expect(settings.sections).toEqual({
       'color.picker': false,
       'color.sliders': false,
-      'color.palette': true,
     });
-    expect(settings.toolOptions.shadeRamp).toEqual([4278190080, 4294967295]);
-    expect(settings.toolOptions.shadeUsePalette).toBe(false);
+    expect(settings.tools.shared.shadeRamp).toEqual([4278190080, 4294967295]);
+    expect(settings.tools.shared.shadeUsePalette).toBe(false);
+    // 8 -> 9: the shared ink became every tool's own ink.
+    expect(settings.tools.tools.pencil.ink).toBe('shading');
+    expect(settings.tools.tools.bucket.ink).toBe('shading');
     expect(settings.theme).toBe('default');
     expect(settings.fileReminder).toBe(false);
     expect(settings.paletteFavorites).toEqual([]);
@@ -69,13 +72,14 @@ describe('settings format', () => {
       holdToStraighten: false,
       holdDelayMs: 800,
       layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
-      sections: { 'color.picker': true, 'color.sliders': false, 'color.palette': true },
+      sections: { 'color.picker': true, 'color.sliders': false },
       fileReminder: true,
-      toolOptions: defaultToolOptions(),
+      tools: defaultToolSettings(),
       theme: 'classic',
       paletteFavorites: [],
       recentColors: [],
       swatchSize: 'normal',
+      layoutOffer: false,
     });
     expect(writable).toBe(true);
   });
@@ -84,7 +88,9 @@ describe('settings format', () => {
     const { settings, writable } = parseSettings(V2_FILE);
     expect(writable).toBe(true);
     expect(settings.sections['color.picker']).toBe(false);
-    expect(settings.layouts.landscape.zones.left.panels).toEqual(['tools', 'color']);
+    // A customized layout is kept (8 -> 9): the new Palette panel goes right before Color.
+    expect(settings.layouts.landscape.zones.left.panels).toEqual(['tools', 'palette', 'color']);
+    expect(settings.layoutOffer).toBe(true);
     // Left zone size is clamped to what its widest panel needs.
     expect(settings.layouts.landscape.zones.left.size).toBe(200);
     expect(settings.layouts.landscape.collapsed).toEqual(['tools']);
@@ -112,7 +118,7 @@ describe('settings format', () => {
     const { settings } = parseSettings('{"version":3,"gridVisible":false,"fileReminder":false}');
     expect(settings.gridVisible).toBe(false);
     expect(settings.fileReminder).toBe(false);
-    expect(settings.toolOptions).toEqual(defaultToolOptions());
+    expect(settings.tools).toEqual(defaultToolSettings());
   });
 
   it('opens a schema-4 file saved by 0.3.0: side strips start at the default width', () => {
@@ -185,7 +191,7 @@ describe('settings format', () => {
     }
   });
 
-  it('schema 4 (0.3.0) round-trips tool options and validates hostile values', () => {
+  it('schema 4 (0.3.0) tool options migrate to per-tool options; hostile values validated', () => {
     const { settings } = parseSettings(
       JSON.stringify({
         version: 4,
@@ -202,21 +208,77 @@ describe('settings format', () => {
         },
       }),
     );
-    const o = settings.toolOptions;
-    expect(o.ink).toBe('shading');
-    expect(o.bucketTolerance).toBe(255);
-    expect(o.bucketConnectivity).toBe(4);
-    expect(o.sprayRadius).toBe(1);
-    expect(o.shapeFilled).toBe(true);
-    expect(o.eyedropperSample).toBe('layer');
-    expect(o.pixelPerfectStrength).toBe('corners');
-    expect(o.pixelPerfectTools).toEqual({ pencil: false, eraser: true, line: true, curve: true });
-    expect(o.shadeRamp.slice(0, 3)).toEqual([1, 4294967295, 7]);
-    expect(o.shadeRamp).toHaveLength(32);
-    expect(parseSettings(serializeSettings(settings)).settings.toolOptions).toEqual(o);
-    expect(parseSettings('{"version":4,"toolOptions":"x"}').settings.toolOptions).toEqual(
-      defaultToolOptions(),
+    const { shared, tools } = settings.tools;
+    for (const o of Object.values(tools)) {
+      expect(o.ink).toBe('shading');
+      expect(o.bucketTolerance).toBe(255);
+      expect(o.bucketConnectivity).toBe(4);
+      expect(o.sprayRadius).toBe(1);
+      expect(o.shapeFilled).toBe(true);
+      expect(o.eyedropperSample).toBe('layer');
+      expect(o.pixelPerfectStrength).toBe('corners');
+    }
+    // Pixel-perfect was on but disabled for the pencil: now per tool.
+    expect(tools.pencil.pixelPerfect).toBe(false);
+    expect(tools.eraser.pixelPerfect).toBe(true);
+    expect(tools.curve.pixelPerfect).toBe(true);
+    // Brush sizes were never saved: factory brushes.
+    expect([tools.pencil.brushSize, tools.pencil.brushShape]).toEqual([1, 'square']);
+    expect([tools.eraser.brushSize, tools.eraser.brushShape]).toEqual([4, 'circle']);
+    expect(shared.shadeRamp.slice(0, 3)).toEqual([1, 4294967295, 7]);
+    expect(shared.shadeRamp).toHaveLength(32);
+    expect(parseSettings(serializeSettings(settings)).settings.tools).toEqual(settings.tools);
+    expect(parseSettings('{"version":4,"toolOptions":"x"}').settings.tools).toEqual(
+      migrateSharedToolOptions(defaultToolOptions()),
     );
+  });
+
+  it('opens a schema-8 file saved by 0.5.0: shared options become per-tool options', () => {
+    const { settings } = parseSettings(
+      JSON.stringify({
+        version: 8,
+        toolOptions: {
+          ink: 'alpha',
+          pixelPerfect: false,
+          bucketTolerance: 12,
+          sprayDensity: 55,
+          colorScope: 'all',
+          shadeUsePalette: true,
+        },
+      }),
+    );
+    const { shared, tools } = settings.tools;
+    expect(tools.pencil.ink).toBe('alpha');
+    expect(tools.line.pixelPerfect).toBe(false);
+    expect(tools.bucket.bucketTolerance).toBe(12);
+    expect(tools.spray.sprayDensity).toBe(55);
+    expect(shared.colorScope).toBe('all');
+    expect(shared.shadeUsePalette).toBe(true);
+    expect(JSON.parse(serializeSettings(settings))).not.toHaveProperty('toolOptions');
+  });
+
+  it('schema 9 per-tool options: hostile values fall back to that tool’s defaults', () => {
+    const { settings } = parseSettings(
+      JSON.stringify({
+        version: 9,
+        tools: {
+          shared: { shadeRamp: 'x', colorScope: 'evil' },
+          tools: {
+            eraser: { brushSize: 1e9, brushShape: 'star', ink: 'lockAlpha' },
+            pencil: 'x',
+            __proto__: { brushSize: 3 },
+            evil: { brushSize: 9 },
+          },
+        },
+      }),
+    );
+    const { shared, tools } = settings.tools;
+    expect(tools.eraser.brushSize).toBe(64);
+    expect(tools.eraser.brushShape).toBe('circle');
+    expect(tools.eraser.ink).toBe('lockAlpha');
+    expect(tools.pencil).toEqual(defaultToolSettings().tools.pencil);
+    expect(shared).toEqual(defaultToolSettings().shared);
+    expect(Object.keys(tools)).not.toContain('evil');
   });
 
   it('hostile layout values fall back to safe defaults', () => {
@@ -230,7 +292,6 @@ describe('settings format', () => {
     expect(settings.sections).toEqual({
       'color.picker': true,
       'color.sliders': false,
-      'color.palette': true,
     });
   });
   it('uses defaults when nothing was saved (pre-0.2.2) or the file is corrupt', () => {
@@ -271,16 +332,16 @@ describe('settings format', () => {
       workspace: { w: 1280, h: 700 },
       minCanvas: 400,
     };
-    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'right', size: 300 }, ctx);
+    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'left', size: 300 }, ctx);
     vi.advanceTimersByTime(LAYOUT_SAVE_DELAY_MS - 50);
-    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'right', size: 320 }, ctx);
+    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'left', size: 320 }, ctx);
     store.getState().setSection('color.picker', false);
     vi.advanceTimersByTime(LAYOUT_SAVE_DELAY_MS - 50);
     expect(saved).toEqual([]);
     vi.advanceTimersByTime(60);
     expect(saved.length).toBe(1);
     const { settings } = parseSettings(saved[0]!);
-    expect(settings.layouts.landscape.zones.right.size).toBe(320);
+    expect(settings.layouts.landscape.zones.left.size).toBe(320);
     expect(settings.sections['color.picker']).toBe(false);
     // flushSave writes a pending change at once.
     store.getState().dispatchLayout({ type: 'collapse', id: 'color', collapsed: true }, ctx);

@@ -7,7 +7,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 | 1 | Core canvas | done (v0.2.6) | Incl. customizable layout, .pixelpad project file, keyboard shortcuts. Details in CHANGELOG. Not yet verified on a real tablet |
 | 2 | Drawing tools | done (v0.3.0); step 0.2.7 side strip (v0.3.1), 0.2.8 Classic theme (v0.3.2, starting theme since v0.3.3) | All tools, ink modes, pixel-perfect, tool options panel. Not yet verified on a real tablet |
 | 3 | Color and palettes | done (v0.4.0); step 0.4.1 pinch zoom, Alt+wheel brush size (v0.4.1) | Color modes, palettes, library, palette files, extraction, remap, adjustments. Not yet verified on a real tablet |
-| 4 | Layers | done (v0.5.0) | Panel, groups, reference/background layers, 19 blend modes (GPU = CPU), layer ops, schema 4. Not yet verified on a real tablet |
+| 4 | Layers | done (v0.5.0); step 0.5.1 usability pass (v0.5.1) | Panel, groups, reference/background layers, 19 blend modes (GPU = CPU), layer ops, schema 4. 0.5.1: clipped dock fix, per-tool options, new default layout. Not yet verified on a real tablet |
 | 5 | Animation | not started | |
 | 6 | Selection and transform | not started | |
 | 7 | Advanced drawing | not started | |
@@ -33,10 +33,8 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Flatten works on the whole image (ignores the selection). Collapsing a group is view state, not an undo step. While a slider or select has focus, single-key shortcuts do not fire (text-field rule).
 - Indexed: a palette without a transparent entry maps erased pixels to its nearest color; switching to a shorter palette shows indices past its end as transparent (indices kept).
 - Spray, Hand, Zoom: no touch long-press eyedropper (a still finger sprays / navigates).
-- Tabs only; side-by-side documents later (Phase 9).
-- No Canvas 2D fallback yet: browsers without WebGL2 show an error message.
-- Pen pressure is not used yet.
-- No service worker yet: not usable offline (Phase 9).
+- Tabs only; side-by-side documents later (Phase 9). No Canvas 2D fallback yet: browsers without WebGL2 show an error message.
+- Pen pressure is not used yet. No service worker yet: not usable offline (Phase 9).
 - The dev server (`npm run dev`) runs without the CSP; only the production build has it.
 - Layout: a panel dropped on a zone is added at its end; no reordering inside a zone yet.
 - Download fallback (no "Save as" picker, e.g. Firefox, Android) counts as saved once the download starts; the app cannot confirm the user kept it.
@@ -65,15 +63,17 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - One autosave writer: Web Locks lock `pixelpad-autosave` held for the page's life. A second tab neither restores nor saves (notice + Settings say so) and takes over when the owner closes.
 - UI that shows user colors is drawn on canvas, because forced dark mode recolors CSS. The forced-dark e2e test runs full Chromium (`channel: 'chromium'`): the headless shell ignores `WebContentsForceDark`.
 - All panels go through the layout system - UI LAYOUT RULE. Own code (dockview / flexlayout-react: larger than the feature, weak touch). Layouts in settings schema 2; auto-collapse is derived at render, never saved. Edit layout mode is not saved (always starts off).
-- Settings: localStorage `pixelpad.settings` behind `SettingsStorage` (synchronous, applies before first render); schema 8 since 0.4.0.
+- Settings: localStorage `pixelpad.settings` behind `SettingsStorage` (synchronous, applies before first render); schema 9 since 0.5.1.
 - A second finger during a hold-to-straighten (held or snapped) commits the stroke like any other stroke (> 300 ms in); it never cancels. Phase 13 QuickShape (extends hold-to-straighten) will use a second finger to constrain shapes, so it must not cancel strokes. Manual update check in Settings until the Phase 9 service worker.
 - All actions go through the action registry (`src/actions/registry.ts`, ACTION REGISTRY RULE); `src/actions/keyboard.ts` is the one keydown handler (DOM-free, unit-tested). Extra folder `src/actions`.
 - Shortcut keys: [ ] by physical key (e.code); + and - by the typed character, because on a Turkish Q keyboard the physical US "=" key types "-" (e.code would make "-" zoom in). Numpad +/- by code. Letters by character, with physical-key fallback for non-Latin output.
 - Tab (full canvas) collapses all panels to their icons (still reachable by touch) instead of hiding them; the panels open before are restored by the next Tab (not saved across reloads). Ctrl+O opens images and project files in one picker; the top bar keeps separate "Open image" / "Open project file" buttons.
 - Palettes live in the sprite (`Sprite.palettes`, `activePalette`, `paletteLock`); max 64 palettes, 256 colors. Indexed images keep `indices` (Uint8Array, source of truth) beside their RGBA pixels, which always equal the active palette's colors, so tools and renderer stay RGBA. Strokes conform at finish (`StrokeRecorder.finish(label, conform)`), the undo step stores index diffs too.
 - Palette edits are `PaletteCommand` (index remap via `indexMapFor`, pixels keep their color); mode conversion and remap are `SpriteColorCommand` (structural). Palette lock is a document preference, not an undo step. Palette swatch selection is UI state (`paletteUiStore`).
-- Palette and sliders are sections of the Color panel (phase spec), not a separate panel. Swatches: one canvas, 44 px (compact 32 px option). Pasted .hex text (≤ 64 KB) is parsed on the main thread; files and images in the IO worker. Extraction downsizes to ≤ 65 536 px by nearest sampling (keeps exact colors); k-means uses k-means++ with a fixed seed (same result every time).
+- Palette is its own panel since 0.5.1 (current colors + Swap in its header); the Color panel holds picker + sliders. Swatches: one canvas, 44 px (compact 32 px option). Pasted .hex text (≤ 64 KB) is parsed on the main thread; files and images in the IO worker. Extraction downsizes to ≤ 65 536 px by nearest sampling (keeps exact colors); k-means uses k-means++ with a fixed seed (same result every time).
 - Circle brush grows dot, plus, 3x3, then circle; Ctrl+wheel / trackpad pinch = zoom; Alt+wheel = brush size (0.4.1; `src/input/wheel.ts`: 40 px per step, max one step per event). One shared size step (`stepBrushSize` in `src/core/brush.ts`). The cursor shows the mask (bit-packed uniform, max 64x64).
 - Layers (0.5.0): flat `Sprite.layers` (bottom first) + `parentId`; a group's subtree is the contiguous run below it (`core/layers.ts` checks it on load). Drawable cels stay sprite-sized at (0,0); reference images live on the layer (RGBA, ≤ 1 MP from Extract), not in cels. Layer ops are `LayerCommand` (before/after layer state; images replaced, never edited in place).
 - Blending: W3C formulas (opaque backdrop = Aseprite-equivalent), integer math in `core/blend.ts` mirrored in `COMPOSITE_SHADER`; both run the same `compositePlan`. The first full-opacity layer of a chain is copied verbatim (single layers round-trip exactly).
 - Reference layers are dragged with any editing tool (they are never drawn on); Merge down with a selection moves only the selected pixels and keeps the upper layer.
+- Each tool keeps its own options (0.5.1, `src/tools/toolSettings.ts`, settings `tools: { shared, tools }`): size, shape, ink, pixel-perfect, fill, bucket, spray, eyedropper per tool; shading ramp and color scope shared. Size keys/wheel act on the active tool (Alt eyedropper: the tool before Alt).
+- Default layout: palette+color left, tools right, layers/timeline bottom (0.5.1). Side docks full height, bottom dock between them (Phase 5 Layers + Timeline), one-row top zone for bar panels; safe-area insets only on the app shell. Old-default layouts migrate; customized ones are kept + Settings offer.

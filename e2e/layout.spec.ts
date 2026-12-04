@@ -67,13 +67,13 @@ async function dragHeader(
 test.describe('customizable layout', () => {
   test.use({ viewport: LANDSCAPE });
 
-  test('Edit layout: drag Color from right to left, resize it; drawing still works', async ({
+  test('Edit layout: drag Color from left to right, resize the left dock; drawing works', async ({
     page,
   }) => {
     const errors = collectErrors(page);
     await openApp(page);
     const ts = await Touchscreen.create(page);
-    expect(await zoneOf(page, 'color')).toBe('right');
+    expect(await zoneOf(page, 'color')).toBe('left');
     await expectDrawingWorks(page, ts);
 
     await editLayout(page).click();
@@ -82,9 +82,9 @@ test.describe('customizable layout', () => {
     await expect(page.locator('[data-splitter]').first()).toBeVisible();
 
     const ws = (await page.locator('main.workspace').boundingBox())!;
-    await dragHeader(page, ts, 'color', { x: ws.x + 40, y: ws.y + ws.height / 2 });
-    expect(await zoneOf(page, 'color')).toBe('left');
-    expect(await zoneOf(page, 'layers')).toBe('right'); // Layers stays where it was
+    await dragHeader(page, ts, 'color', { x: ws.x + ws.width - 40, y: ws.y + ws.height / 2 });
+    expect(await zoneOf(page, 'color')).toBe('right');
+    expect(await zoneOf(page, 'palette')).toBe('left'); // Palette stays where it was
     await expectDrawingWorks(page, ts);
 
     const zone = page.locator('[data-zone="left"]');
@@ -111,37 +111,33 @@ test.describe('customizable layout', () => {
     await openApp(page);
     const ts = await Touchscreen.create(page);
     const ws = (await page.locator('main.workspace').boundingBox())!;
-    await dragHeader(page, ts, 'color', { x: ws.x + 40, y: ws.y + ws.height / 2 });
+    await dragHeader(page, ts, 'color', { x: ws.x + ws.width - 40, y: ws.y + ws.height / 2 });
     await dragHeader(page, ts, 'color', { x: ws.x + ws.width / 2, y: ws.y + 200 });
-    expect(await zoneOf(page, 'color')).toBe('right');
+    expect(await zoneOf(page, 'color')).toBe('left');
     expect(await page.locator('[data-splitter]').count()).toBe(0);
     expect(await paintedCount(page)).toBe(0);
     await expectDrawingWorks(page, ts);
   });
 
-  test('collapsed color picker stays collapsed after reload; palette-only drawing', async ({
+  test('collapsed Color panel stays collapsed after reload; palette-only drawing', async ({
     page,
   }) => {
     await openApp(page);
     const ts = await Touchscreen.create(page);
-    const toggle = page.getByRole('button', { name: 'Color picker' });
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('.sv-area')).toBeVisible();
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.getByRole('button', { name: 'Collapse Color' }).click();
     await expect(page.locator('.sv-area')).toHaveCount(0);
-    // Current colors stay visible.
+    // Current colors and Swap stay visible (Palette header).
     await expect(page.getByRole('button', { name: 'Primary color' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Swap/ })).toBeVisible();
     await page.waitForFunction(() =>
-      (localStorage.getItem('pixelpad.settings') ?? '').includes('"color.picker":false'),
+      (localStorage.getItem('pixelpad.settings') ?? '').includes('"collapsed":["color"]'),
     );
     await page.reload();
     await page.waitForFunction(() => window.__pixelpad?.autosaveState() === 'on');
-    await expect(page.getByRole('button', { name: 'Color picker' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    await expect(page.getByRole('button', { name: 'Open Color' })).toBeVisible();
     await expect(page.locator('.sv-area')).toHaveCount(0);
+    // A swatch tap picks the color; drawing works.
     await expectDrawingWorks(page, ts);
   });
 
@@ -150,30 +146,31 @@ test.describe('customizable layout', () => {
     const ts = await Touchscreen.create(page);
     await editLayout(page).click();
 
-    // Keyboard path of the "Move to…" menu.
-    await page.getByRole('button', { name: 'Move Color to…' }).focus();
+    // Keyboard path of the "Move to…" menu (Layers may not dock in the top bar: not listed).
+    await page.getByRole('button', { name: 'Move Layers to…' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Top bar' })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Left' })).toBeFocused();
     await page.keyboard.press('Enter');
-    expect(await zoneOf(page, 'color')).toBe('left');
+    expect(await zoneOf(page, 'layers')).toBe('left');
     await expectDrawingWorks(page, ts);
 
     await page.setViewportSize(PORTRAIT);
-    await expect.poll(() => zoneOf(page, 'color')).toBe('bottom');
+    await expect.poll(() => zoneOf(page, 'layers')).toBe('bottom');
     await expectDrawingWorks(page, ts);
-    await page.getByRole('button', { name: 'Move Color to…' }).click();
+    await page.getByRole('button', { name: 'Move Layers to…' }).click();
     await page.getByRole('menuitem', { name: 'Float' }).click();
-    expect(await zoneOf(page, 'color')).toBe('float');
+    expect(await zoneOf(page, 'layers')).toBe('float');
     await expectDrawingWorks(page, ts);
 
     await page.setViewportSize(LANDSCAPE);
-    await expect.poll(() => zoneOf(page, 'color')).toBe('left');
+    await expect.poll(() => zoneOf(page, 'layers')).toBe('left');
     await expectDrawingWorks(page, ts);
     await page.setViewportSize(PORTRAIT);
-    await expect.poll(() => zoneOf(page, 'color')).toBe('float');
+    await expect.poll(() => zoneOf(page, 'layers')).toBe('float');
     // The floating panel is fully on screen after rotation.
-    const b = (await page.locator('[data-panel="color"]').boundingBox())!;
+    const b = (await page.locator('[data-panel="layers"]').boundingBox())!;
     expect(b.x).toBeGreaterThanOrEqual(0);
     expect(b.x + b.width).toBeLessThanOrEqual(PORTRAIT.width);
     expect(b.y + b.height).toBeLessThanOrEqual(PORTRAIT.height);
@@ -182,7 +179,7 @@ test.describe('customizable layout', () => {
     // Reset (with confirmation) brings back the defaults.
     await page.getByRole('button', { name: 'Reset layout' }).click();
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
-    await expect.poll(() => zoneOf(page, 'color')).toBe('bottom');
+    await expect.poll(() => zoneOf(page, 'layers')).toBe('bottom');
   });
 
   test('edge strip: drag its handle wider and the icons grow; kept after reload', async ({
@@ -192,7 +189,7 @@ test.describe('customizable layout', () => {
     await openApp(page);
     const ts = await Touchscreen.create(page);
     await page.getByRole('button', { name: 'Collapse Tools' }).click();
-    const zone = page.locator('[data-zone="left"]');
+    const zone = page.locator('[data-zone="right"]');
     const icon = page.locator('[data-strip="tools"] svg');
     const width = async () => (await zone.boundingBox())!.width;
     const iconSize = async () => (await icon.boundingBox())!.width;
@@ -201,20 +198,20 @@ test.describe('customizable layout', () => {
     // No handle outside Edit layout mode: a stroke near the edge never resizes the strip.
     await expect(page.locator('[data-strip-handle]')).toHaveCount(0);
     await editLayout(page).click();
-    const handle = page.locator('[data-strip-handle="left"]');
+    const handle = page.locator('[data-strip-handle="right"]');
     await expect(handle).toHaveCount(1);
     const hb = (await handle.boundingBox())!;
     expect(hb.width).toBeGreaterThanOrEqual(44); // touch area
     const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
     await ts.start(from);
-    await ts.drag([from], [{ x: from.x + 30, y: from.y }], 6);
+    await ts.drag([from], [{ x: from.x - 30, y: from.y }], 6);
     await ts.end();
     await expect.poll(width).toBeGreaterThan(w0 + 20);
     expect(await iconSize()).toBeGreaterThan(i0);
     await expect(page.locator('[data-strip="tools"] .strip-label')).toBeHidden();
     // Widest setting: the label appears under the icon (the drag clamps at the maximum).
     await ts.start(from);
-    await ts.drag([from], [{ x: from.x + 300, y: from.y }], 6);
+    await ts.drag([from], [{ x: from.x - 300, y: from.y }], 6);
     await ts.end();
     await expect(page.locator('[data-strip="tools"] .strip-label')).toBeVisible();
     const wMax = await width();
@@ -230,7 +227,7 @@ test.describe('customizable layout', () => {
     await expectDrawingWorks(page, ts);
     // Double-tap the handle: back to the default width.
     await editLayout(page).click();
-    const hb2 = (await page.locator('[data-strip-handle="left"]').boundingBox())!;
+    const hb2 = (await page.locator('[data-strip-handle="right"]').boundingBox())!;
     const p2 = { x: hb2.x + hb2.width / 2, y: hb2.y + hb2.height / 2 };
     await ts.tap([p2]);
     await ts.tap([p2]);
@@ -244,7 +241,7 @@ test.describe('customizable layout', () => {
     await openApp(page);
     const ts = await Touchscreen.create(page);
     await page.getByRole('button', { name: 'Collapse Color' }).click();
-    await expect(page.locator('[data-zone="right"] [data-panel="color"]')).toHaveCount(0);
+    await expect(page.locator('[data-zone="left"] [data-panel="color"]')).toHaveCount(0);
     const open = page.getByRole('button', { name: 'Open Color' });
     await open.click();
     await expect(page.getByRole('dialog', { name: 'Color' })).toBeVisible();
@@ -279,7 +276,7 @@ test.describe('customizable layout', () => {
 
     // "Keep open" docks it back; drawing works.
     await page.getByRole('button', { name: 'Keep Color open' }).click();
-    await expect(page.locator('[data-zone="right"] [data-panel="color"]')).toBeVisible();
+    await expect(page.locator('[data-zone="left"] [data-panel="color"]')).toBeVisible();
     await expectDrawingWorks(page, ts);
   });
 
@@ -316,6 +313,6 @@ test.describe('customizable layout', () => {
     await expectDrawingWorks(page, ts);
     // Back to a big screen: the panel returns by itself (auto-collapse is not saved).
     await page.setViewportSize(LANDSCAPE);
-    await expect(page.locator('[data-zone="right"] [data-panel="color"]')).toBeVisible();
+    await expect(page.locator('[data-zone="left"] [data-panel="color"]')).toBeVisible();
   });
 });

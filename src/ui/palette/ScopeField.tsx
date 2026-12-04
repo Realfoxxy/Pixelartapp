@@ -3,8 +3,8 @@ import { useSettings, useT } from '../../state/settingsStore';
 /** "Apply to: current layer / all layers" for color operations (remembered setting). */
 export function ScopeField() {
   const t = useT();
-  const scope = useSettings((s) => s.toolOptions.colorScope);
-  const setOptions = useSettings((s) => s.setToolOptions);
+  const scope = useSettings((s) => s.tools.shared.colorScope);
+  const setOptions = useSettings((s) => s.setSharedToolOptions);
   return (
     <label className="field">
       <span>{t('scope.title')}</span>

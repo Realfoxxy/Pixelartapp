@@ -1,12 +1,21 @@
 import { LANGUAGES, type Language } from '../i18n';
-import { defaultToolOptions, sanitizeToolOptions, type ToolOptions } from '../tools/toolOptions';
+import { sanitizeToolOptions } from '../tools/toolOptions';
+import {
+  defaultToolSettings,
+  migrateSharedToolOptions,
+  sanitizeToolSettings,
+  type ToolSettings,
+} from '../tools/toolSettings';
 import { sanitizeTheme, STARTING_THEME, type Theme } from '../ui/theme';
 import {
   defaultLayout,
+  DEFAULT_SCREEN_H,
   sanitizeLayout,
   STRIP_DEFAULT,
   type Layout,
+  type Size,
 } from '../ui/layout/layoutModel';
+import { migrateLayout050 } from '../ui/layout/layoutMigration';
 import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/registry';
 
 /**
@@ -20,9 +29,13 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  * 7 = Classic becomes the starting theme; every saved file switches to it once (0.3.3).
  * 8 = adds `paletteFavorites`, `recentColors`, `swatchSize`; sections color.sliders and
  *     color.palette; tool options shadeUsePalette / shadePaletteFrom / shadePaletteTo (0.4.0).
+ * 9 = `toolOptions` (shared by all tools) becomes `tools` ({ shared, tools: per tool }): each
+ *     tool keeps its own size, shape, ink, ... (0.5.1). New default layout: layouts equal to the
+ *     0.5.0 default get it, customized ones are kept (+ Palette panel) and `layoutOffer` is set.
+ *     Section color.palette is gone (Palette is a panel now).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 8;
+export const SETTINGS_SCHEMA_VERSION = 9;
 
 export const MAX_FAVORITES = 100;
 export const MAX_RECENT_COLORS = 16;
@@ -47,8 +60,8 @@ export interface PersistedSettings {
   sections: Record<SectionId, boolean>;
   /** Reminder banner for documents with changes not saved to a project file for days. */
   fileReminder: boolean;
-  /** Options of all tools (validated on load like any untrusted input). */
-  toolOptions: ToolOptions;
+  /** Options of every tool, per tool, plus a few shared ones (validated on load). */
+  tools: ToolSettings;
   /** UI theme (chrome only; the canvas is never themed). */
   theme: Theme;
   /** Built-in library palette ids marked as favorites. */
@@ -57,27 +70,46 @@ export interface PersistedSettings {
   recentColors: number[];
   /** Palette swatch cells: normal = 44 px touch targets, compact = 32 px. */
   swatchSize: SwatchSize;
+  /** A customized layout was kept on update: Settings offers "Use new default layout". */
+  layoutOffer: boolean;
 }
+
+/** Screen heights (CSS px) for the screen-relative default layout sizes, per orientation. */
+export function screenHeights(screen?: Size): Record<Orientation, number> {
+  if (!screen) return { landscape: DEFAULT_SCREEN_H, portrait: DEFAULT_SCREEN_H };
+  return {
+    landscape: Math.min(screen.w, screen.h),
+    portrait: Math.max(screen.w, screen.h),
+  };
+}
+
+export const defaultLayouts = (screen?: Size): Record<Orientation, Layout> => {
+  const h = screenHeights(screen);
+  return {
+    landscape: defaultLayout('landscape', h.landscape),
+    portrait: defaultLayout('portrait', h.portrait),
+  };
+};
 
 export const defaultSections = (): Record<SectionId, boolean> => ({
   'color.picker': true,
   'color.sliders': false,
-  'color.palette': true,
 });
 
-export const defaultSettings = (): PersistedSettings => ({
+export const defaultSettings = (screen?: Size): PersistedSettings => ({
   language: null,
   gridVisible: true,
   holdToStraighten: true,
   holdDelayMs: HOLD_DELAY_DEFAULT_MS,
-  layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
+  layouts: defaultLayouts(screen),
   sections: defaultSections(),
   fileReminder: true,
-  toolOptions: defaultToolOptions(),
+  tools: defaultToolSettings(),
   theme: STARTING_THEME,
   paletteFavorites: [],
   recentColors: [],
   swatchSize: 'normal',
+  layoutOffer: false,
 });
 
 /** Default values (a fresh copy for each use comes from defaultSettings()). */
@@ -112,6 +144,29 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
   6: (o) => ({ ...o, theme: 'classic' }),
   // 7 -> 8: palettes arrive; nothing to carry over (new fields start at their defaults).
   7: (o) => ({ ...o, paletteFavorites: [], recentColors: [], swatchSize: 'normal' }),
+  // 8 -> 9: the shared tool options become every tool's starting values (per-tool options);
+  // layouts still equal to the 0.5.0 default get the new default, customized ones are kept.
+  8: (o) => {
+    const { toolOptions, ...rest } = o;
+    const raw = o.layouts;
+    const layouts: Raw = {};
+    let layoutOffer = false;
+    if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+      for (const orientation of ['landscape', 'portrait'] as const) {
+        const m = migrateLayout050((raw as Raw)[orientation], orientation);
+        if (m) {
+          layouts[orientation] = m;
+          layoutOffer = true;
+        }
+      }
+    }
+    return {
+      ...rest,
+      layouts,
+      layoutOffer,
+      tools: migrateSharedToolOptions(sanitizeToolOptions(toolOptions)),
+    };
+  },
 };
 
 export function clampHoldDelay(ms: number): number {
@@ -129,8 +184,8 @@ export interface LoadedSettings {
 }
 
 /** Parses stored settings. Missing, corrupt or invalid values fall back to their defaults. */
-export function parseSettings(text: string | null): LoadedSettings {
-  const fallback = (): LoadedSettings => ({ settings: defaultSettings(), writable: true });
+export function parseSettings(text: string | null, screen?: Size): LoadedSettings {
+  const fallback = (): LoadedSettings => ({ settings: defaultSettings(screen), writable: true });
   if (text === null || text.length > 64 * 1024) return fallback();
   let raw: unknown;
   try {
@@ -147,7 +202,7 @@ export function parseSettings(text: string | null): LoadedSettings {
     if (!migrate) return fallback();
     o = { ...migrate(o), version: v + 1 };
   }
-  const s: PersistedSettings = defaultSettings();
+  const s: PersistedSettings = defaultSettings(screen);
   if (typeof o.language === 'string' && (LANGUAGES as readonly string[]).includes(o.language)) {
     s.language = o.language as Language;
   }
@@ -155,7 +210,7 @@ export function parseSettings(text: string | null): LoadedSettings {
   if (typeof o.holdToStraighten === 'boolean') s.holdToStraighten = o.holdToStraighten;
   if (typeof o.holdDelayMs === 'number') s.holdDelayMs = clampHoldDelay(o.holdDelayMs);
   if (typeof o.fileReminder === 'boolean') s.fileReminder = o.fileReminder;
-  s.toolOptions = sanitizeToolOptions(o.toolOptions);
+  s.tools = sanitizeToolSettings(o.tools);
   s.theme = sanitizeTheme(o.theme);
   if (Array.isArray(o.paletteFavorites)) {
     s.paletteFavorites = [
@@ -172,14 +227,16 @@ export function parseSettings(text: string | null): LoadedSettings {
       .map((c) => c >>> 0)
       .slice(0, MAX_RECENT_COLORS);
   }
+  if (typeof o.layoutOffer === 'boolean') s.layoutOffer = o.layoutOffer;
   if ((SWATCH_SIZES as readonly unknown[]).includes(o.swatchSize))
     s.swatchSize = o.swatchSize as SwatchSize;
   const layouts = o.layouts;
   if (typeof layouts === 'object' && layouts !== null && !Array.isArray(layouts)) {
     const l = layouts as Raw;
+    const h = screenHeights(screen);
     s.layouts = {
-      landscape: sanitizeLayout(l.landscape, 'landscape'),
-      portrait: sanitizeLayout(l.portrait, 'portrait'),
+      landscape: sanitizeLayout(l.landscape, 'landscape', h.landscape),
+      portrait: sanitizeLayout(l.portrait, 'portrait', h.portrait),
     };
   }
   const sections = o.sections;
@@ -202,10 +259,11 @@ export function serializeSettings(s: PersistedSettings): string {
     layouts: s.layouts,
     sections: s.sections,
     fileReminder: s.fileReminder,
-    toolOptions: s.toolOptions,
+    tools: s.tools,
     theme: s.theme,
     paletteFavorites: s.paletteFavorites,
     recentColors: s.recentColors,
     swatchSize: s.swatchSize,
+    layoutOffer: s.layoutOffer,
   });
 }

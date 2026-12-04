@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { clampBrushSize, stepBrushSize, type BrushShape } from '../core/brush';
 import { packRgba, type Rgba } from '../core/color';
 import type { ToolId } from '../tools/tool';
 import { DocumentManager } from './documentManager';
@@ -17,6 +16,8 @@ export interface ViewportApi {
   setPanKey(down: boolean): void;
   /** The GPU composite of the shown frame (RGBA8, top row first); null if unavailable. */
   readComposite(): Uint8Array | null;
+  /** Composite passes the viewport has run (cached composite check). */
+  compositePasses(): number;
 }
 
 interface EditorState {
@@ -27,8 +28,6 @@ interface EditorState {
   tool: ToolId;
   /** Tool used before the current one (Q switches back). */
   previousTool: ToolId;
-  brushSize: number;
-  brushShape: BrushShape;
   /** Straight (non-premultiplied) RGBA. */
   primary: Rgba;
   secondary: Rgba;
@@ -36,10 +35,6 @@ interface EditorState {
   colorSlot: 'primary' | 'secondary';
   viewport: ViewportApi | null;
   setTool: (tool: ToolId) => void;
-  setBrushSize: (size: number) => void;
-  /** Brush size +/- delta, clamped (buttons, [ ] keys and Alt+wheel all use this). */
-  stepBrushSize: (delta: number) => void;
-  setBrushShape: (shape: BrushShape) => void;
   setPrimary: (c: Rgba) => void;
   setSecondary: (c: Rgba) => void;
   swapColors: () => void;
@@ -69,16 +64,11 @@ export const useEditor = create<EditorState>((set, get) => {
     session: docs.active,
     tool: 'pencil',
     previousTool: 'pencil',
-    brushSize: 1,
-    brushShape: 'square',
     primary: packRgba(0, 0, 0, 255),
     secondary: packRgba(255, 255, 255, 255),
     colorSlot: 'primary',
     viewport: null,
     setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, previousTool: s.tool })),
-    setBrushSize: (brushSize) => set({ brushSize: clampBrushSize(brushSize) }),
-    stepBrushSize: (delta) => set((s) => ({ brushSize: stepBrushSize(s.brushSize, delta) })),
-    setBrushShape: (brushShape) => set({ brushShape }),
     setPrimary: (primary) => set({ primary }),
     setSecondary: (secondary) => set({ secondary }),
     swapColors: () => set((s) => ({ primary: s.secondary, secondary: s.primary })),

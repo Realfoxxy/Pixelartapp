@@ -2,6 +2,7 @@ import {
   isPanelId,
   PANEL_IDS,
   PANELS,
+  TOP_BAR,
   ZONE_IDS,
   type Orientation,
   type PanelId,
@@ -98,7 +99,13 @@ const MAX_LIST = 64;
 const MAX_COORD = 100_000;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const isSide = (z: ZoneId) => z !== 'bottom';
+const isSide = (z: ZoneId) => z === 'left' || z === 'right';
+
+/** Only bar panels (one row of controls) may dock in the top zone. */
+export const canDock = (id: PanelId, zone: ZoneId): boolean => zone !== 'top' || !!PANELS[id].bar;
+
+/** Screen height assumed when none is known (tests, first parse before measuring). */
+export const DEFAULT_SCREEN_H = 800;
 
 /** The canvas always keeps at least half of the shorter screen side in both directions. */
 export function minCanvasSize(screenW: number, screenH: number): number {
@@ -111,6 +118,8 @@ export function minCanvasSize(screenW: number, screenH: number): number {
  */
 export function zoneLimits(zone: ZoneId, panels: readonly PanelId[]): { min: number; max: number } {
   if (panels.length === 0) return { min: 0, max: 0 };
+  // The top zone is one fixed-height row (a bar), never resized.
+  if (zone === 'top') return { min: TOP_BAR, max: TOP_BAR };
   let min = 0;
   let max = 0;
   for (const id of panels) {
@@ -131,22 +140,42 @@ export function openZoneLimits(
   return zoneLimits(zone, open.length ? open : panels);
 }
 
-export function defaultZoneSize(zone: ZoneId, panels: readonly PanelId[]): number {
+export function defaultZoneSize(
+  zone: ZoneId,
+  panels: readonly PanelId[],
+  orientation: Orientation = 'landscape',
+  screenH: number = DEFAULT_SCREEN_H,
+): number {
   let size = 0;
   for (const id of panels) {
-    size = Math.max(size, isSide(zone) ? PANELS[id].defaultW : PANELS[id].defaultH);
+    const p = PANELS[id];
+    const share = p.defaultHShare?.[orientation];
+    const h = share !== undefined && zone === 'bottom' ? Math.round(share * screenH) : p.defaultH;
+    size = Math.max(size, isSide(zone) ? p.defaultW : h);
   }
   const lim = zoneLimits(zone, panels);
   return clamp(size, lim.min, lim.max);
 }
 
-export function defaultLayout(orientation: Orientation): Layout {
+/**
+ * The default layout (0.5.1). Landscape: palette + color left, slim tools column right, tool
+ * options bar on top, Layers (later Layers + Timeline) at the bottom, about a quarter of the
+ * screen (`screenH`) high. Portrait: the same, with palette | layers side by side at the bottom
+ * and the color picker collapsed to its icon.
+ */
+export function defaultLayout(orientation: Orientation, screenH = DEFAULT_SCREEN_H): Layout {
   const zones = {} as Record<ZoneId, ZoneState>;
   for (const z of ZONE_IDS) {
     const panels = PANEL_IDS.filter((id) => PANELS[id].defaultZone[orientation] === z);
-    zones[z] = { size: defaultZoneSize(z, panels), panels, active: panels[0] ?? null };
+    const open = panels.filter((id) => !PANELS[id].defaultCollapsed?.includes(orientation));
+    zones[z] = {
+      size: defaultZoneSize(z, open.length ? open : panels, orientation, screenH),
+      panels,
+      active: open[0] ?? panels[0] ?? null,
+    };
   }
-  return { zones, floating: [], collapsed: [], stripWidth: STRIP_DEFAULT };
+  const collapsed = PANEL_IDS.filter((id) => PANELS[id].defaultCollapsed?.includes(orientation));
+  return { zones, floating: [], collapsed, stripWidth: STRIP_DEFAULT };
 }
 
 /** Default floating panel height: tall enough to show a panel's main content. */
@@ -216,6 +245,8 @@ export interface LayoutContext {
   /** Workspace size (area below the top bars) in CSS px. */
   workspace: Size;
   minCanvas: number;
+  /** Screen height (CSS px) for screen-relative default sizes; DEFAULT_SCREEN_H if unknown. */
+  screenH?: number;
 }
 
 export type LayoutAction =
@@ -231,12 +262,13 @@ export type LayoutAction =
   /** Width of the collapsed-icon strip on the left/right edges (clamped). */
   | { type: 'resizeStrip'; size: number }
   | { type: 'resetStrip' }
-  | { type: 'reset' };
+  | { type: 'reset'; screenH?: number };
 
 /** Largest size a zone may take so the canvas keeps its minimum area. */
 export function maxZoneSize(layout: Layout, zone: ZoneId, ctx: LayoutContext): number {
   const r = resolveLayout(layout, ctx.workspace, ctx.minCanvas);
-  if (zone === 'bottom') return ctx.workspace.h - ctx.minCanvas;
+  if (zone === 'top') return TOP_BAR;
+  if (zone === 'bottom') return ctx.workspace.h - ctx.minCanvas - r.zones.top.size;
   const other = zone === 'left' ? 'right' : 'left';
   return ctx.workspace.w - ctx.minCanvas - r.zones[other].size;
 }
@@ -244,6 +276,7 @@ export function maxZoneSize(layout: Layout, zone: ZoneId, ctx: LayoutContext): n
 export function layoutReducer(layout: Layout, action: LayoutAction, ctx: LayoutContext): Layout {
   switch (action.type) {
     case 'dock': {
+      if (!canDock(action.id, action.zone)) return layout;
       const place = findPanel(layout, action.id);
       if (place?.kind === 'zone' && place.zone === action.zone && action.index === undefined) {
         return layout;
@@ -256,7 +289,7 @@ export function layoutReducer(layout: Layout, action: LayoutAction, ctx: LayoutC
       const lim = openZoneLimits(action.zone, panels, base.collapsed);
       const size =
         zs.panels.length === 0
-          ? defaultZoneSize(action.zone, panels)
+          ? defaultZoneSize(action.zone, panels, ctx.orientation, ctx.screenH)
           : clamp(zs.size, lim.min, lim.max);
       return {
         ...base,
@@ -290,7 +323,7 @@ export function layoutReducer(layout: Layout, action: LayoutAction, ctx: LayoutC
     }
     case 'resetZoneSize': {
       const zs = layout.zones[action.zone];
-      const size = defaultZoneSize(action.zone, zs.panels);
+      const size = defaultZoneSize(action.zone, zs.panels, ctx.orientation, ctx.screenH);
       return { ...layout, zones: { ...layout.zones, [action.zone]: { ...zs, size } } };
     }
     case 'resizeFloat': {
@@ -334,7 +367,7 @@ export function layoutReducer(layout: Layout, action: LayoutAction, ctx: LayoutC
         ? layout
         : { ...layout, stripWidth: STRIP_DEFAULT };
     case 'reset':
-      return defaultLayout(ctx.orientation);
+      return defaultLayout(ctx.orientation, action.screenH ?? ctx.screenH);
   }
 }
 
@@ -362,15 +395,26 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
  * lists are capped, numbers are checked and clamped, and missing panels go back to their
  * default place. Anything unusable gives the default layout.
  */
-export function sanitizeLayout(raw: unknown, orientation: Orientation): Layout {
-  const def = defaultLayout(orientation);
+export function sanitizeLayout(
+  raw: unknown,
+  orientation: Orientation,
+  screenH = DEFAULT_SCREEN_H,
+): Layout {
+  const def = defaultLayout(orientation, screenH);
   if (!isObject(raw) || !isObject(raw.zones)) return def;
   const collapsed = readIds(raw.collapsed, new Set());
   const seen = new Set<PanelId>();
   const zones = {} as Record<ZoneId, ZoneState>;
   for (const z of ZONE_IDS) {
     const rz = raw.zones[z];
-    const panels = isObject(rz) ? readIds(rz.panels, seen) : [];
+    const panels = isObject(rz)
+      ? readIds(
+          Array.isArray(rz.panels)
+            ? rz.panels.filter((id) => !isPanelId(id) || canDock(id, z))
+            : [],
+          seen,
+        )
+      : [];
     const lim = openZoneLimits(z, panels, collapsed);
     const size = isObject(rz)
       ? clamp(Math.round(finite(rz.size, def.zones[z].size)), lim.min, lim.max)
@@ -410,7 +454,7 @@ export function sanitizeLayout(raw: unknown, orientation: Orientation): Layout {
       out = layoutReducer(
         out,
         { type: 'dock', id, zone: PANELS[id].defaultZone[orientation] },
-        { orientation, workspace: { w: 0, h: 0 }, minCanvas: 0 },
+        { orientation, workspace: { w: 0, h: 0 }, minCanvas: 0, screenH },
       );
     }
   }
@@ -446,8 +490,8 @@ export function resolveLayout(layout: Layout, ws: Size, minCanvas: number): Reso
   const userCollapsed = new Set(layout.collapsed);
   const auto = new Set<PanelId>();
   const isCollapsed = (id: PanelId) => userCollapsed.has(id) || auto.has(id);
-  const sizes = { left: 0, right: 0, bottom: 0 } as Record<ZoneId, number>;
-  const mins = { left: 0, right: 0, bottom: 0 } as Record<ZoneId, number>;
+  const sizes = { left: 0, right: 0, bottom: 0, top: 0 } as Record<ZoneId, number>;
+  const mins = { left: 0, right: 0, bottom: 0, top: 0 } as Record<ZoneId, number>;
 
   const sizeZones = () => {
     for (const z of ZONE_IDS) {
@@ -490,7 +534,7 @@ export function resolveLayout(layout: Layout, ws: Size, minCanvas: number): Reso
   };
 
   fit(['right', 'left'], ws.w);
-  fit(['bottom'], ws.h);
+  fit(['bottom', 'top'], ws.h);
   // Re-apply shrinking with the final collapse set.
   const shrink = (zones: readonly ZoneId[], room: number) => {
     let need = minCanvas - (room - zones.reduce((s, z) => s + sizes[z], 0));
@@ -503,7 +547,7 @@ export function resolveLayout(layout: Layout, ws: Size, minCanvas: number): Reso
   };
   sizeZones();
   shrink(['right', 'left'], ws.w);
-  shrink(['bottom'], ws.h);
+  shrink(['bottom', 'top'], ws.h);
 
   const zones = {} as Record<ZoneId, ResolvedZone>;
   for (const z of ZONE_IDS) {
@@ -515,7 +559,7 @@ export function resolveLayout(layout: Layout, ws: Size, minCanvas: number): Reso
       if (isSide(z)) {
         const need = expanded.reduce((s, id) => s + PANELS[id].minH + HEADER, 0);
         tabs = need + (collapsed.length ? STRIP : 0) > ws.h;
-      } else {
+      } else if (z === 'bottom') {
         const room = ws.w - sizes.left - sizes.right - (collapsed.length ? STRIP : 0);
         tabs = expanded.reduce((s, id) => s + PANELS[id].minW, 0) > room;
       }

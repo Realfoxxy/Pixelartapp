@@ -3,6 +3,7 @@ import { packRgba } from '../core/color';
 import type { StringKey } from '../i18n';
 import { useEditor } from '../state/editorStore';
 import { useSettings } from '../state/settingsStore';
+import { setActiveToolOptions, stepActiveToolSize, toolOptionsOf } from '../state/toolState';
 import { noSelection, selectAll } from '../core/selection';
 import type { ToolId } from '../tools/tool';
 import { useAppUi } from '../ui/appUiStore';
@@ -145,6 +146,7 @@ export type ActionId =
   | 'tool.previous'
   | 'tool.pixelPerfect'
   | 'tool.shapeFill'
+  | 'tool.resetOptions'
   | 'shape.commit'
   | 'shape.cancel'
   | 'brush.bigger'
@@ -213,6 +215,7 @@ export type ActionId =
   | 'view.panels'
   | 'view.editLayout'
   | 'view.resetLayout'
+  | 'view.useNewLayout'
   | 'view.shortcuts'
   | 'file.new'
   | 'file.openAny'
@@ -237,7 +240,6 @@ const hasViewport = () => viewport() !== null;
 const k = (key: string, extra: Omit<Shortcut, 'key'> = {}): Shortcut => ({ key, ...extra });
 const c = (code: string, extra: Omit<Shortcut, 'code'> = {}): Shortcut => ({ code, ...extra });
 const tool = (id: ToolId) => () => ed().setTool(id);
-const opts = () => useSettings.getState();
 const pending = () => ed().session.pendingEdit;
 /** No stroke in progress and no shape waiting (palette and color edits are safe). */
 const idle = () => !ed().session.recorder.active && pending() === null;
@@ -333,13 +335,20 @@ const DEFS: Defs = {
     label: 'action.togglePixelPerfect',
     icon: PixelPerfectIcon,
     shortcuts: [k('p', { shift: true })],
-    run: () => opts().setToolOptions({ pixelPerfect: !opts().toolOptions.pixelPerfect }),
+    run: () => setActiveToolOptions({ pixelPerfect: !toolOptionsOf().pixelPerfect }),
+  },
+  'tool.resetOptions': {
+    group: 'tools',
+    label: 'action.resetToolOptions',
+    icon: ResetLayoutIcon,
+    shortcuts: [],
+    run: () => useSettings.getState().resetToolOptions(ed().tool),
   },
   'tool.shapeFill': {
     group: 'tools',
     label: 'action.toggleShapeFill',
     shortcuts: [k('f', { shift: true })],
-    run: () => opts().setToolOptions({ shapeFilled: !opts().toolOptions.shapeFilled }),
+    run: () => setActiveToolOptions({ shapeFilled: !toolOptionsOf().shapeFilled }),
   },
   'shape.commit': {
     group: 'tools',
@@ -370,7 +379,7 @@ const DEFS: Defs = {
     shortcuts: [c('BracketRight')],
     wheel: [{ dir: 'up', alt: true }],
     repeat: true,
-    run: () => ed().stepBrushSize(1),
+    run: () => stepActiveToolSize(1),
   },
   'brush.smaller': {
     group: 'tools',
@@ -379,42 +388,42 @@ const DEFS: Defs = {
     shortcuts: [c('BracketLeft')],
     wheel: [{ dir: 'down', alt: true }],
     repeat: true,
-    run: () => ed().stepBrushSize(-1),
+    run: () => stepActiveToolSize(-1),
   },
   'brush.bigger5': {
     group: 'tools',
     label: 'action.brushBigger5',
     shortcuts: [c('BracketRight', { shift: true })],
     repeat: true,
-    run: () => ed().stepBrushSize(5),
+    run: () => stepActiveToolSize(5),
   },
   'brush.smaller5': {
     group: 'tools',
     label: 'action.brushSmaller5',
     shortcuts: [c('BracketLeft', { shift: true })],
     repeat: true,
-    run: () => ed().stepBrushSize(-5),
+    run: () => stepActiveToolSize(-5),
   },
   'brush.square': {
     group: 'tools',
     label: 'brush.square',
     icon: SquareIcon,
     shortcuts: [],
-    run: () => ed().setBrushShape('square'),
+    run: () => setActiveToolOptions({ brushShape: 'square' }),
   },
   'brush.circle': {
     group: 'tools',
     label: 'brush.circle',
     icon: CircleIcon,
     shortcuts: [],
-    run: () => ed().setBrushShape('circle'),
+    run: () => setActiveToolOptions({ brushShape: 'circle' }),
   },
   'brush.line': {
     group: 'tools',
     label: 'brush.line',
     icon: LineBrushIcon,
     shortcuts: [],
-    run: () => ed().setBrushShape('line'),
+    run: () => setActiveToolOptions({ brushShape: 'line' }),
   },
   // Selection (basic; the full toolset comes in Phase 6)
   'select.all': {
@@ -652,7 +661,7 @@ const DEFS: Defs = {
         ed().session,
         'Invert colors',
         { kind: 'invert' },
-        useSettings.getState().toolOptions.colorScope,
+        useSettings.getState().tools.shared.colorScope,
       ),
   },
   'adjust.hsl': {
@@ -889,6 +898,14 @@ const DEFS: Defs = {
     icon: ResetLayoutIcon,
     shortcuts: [],
     run: () => ui().openDialog('resetLayout'),
+  },
+  'view.useNewLayout': {
+    group: 'view',
+    label: 'layout.useNew',
+    icon: LayoutIcon,
+    shortcuts: [],
+    enabled: () => useSettings.getState().layoutOffer,
+    run: () => useSettings.getState().resetLayouts(),
   },
   'view.shortcuts': {
     group: 'view',

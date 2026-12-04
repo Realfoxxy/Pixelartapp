@@ -2,12 +2,14 @@ import { useLayoutUi } from './layout/layoutStore';
 import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useSettings, useT } from '../state/settingsStore';
 import { ActionButton } from './ActionButton';
+import { TabBar } from './TabBar';
 
 /** Top toolbar. Every button is a registry action (same handler and shortcut as the keyboard). */
 export function TopBar() {
   const t = useT();
   const session = useEditor((s) => s.session);
   const editing = useLayoutUi((s) => s.editing);
+  const landscape = useLayoutUi((s) => s.orientation === 'landscape');
   const gridVisible = useSettings((s) => s.gridVisible);
   useSessionRevision(session);
   return (
@@ -27,7 +29,7 @@ export function TopBar() {
       <ActionButton id="view.zoomIn" />
       <ActionButton id="view.fit" />
       <ActionButton id="view.grid" active={gridVisible} />
-      <span className="spacer" />
+      {landscape ? <TabBar inline /> : <span className="spacer" />}
       {editing && <ActionButton id="view.resetLayout" />}
       <ActionButton id="view.editLayout" active={editing} className="btn layout-toggle">
         {editing && <span>{t('layout.done')}</span>}

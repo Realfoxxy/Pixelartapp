@@ -20,7 +20,7 @@ function usePreview(
   adj: Adjustment,
 ): { commit: () => void; cancel: () => void; layerCount: number } {
   const doc = useEditor((s) => s.session);
-  const scope = useSettings((s) => s.toolOptions.colorScope);
+  const scope = useSettings((s) => s.tools.shared.colorScope);
   const [layerCount, setLayerCount] = useState(1);
   const preview = useRef<CelPreview | null>(null);
   const frame = useRef(0);

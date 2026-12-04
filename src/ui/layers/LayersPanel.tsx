@@ -9,6 +9,8 @@ import { useEditor, useSessionRevision } from '../../state/editorStore';
 import { applyPatch, moveLayer, setCollapsed, setLayerProps } from '../../state/layerOps';
 import { useT } from '../../state/settingsStore';
 import { ActionButton } from '../ActionButton';
+import { isWideBottom, usePlacement } from '../layout/placement';
+import { Popover } from '../Popover';
 import { PaintCanvas } from '../color/PaintCanvas';
 import { CHECK_DARK, CHECK_LIGHT } from '../color/colorPaint';
 import {
@@ -204,6 +206,66 @@ function BlendField({ doc, layer }: { doc: DocumentSession; layer: Layer }) {
 }
 
 /**
+ * Layer toolbar (new, duplicate, delete, merge, more) and the active layer's opacity and blend
+ * mode. In the bottom dock they sit in the panel header row (LayersHeader) to leave room for
+ * three or more layer rows; elsewhere at the top of the panel.
+ */
+function LayerControls() {
+  const t = useT();
+  const doc = useEditor((s) => s.session);
+  useSessionRevision(doc);
+  const [menu, setMenu] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const active = doc.activeLayer;
+  return (
+    <div className="layer-controls">
+      <div className="palette-tools layer-tools">
+        <ActionButton id="layer.new" />
+        <ActionButton id="layer.duplicate" />
+        <ActionButton id="layer.delete" />
+        <ActionButton id="layer.mergeDown" />
+        <button
+          ref={moreRef}
+          type="button"
+          className={`btn icon${menu ? ' active' : ''}`}
+          aria-expanded={menu}
+          aria-haspopup="dialog"
+          aria-label={t('layer.more')}
+          title={t('layer.more')}
+          onClick={() => setMenu(!menu)}
+        >
+          <MoreIcon />
+        </button>
+      </div>
+      {menu && (
+        <Popover anchor={moreRef} label={t('layer.more')} onClose={() => setMenu(false)}>
+          <div className="palette-menu" role="menu" onClick={() => setMenu(false)}>
+            {MENU.map((id, i) =>
+              id === '-' ? (
+                <hr key={`sep${i}`} />
+              ) : (
+                <ActionButton key={id} id={id} className="menu-item">
+                  <span className="menu-label">{t(getAction(id).label)}</span>
+                </ActionButton>
+              ),
+            )}
+          </div>
+        </Popover>
+      )}
+      <div className="layer-props">
+        <OpacityField doc={doc} layer={active} />
+        <BlendField doc={doc} layer={active} />
+      </div>
+    </div>
+  );
+}
+
+/** Panel header extra: the layer controls, only when the panel is a bar (bottom dock). */
+export function LayersHeader() {
+  return isWideBottom(usePlacement()) ? <LayerControls /> : null;
+}
+
+/**
  * Layers panel: toolbar, the active layer's opacity and blend mode, and the layer list (top
  * first). Every row is finger-sized: tap selects, the eye and lock buttons toggle, the handle
  * drags to reorder (onto the middle of a group row = into the group). Every change is one undo
@@ -219,7 +281,7 @@ export function LayersPanel() {
     (cb) => docs.onChange(cb),
     () => docs.revision,
   );
-  const [menu, setMenu] = useState(false);
+  const bar = isWideBottom(usePlacement());
   const [drag, setDrag] = useState<{ id: string; target: DropTarget | null } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -272,40 +334,8 @@ export function LayersPanel() {
   };
 
   return (
-    <div className="layers-panel">
-      <div className="palette-tools layer-tools">
-        <ActionButton id="layer.new" />
-        <ActionButton id="layer.duplicate" />
-        <ActionButton id="layer.delete" />
-        <ActionButton id="layer.mergeDown" />
-        <button
-          type="button"
-          className={`btn icon${menu ? ' active' : ''}`}
-          aria-expanded={menu}
-          aria-label={t('layer.more')}
-          title={t('layer.more')}
-          onClick={() => setMenu(!menu)}
-        >
-          <MoreIcon />
-        </button>
-      </div>
-      {menu && (
-        <div className="palette-menu" role="menu" onClick={() => setMenu(false)}>
-          {MENU.map((id, i) =>
-            id === '-' ? (
-              <hr key={`sep${i}`} />
-            ) : (
-              <ActionButton key={id} id={id} className="menu-item">
-                <span className="menu-label">{t(getAction(id).label)}</span>
-              </ActionButton>
-            ),
-          )}
-        </div>
-      )}
-      <div className="layer-props">
-        <OpacityField doc={doc} layer={active} />
-        <BlendField doc={doc} layer={active} />
-      </div>
+    <div className={`layers-panel${bar ? ' bar' : ''}`}>
+      {!bar && <LayerControls />}
       <div
         ref={listRef}
         className={`layer-list${drag ? ' dragging' : ''}`}

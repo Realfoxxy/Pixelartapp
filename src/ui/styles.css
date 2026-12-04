@@ -43,7 +43,28 @@ body {
 .app {
   display: flex;
   flex-direction: column;
+  /*
+   * The real visible height: 100dvh follows the browser toolbars (100vh would be the largest
+   * viewport and push the bottom dock under them). Safe-area insets are applied once, here, so
+   * no dock sits under a system bar (Android taskbar / navigation bar with viewport-fit=cover).
+   * The top inset is padded by the top bar itself (its background fills the notch area).
+   */
   height: 100%;
+  height: 100dvh;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+/* Native number spinners are tiny (about 15 px) and were the half-visible "spinner" in a clipped
+   dock: every number field has its own 44 px -/+ buttons or a slider instead. */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .topbar {
   display: flex;
@@ -66,9 +87,12 @@ body {
   min-height: 0;
   position: relative;
   display: grid;
+  /* Top bar zone across the full width; side docks full height below it (bottom dock between
+     them, where Phase 5 puts Layers + Timeline). */
   grid-template-columns: var(--z-left, 0px) minmax(0, 1fr) var(--z-right, 0px);
-  grid-template-rows: minmax(0, 1fr) var(--z-bottom, 0px);
+  grid-template-rows: var(--z-top, 0px) minmax(0, 1fr) var(--z-bottom, 0px);
   grid-template-areas:
+    'top top top'
     'left canvas right'
     'left bottom right';
 }
@@ -610,17 +634,18 @@ select {
 .zone-left {
   grid-area: left;
   border-right: 1px solid var(--border);
-  padding-left: env(safe-area-inset-left);
 }
 .zone-right {
   grid-area: right;
   border-left: 1px solid var(--border);
-  padding-right: env(safe-area-inset-right);
 }
 .zone-bottom {
   grid-area: bottom;
   border-top: 1px solid var(--border);
-  padding-bottom: env(safe-area-inset-bottom);
+}
+.zone-top {
+  grid-area: top;
+  border-bottom: 1px solid var(--border);
 }
 .strip {
   display: flex;
@@ -631,6 +656,9 @@ select {
 }
 .zone-bottom .strip {
   flex-direction: column;
+}
+.zone-top .strip {
+  flex-wrap: nowrap;
 }
 .zone:has(.zone-main) .strip {
   border-bottom: 1px solid var(--border);
@@ -649,7 +677,8 @@ select {
   min-width: 0;
   min-height: 0;
 }
-.zone-bottom .zone-panels {
+.zone-bottom .zone-panels,
+.zone-top .zone-panels {
   flex-direction: row;
 }
 .zone-tabs {
@@ -944,6 +973,13 @@ select {
   bottom: 4px;
   height: 88px;
 }
+.drop-top {
+  left: 100px;
+  right: 100px;
+  top: 4px;
+  height: 40px;
+}
+.drop-layer[data-target='top'] .drop-top,
 .drop-layer[data-target='left'] .drop-left,
 .drop-layer[data-target='right'] .drop-right,
 .drop-layer[data-target='bottom'] .drop-bottom {
@@ -1206,7 +1242,7 @@ select {
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
-.strip {
+.swatch-strip {
   position: relative;
   display: block;
   height: 24px;
@@ -1215,7 +1251,7 @@ select {
   border-radius: 4px;
   overflow: hidden;
 }
-.strip.tall {
+.swatch-strip.tall {
   height: var(--touch);
 }
 .dialog.wide {
@@ -1267,7 +1303,7 @@ select {
   border-radius: 8px;
   background: var(--panel-2);
 }
-.library-item .strip {
+.library-item .swatch-strip {
   grid-column: 2 / 4;
 }
 .library-name {
@@ -1569,6 +1605,277 @@ select {
   color: var(--text-dim);
 }
 
+/* A panel that failed to render (PanelBoundary): short message, no spinner. */
+.panel-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--text-dim);
+}
+.panel-error p {
+  margin: 0;
+}
+
+/* ---- 0.5.1: header-less bar panels (tools column, top bar), header extras, color chips. */
+.panel-bare {
+  flex-direction: column;
+}
+.panel-bare-row {
+  flex-direction: row;
+  align-items: stretch;
+}
+.panel-bare-row > .panel-body {
+  overflow: hidden;
+}
+.panel-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+  touch-action: manipulation;
+}
+.panel-bare-col > .panel-handle {
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.panel-bare-row > .panel-handle {
+  border-left: 1px solid var(--border);
+}
+.panel-bare-col > .panel-handle {
+  flex-direction: column;
+}
+.workspace.editing .panel-handle.movable {
+  touch-action: none;
+  cursor: grab;
+  background: rgb(var(--accent-rgb) / 15%);
+}
+.panel-grip-bare {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  color: var(--text);
+}
+.panel-grip-bare svg {
+  width: 20px;
+  height: 20px;
+}
+.panel-header-extra {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 2px;
+}
+.color-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.color-chips .swatch {
+  width: var(--touch);
+  height: var(--touch);
+}
+/* The Color panel fills its height: the saturation/value square takes what is left. */
+.panel-body:has(> .colorpanel) {
+  display: flex;
+  flex-direction: column;
+}
+.colorpanel {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+  padding: 8px;
+}
+.colorpanel .picker {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+}
+.colorpanel .sv-area {
+  aspect-ratio: auto;
+  flex: 1 1 96px;
+  min-height: 96px;
+  max-height: 320px;
+  max-width: none;
+}
+@container panel (min-width: 440px) {
+  .colorpanel .sv-area {
+    aspect-ratio: 1;
+    flex: none;
+    min-height: 0;
+  }
+}
+.palette-tools .palette-switcher {
+  flex: 1 1 0;
+  max-width: none;
+}
+.palette-section {
+  padding: 4px;
+}
+.colorpanel .picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(96px, 1fr) auto auto;
+}
+.colorpanel .picker .sv-area {
+  grid-column: 1 / -1;
+  height: 100%;
+  max-height: none;
+}
+.colorpanel .picker .color-row {
+  grid-column: 1 / -1;
+}
+.palette-info {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Stacked in a side dock, the Palette keeps its content height; the Color panel (whose
+   saturation/value square is flexible) takes the rest. */
+.zone[data-axis='col'] .zone-panels > .panel[data-panel='palette'] {
+  flex: 0 1 auto;
+}
+.zone[data-axis='col'] .zone-panels > .panel[data-panel='color'] {
+  flex: 1 1 0;
+}
+.toolgrid {
+  gap: 2px;
+  padding: 2px;
+}
+
+/* Tool options as a one-row bar (top/bottom zone): what does not fit goes to More. */
+.tool-options.bar {
+  position: relative;
+  flex-wrap: nowrap;
+  height: 100%;
+  gap: 8px;
+  padding: 2px 4px 2px 8px;
+  overflow: hidden;
+}
+.opt-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.tool-options.bar .opt-group {
+  flex-wrap: nowrap;
+}
+.opt-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 8px;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.opt-value {
+  min-width: 52px;
+  padding: 0 6px;
+}
+.opt-more.has-more {
+  border-color: var(--border);
+}
+.popover {
+  position: fixed;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(440px, calc(100vw - 8px));
+  max-height: calc(100dvh - 8px);
+  padding: 8px;
+  overflow: auto;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+}
+.opt-more-menu .opt-item {
+  flex-wrap: wrap;
+}
+.preset-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(var(--touch), 1fr));
+  gap: 4px;
+  width: 260px;
+}
+.preset-chips .btn {
+  padding: 0;
+  border-color: var(--border);
+}
+.opt-range.wide {
+  width: 100%;
+}
+
+.tabbar.inline {
+  flex: 1 1 auto;
+  min-width: 96px;
+  margin: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tabbar.inline .tabs {
+  min-width: 0;
+}
+
+/* Layers in the bottom dock: controls in the header row, rows in a fixed left column (Phase 5
+   adds the frame cells to its right: rows = layers, columns = frames). */
+.layer-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.panel-header-extra .layer-controls {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.panel-header-extra .layer-props {
+  flex-wrap: nowrap;
+}
+.panel-header-extra .layer-props .layer-opacity {
+  flex: 0 1 240px;
+}
+.panel-header-extra .layer-props .layer-opacity span {
+  min-width: 0;
+}
+.panel-header-extra .layer-props .layer-blend {
+  flex: 0 1 160px;
+}
+.layers-panel.bar {
+  height: 100%;
+  padding: 2px 0;
+}
+.layers-panel.bar .layer-list {
+  width: 360px;
+  max-width: 100%;
+  min-height: 100%;
+  padding-inline-end: 2px;
+  border-right: 1px solid var(--border);
+}
+
+.touch-tooltip {
+  position: fixed;
+  z-index: 30;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.85rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 /* ===== Classic theme (Settings → Theme): grey and beige, bevelled, no blue anywhere.
    UI chrome only. The canvas, checkerboard, pixel colours and colour swatches are drawn on
    <canvas> elements and are never themed. Every colour below is a token, checked for WCAG AA
@@ -1633,6 +1940,7 @@ select {
 }
 :root[data-theme='classic'] .dialog,
 :root[data-theme='classic'] .menu,
+:root[data-theme='classic'] .popover,
 :root[data-theme='classic'] .banner,
 :root[data-theme='classic'] .panel-floating,
 :root[data-theme='classic'] .panel-overlay {

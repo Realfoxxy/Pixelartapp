@@ -110,9 +110,12 @@ export const CloseIcon = () => (
   </Icon>
 );
 
+/** Open image: a picture with an "open" arrow (distinct from the project folder). */
 export const OpenIcon = () => (
   <Icon>
-    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6" />
+    <path d="M3 17l5-5 4 4 2-2 3 3" />
+    <path d="M18 9V2M15 5l3-3 3 3" />
   </Icon>
 );
 
@@ -144,9 +147,11 @@ export const MenuIcon = () => (
   </Icon>
 );
 
+/** Canvas size: a canvas with a resize arrow from its corner (not a crop). */
 export const CanvasSizeIcon = () => (
   <Icon>
-    <path d="M6 2v16h16M2 6h16v16" />
+    <rect x="3" y="3" width="12" height="12" rx="1" />
+    <path d="M15 15l6 6M21 16v5h-5" />
   </Icon>
 );
 
@@ -400,5 +405,52 @@ export const ArrowDownIcon = () => (
 export const DragHandleIcon = () => (
   <Icon>
     <path d="M8 6h8M8 12h8M8 18h8" />
+  </Icon>
+);
+export const SlidersIcon = () => (
+  <Icon>
+    <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+    <circle cx="16" cy="6" r="2" />
+    <circle cx="10" cy="12" r="2" />
+    <circle cx="18" cy="18" r="2" />
+  </Icon>
+);
+/** Ink: Simple (replace) - a solid square. */
+export const InkSimpleIcon = () => (
+  <Icon>
+    <rect x="5" y="5" width="14" height="14" fill="currentColor" />
+  </Icon>
+);
+/** Ink: Alpha (blend) - two overlapping squares. */
+export const InkAlphaIcon = () => (
+  <Icon>
+    <rect x="4" y="4" width="11" height="11" />
+    <rect x="9" y="9" width="11" height="11" fill="currentColor" fillOpacity="0.45" />
+  </Icon>
+);
+/** Ink: Lock alpha - a square with a small lock. */
+export const InkLockIcon = () => (
+  <Icon>
+    <rect x="4" y="4" width="11" height="11" />
+    <rect x="13" y="15" width="8" height="6" fill="currentColor" />
+    <path d="M15 15v-2a2 2 0 014 0v2" />
+  </Icon>
+);
+/** Ink: Shading - three steps of a ramp. */
+export const InkShadeIcon = () => (
+  <Icon>
+    <rect x="3" y="8" width="6" height="8" fill="currentColor" />
+    <rect x="9" y="8" width="6" height="8" fill="currentColor" fillOpacity="0.55" />
+    <rect x="15" y="8" width="6" height="8" fill="currentColor" fillOpacity="0.2" />
+  </Icon>
+);
+export const ShapeOutlineIcon = () => (
+  <Icon>
+    <rect x="5" y="5" width="14" height="14" />
+  </Icon>
+);
+export const ShapeFilledIcon = () => (
+  <Icon>
+    <rect x="5" y="5" width="14" height="14" fill="currentColor" />
   </Icon>
 );

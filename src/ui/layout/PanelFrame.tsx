@@ -1,11 +1,13 @@
-import { createContext, useContext, useRef, type CSSProperties } from 'react';
+import { createContext, useContext, useMemo, useRef, type CSSProperties } from 'react';
 import { useT } from '../../state/settingsStore';
 import { ChevronDownIcon, CloseIcon, ResizeCornerIcon } from '../icons';
 import type { PanelDragController } from './dragController';
 import { dispatchLayout, useLayoutUi } from './layoutStore';
 import { MoveMenu } from './MoveMenu';
+import { PanelBoundary } from './PanelBoundary';
+import { PlacementContext } from './placement';
 import { PANEL_VIEWS } from './panels';
-import { PANELS, type PanelId } from './registry';
+import { PANELS, type PanelId, type ZoneId } from './registry';
 
 export const DragContext = createContext<PanelDragController | null>(null);
 
@@ -20,10 +22,16 @@ export function PanelFrame({
   variant,
   style,
   autoCollapsed = false,
+  zone,
+  alone = false,
 }: {
   id: PanelId;
   variant: PanelVariant;
   style?: CSSProperties;
+  /** Zone of a docked panel. */
+  zone?: ZoneId;
+  /** The only panel shown in its zone. */
+  alone?: boolean;
   /** Overlay of a panel collapsed only for lack of space (it cannot be pinned open). */
   autoCollapsed?: boolean;
 }) {
@@ -32,9 +40,75 @@ export function PanelFrame({
   const setOverlay = useLayoutUi((s) => s.setOverlay);
   const drag = useContext(DragContext);
   const ref = useRef<HTMLElement>(null);
-  const { Content, Icon } = PANEL_VIEWS[id];
+  const { Content, Icon, Header } = PANEL_VIEWS[id];
   const title = t(PANELS[id].titleKey);
   const movable = editing && variant !== 'overlay' && drag !== null;
+  // Bars without a title row: the tools column/row and anything in the top bar zone. Their
+  // handle (collapse; in Edit layout: drag + Move to) sits at the end of the bar.
+  const bare = variant === 'docked' && (zone === 'top' || id === 'tools');
+  const placement = useMemo(() => ({ variant, zone: zone ?? null, alone }), [variant, zone, alone]);
+
+  const dragHandlers = movable
+    ? {
+        onPointerDown: (e: React.PointerEvent<HTMLElement>) =>
+          drag.press(id, e.nativeEvent, ref.current!, e.currentTarget),
+        onPointerMove: (e: React.PointerEvent<HTMLElement>) => drag.move(e.nativeEvent),
+        onPointerUp: (e: React.PointerEvent<HTMLElement>) => drag.release(e.nativeEvent),
+        onPointerCancel: () => drag.cancel(),
+      }
+    : {};
+  const swallowDragClick = (e: React.MouseEvent) => {
+    if (drag?.consumeClick()) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+
+  if (bare) {
+    const axis = zone === 'left' || zone === 'right' ? 'col' : 'row';
+    return (
+      <section
+        ref={ref}
+        className={`panel panel-docked panel-bare panel-bare-${axis}`}
+        data-panel={id}
+        aria-label={title}
+        style={style}
+      >
+        <div className="panel-body">
+          <PanelBoundary message={t('panel.error', { panel: title })} retry={t('panel.retry')}>
+            <PlacementContext.Provider value={placement}>
+              <Content />
+            </PlacementContext.Provider>
+          </PanelBoundary>
+        </div>
+        <div
+          className={`panel-handle${movable ? ' movable' : ''}`}
+          {...dragHandlers}
+          onClickCapture={swallowDragClick}
+        >
+          {editing ? (
+            <>
+              <span className="panel-grip-bare" title={title} aria-hidden="true">
+                <Icon />
+              </span>
+              <MoveMenu id={id} title={title} />
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn icon panel-collapse"
+              title={t('layout.collapse', { panel: title })}
+              aria-label={t('layout.collapse', { panel: title })}
+              aria-expanded="true"
+              onClick={() => dispatchLayout({ type: 'collapse', id, collapsed: true })}
+            >
+              <ChevronDownIcon />
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -64,6 +138,13 @@ export function PanelFrame({
           <Icon />
           <span className="panel-title">{title}</span>
         </span>
+        {Header && (
+          <span className="panel-header-extra">
+            <PlacementContext.Provider value={placement}>
+              <Header />
+            </PlacementContext.Provider>
+          </span>
+        )}
         {editing && <MoveMenu id={id} title={title} />}
         {variant === 'overlay' ? (
           <>
@@ -105,7 +186,11 @@ export function PanelFrame({
         )}
       </div>
       <div className="panel-body">
-        <Content />
+        <PanelBoundary message={t('panel.error', { panel: title })} retry={t('panel.retry')}>
+          <PlacementContext.Provider value={placement}>
+            <Content />
+          </PlacementContext.Provider>
+        </PanelBoundary>
       </div>
       {variant === 'floating' && editing && <FloatResizeHandle id={id} title={title} panel={ref} />}
     </section>

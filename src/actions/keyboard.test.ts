@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { packRgba } from '../core/color';
 import { useEditor } from '../state/editorStore';
+import { useSettings } from '../state/settingsStore';
+import { toolOptionsOf } from '../state/toolState';
+import { defaultToolSettings } from '../tools/toolSettings';
 import { useAppUi } from '../ui/appUiStore';
 import { KeyboardController, TEMP_TOOL_MS, type FocusKind, type KeyEventLike } from './keyboard';
 import { ACTIONS, isActionEnabled } from './registry';
@@ -49,13 +52,16 @@ function key(
 }
 
 const tool = () => useEditor.getState().tool;
+const size = (id: 'pencil' | 'eraser') => toolOptionsOf(id).brushSize;
 
 describe('keyboard controller', () => {
   let kb: KeyboardController;
   beforeEach(() => {
     clock = 0;
     dialog = false;
-    useEditor.setState({ tool: 'pencil', previousTool: 'pencil', brushSize: 4 });
+    useEditor.setState({ tool: 'pencil', previousTool: 'pencil' });
+    useSettings.setState({ tools: defaultToolSettings() });
+    useSettings.getState().setToolSize('pencil', 4);
     useAppUi.setState({ dialog: null });
     kb = makeController();
   });
@@ -150,11 +156,27 @@ describe('keyboard controller', () => {
 
   it('brush size: [ ] by 1, Shift+[ ] by 5, by physical key', () => {
     tap('ü', { code: 'BracketRight' }); // Turkish Q
-    expect(useEditor.getState().brushSize).toBe(5);
+    expect(size('pencil')).toBe(5);
     tap('{', { code: 'BracketLeft', shiftKey: true });
-    expect(useEditor.getState().brushSize).toBe(1);
+    expect(size('pencil')).toBe(1);
     tap('}', { code: 'BracketRight', shiftKey: true });
-    expect(useEditor.getState().brushSize).toBe(6);
+    expect(size('pencil')).toBe(6);
+  });
+
+  it('Turkish Q: ğ/ü and Shift+ğ/ü (Ğ/Ü) change the active tool size only', () => {
+    tap('ğ', { code: 'BracketLeft' });
+    expect(size('pencil')).toBe(3);
+    tap('Ü', { code: 'BracketRight', shiftKey: true });
+    expect(size('pencil')).toBe(8);
+    tap('Ğ', { code: 'BracketLeft', shiftKey: true });
+    expect(size('pencil')).toBe(3);
+    useEditor.getState().setTool('eraser');
+    tap('ü', { code: 'BracketRight' });
+    expect(size('eraser')).toBe(5); // factory 4 px + 1
+    expect(size('pencil')).toBe(3); // untouched
+    // AltGr+8 types "[" on Turkish Q: that is Ctrl+Alt, never a size step (no surprise edits).
+    tap('[', { code: 'Digit8', ctrlKey: true, altKey: true });
+    expect(size('eraser')).toBe(5);
   });
 
   it('D sets the default colors, X swaps them', () => {
@@ -189,6 +211,7 @@ describe('keyboard controller', () => {
         zoomTo: (z) => calls.push(`to${z}`),
         setPanKey: (down) => calls.push(`pan${down}`),
         readComposite: () => null,
+        compositePasses: () => 0,
       },
     });
     tap('+', { code: 'Equal', shiftKey: true });

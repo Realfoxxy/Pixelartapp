@@ -80,10 +80,10 @@ export const defaultToolOptions = (): ToolOptions => ({
 
 export const DEFAULT_TOOL_OPTIONS: Readonly<ToolOptions> = defaultToolOptions();
 
-const int = (v: unknown, lo: number, hi: number, def: number) =>
+export const int = (v: unknown, lo: number, hi: number, def: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def;
-const bool = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def);
-const oneOf = <T extends string | number>(v: unknown, list: readonly T[], def: T): T =>
+export const bool = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def);
+export const oneOf = <T extends string | number>(v: unknown, list: readonly T[], def: T): T =>
   list.includes(v as T) ? (v as T) : def;
 
 /** Validates untrusted stored options; anything missing or invalid takes its default. */
