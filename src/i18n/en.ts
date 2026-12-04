@@ -7,6 +7,8 @@ export const en = {
   'theme.classic': 'Classic',
   'settings.version': 'Version',
   'common.close': 'Close',
+  'panel.error': '{panel} could not be shown.',
+  'panel.retry': 'Try again',
   'common.cancel': 'Cancel',
   'common.create': 'Create',
   'file.new': 'New sprite',

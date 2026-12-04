@@ -9,6 +9,8 @@ export const tr: Record<StringKey, string> = {
   'theme.classic': 'Klasik',
   'settings.version': 'Sürüm',
   'common.close': 'Kapat',
+  'panel.error': '{panel} gösterilemedi.',
+  'panel.retry': 'Tekrar dene',
   'common.cancel': 'İptal',
   'common.create': 'Oluştur',
   'file.new': 'Yeni sprite',

@@ -4,6 +4,7 @@ import { ChevronDownIcon, CloseIcon, ResizeCornerIcon } from '../icons';
 import type { PanelDragController } from './dragController';
 import { dispatchLayout, useLayoutUi } from './layoutStore';
 import { MoveMenu } from './MoveMenu';
+import { PanelBoundary } from './PanelBoundary';
 import { PANEL_VIEWS } from './panels';
 import { PANELS, type PanelId } from './registry';
 
@@ -105,7 +106,9 @@ export function PanelFrame({
         )}
       </div>
       <div className="panel-body">
-        <Content />
+        <PanelBoundary message={t('panel.error', { panel: title })} retry={t('panel.retry')}>
+          <Content />
+        </PanelBoundary>
       </div>
       {variant === 'floating' && editing && <FloatResizeHandle id={id} title={title} panel={ref} />}
     </section>

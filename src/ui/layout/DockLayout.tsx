@@ -17,7 +17,7 @@ import {
   zoneLimits,
   type ResolvedLayout,
 } from './layoutModel';
-import { dispatchLayout, useLayoutUi } from './layoutStore';
+import { dispatchLayout, useLayoutUi, viewportSize } from './layoutStore';
 import { DragContext, PanelFrame } from './PanelFrame';
 import { PANELS, ZONE_IDS, type PanelId, type ZoneId } from './registry';
 
@@ -81,20 +81,21 @@ export function DockLayout({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const el = wsRef.current!;
     drag.workspaceEl = el;
+    // The workspace's own box (inside the safe-area insets and below the top bars) and the
+    // visible viewport; browser toolbars showing/hiding resize the visual viewport.
     const measure = () =>
       useLayoutUi
         .getState()
-        .setMetrics(
-          { w: el.clientWidth, h: el.clientHeight },
-          { w: window.innerWidth, h: window.innerHeight },
-        );
+        .setMetrics({ w: el.clientWidth, h: el.clientHeight }, viewportSize());
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
       drag.workspaceEl = null;
     };
   }, [drag]);

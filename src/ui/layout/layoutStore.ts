@@ -19,10 +19,19 @@ interface LayoutUiState {
   setMetrics: (workspace: Size, screen: Size) => void;
 }
 
-const screenNow = (): Size =>
-  typeof window === 'undefined'
-    ? { w: 1280, h: 800 }
+/**
+ * The visible viewport (CSS px): visualViewport where available, because on mobile browsers
+ * window.innerHeight can include the area behind the toolbars. Page zoom is disabled, so the
+ * visual viewport is the whole visible screen.
+ */
+export const viewportSize = (): Size => {
+  if (typeof window === 'undefined') return { w: 1280, h: 800 };
+  const vv = window.visualViewport;
+  return vv
+    ? { w: Math.round(vv.width), h: Math.round(vv.height) }
     : { w: window.innerWidth, h: window.innerHeight };
+};
+const screenNow = viewportSize;
 
 /** Before the first measurement: the window minus an estimate of the top bars. */
 const initial = screenNow();
