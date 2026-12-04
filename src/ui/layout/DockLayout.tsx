@@ -84,9 +84,7 @@ export function DockLayout({ children }: { children: ReactNode }) {
     // The workspace's own box (inside the safe-area insets and below the top bars) and the
     // visible viewport; browser toolbars showing/hiding resize the visual viewport.
     const measure = () =>
-      useLayoutUi
-        .getState()
-        .setMetrics({ w: el.clientWidth, h: el.clientHeight }, viewportSize());
+      useLayoutUi.getState().setMetrics({ w: el.clientWidth, h: el.clientHeight }, viewportSize());
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
