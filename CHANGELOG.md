@@ -2,6 +2,53 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-04
+
+Phase 3: color and palettes.
+
+### Added
+- Color modes: RGBA, Indexed (up to 256 palette colors; transparent pixels use the palette's
+  transparent entry) and Grayscale. Color → Color mode converts the whole sprite with nearest
+  color, ordered dither (Bayer 2×2/4×4/8×8) or Floyd–Steinberg (one undo step; big sprites in
+  a worker). In Indexed mode every pixel keeps its palette index: editing an entry recolors every
+  pixel using it, moving/sorting/removing entries keeps the colors, and switching palettes is a
+  palette swap. Strokes snap to the palette (Indexed) or to grey (Grayscale).
+- Several palettes per project with names, order and metadata; a quick switcher in the Palette
+  section (Alt+[ / Alt+]); new, duplicate, rename, delete; palette lock (Shift+K) so tools only
+  draw with palette colors.
+- Palette section of the Color panel: touch-sized swatch grid drawn on canvas (tap = use color,
+  long-press = select, long-press and drag = move, double-tap = edit, right click = secondary;
+  Ctrl/Shift+click and arrow keys on desktop), add / remove / duplicate, sort by hue, saturation
+  or lightness, ramp generator between two colors (N steps; RGB, HSV or OKLab), compact swatches.
+- Built-in offline palette library (bundled JSON): PICO-8, Sweetie 16, DawnBringer 16/32,
+  Endesga 32, Resurrect 64, Game Boy (DMG, Pocket), CGA 16, EGA 64, 1-bit, Grayscale 4/8/16.
+  Search, favorites, preview strips, author and licence shown for every palette.
+- Palette files: import and export .gpl (GIMP), .pal (JASC), .hex (Lospec), .png (1 px per
+  color) and .ase (Adobe Swatch Exchange); paste Lospec .hex text. Parsed in the IO worker,
+  max 1 MB, over 256 colors cut with a warning.
+- Extract a palette from a reference image (PNG/JPEG/WebP, picked or pasted): exact colors
+  (default for images with ≤ 256 colors), median cut or k-means in OKLab, 2–64 colors, ignore
+  transparent pixels, merge similar colors (ΔE), sort by hue or into light-to-dark ramps, live
+  preview, edit or delete colors, then add as a new palette or replace the current one.
+- Remap sprite to palette (RGBA), with or without dither, clipped to the selection, one undo step.
+- Adjustments with live preview, clipped to the selection, one undo step each: Replace Color
+  (tolerance; Shift+R), Invert (Shift+I), Hue/Saturation/Lightness (Shift+H),
+  Brightness/Contrast (Shift+B), Color Curve with an editable curve per channel (Shift+C).
+- Color panel sections (open/closed state saved): Color picker (HSV square, hue, alpha, hex,
+  recent colors), Sliders (R, G, B, H, S, L, A) and Palette. With picker and sliders collapsed,
+  the palette alone is enough to draw.
+- Shading ink: "Use palette ramp" takes the ramp from a range of active-palette swatches (or the
+  selected swatches); the tool's own ramp still works with the toggle off.
+- All new commands are in the action registry with Turkish and English labels.
+
+### Changed
+- .pixelpad schema 3 stores every palette (names, order, active palette, metadata, palette
+  lock), the color mode and Indexed pixels (one index byte per pixel). 0.2.x/0.3.x files open
+  with the DawnBringer 32 default palette in RGBA mode (migration 2 -> 3, frozen fixtures for
+  schema 1, 2 and 3).
+- Settings schema 8: palette favorites, recent colors, swatch size, the new panel sections and
+  the shading palette range (migration 7 -> 8).
+
 ## [0.3.3] - 2026-12-03
 
 ### Changed
