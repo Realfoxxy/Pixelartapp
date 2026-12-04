@@ -1,12 +1,10 @@
 import { toHex } from '../../core/color';
 import { useEditor } from '../../state/editorStore';
 import { useSettings, useT } from '../../state/settingsStore';
-import { ActionButton } from '../ActionButton';
-import { PaletteSection, PaletteSwitcher } from '../palette/PaletteSection';
 import { SwatchCanvas } from './ColorCanvases';
 import { ColorPicker } from './ColorPicker';
 import { ColorSliders } from './ColorSliders';
-import { Section } from './Section';
+import { SlidersIcon } from '../icons';
 
 /** Last used colors (one row of touch-sized swatches). */
 function RecentColors() {
@@ -33,55 +31,34 @@ function RecentColors() {
 }
 
 /**
- * Color panel: current colors, then collapsible sections (picker, sliders, palette). With the
- * picker and sliders collapsed, the palette alone is enough to draw (palette-only use).
+ * Color panel: picker (always open: the panel itself collapses), recent colors and the
+ * sliders (toggled from the hex row, state saved). Current colors and Swap live in the Palette
+ * panel header.
  */
 export function ColorPanel() {
   const t = useT();
-  const primary = useEditor((s) => s.primary);
-  const secondary = useEditor((s) => s.secondary);
   const slot = useEditor((s) => s.colorSlot);
-  const setColorSlot = useEditor((s) => s.setColorSlot);
+  const color = useEditor((s) => (s.colorSlot === 'primary' ? s.primary : s.secondary));
   const setSlotColor = useEditor((s) => s.setSlotColor);
-  const color = slot === 'primary' ? primary : secondary;
-
+  const sliders = useSettings((s) => s.sections['color.sliders']);
+  const setSection = useSettings((s) => s.setSection);
+  const toggle = (
+    <button
+      type="button"
+      className={`btn icon${sliders ? ' active' : ''}`}
+      aria-expanded={sliders}
+      aria-label={t('color.sliders')}
+      title={t('color.sliders')}
+      onClick={() => setSection('color.sliders', !sliders)}
+    >
+      <SlidersIcon />
+    </button>
+  );
   return (
-    <div className="colorpanel">
-      <div className="swatches">
-        <button
-          type="button"
-          className={`swatch big${slot === 'primary' ? ' active' : ''}`}
-          aria-label={t('color.primary')}
-          aria-pressed={slot === 'primary'}
-          title={t('color.primary')}
-          onClick={() => setColorSlot('primary')}
-        >
-          <SwatchCanvas color={primary} />
-        </button>
-        <button
-          type="button"
-          className={`swatch${slot === 'secondary' ? ' active' : ''}`}
-          aria-label={t('color.secondary')}
-          aria-pressed={slot === 'secondary'}
-          title={t('color.secondary')}
-          onClick={() => setColorSlot('secondary')}
-        >
-          <SwatchCanvas color={secondary} />
-        </button>
-        <ActionButton id="color.swap" />
-      </div>
-      <div className="color-sections">
-        <Section id="color.picker" title="color.picker">
-          <ColorPicker color={color} onChange={setSlotColor} />
-          <RecentColors />
-        </Section>
-        <Section id="color.sliders" title="color.sliders">
-          <ColorSliders color={color} onChange={setSlotColor} />
-        </Section>
-        <Section id="color.palette" title="color.palette" extra={<PaletteSwitcher />}>
-          <PaletteSection />
-        </Section>
-      </div>
+    <div className="colorpanel" data-slot={slot}>
+      <ColorPicker color={color} onChange={setSlotColor} extra={toggle} />
+      <RecentColors />
+      {sliders && <ColorSliders color={color} onChange={setSlotColor} />}
     </div>
   );
 }

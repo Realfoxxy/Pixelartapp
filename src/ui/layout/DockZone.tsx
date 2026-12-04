@@ -51,12 +51,13 @@ export function DockZone({
   const stripRef = useRef<HTMLDivElement>(null);
   const shown = zone.tabs ? (zone.active ? [zone.active] : []) : zone.expanded;
   // A left/right zone with every panel collapsed is an edge strip: resizable, scaled icons.
-  const edge = zone.id !== 'bottom' && zone.expanded.length === 0 && zone.collapsed.length > 0;
+  const side = zone.id === 'left' || zone.id === 'right';
+  const edge = side && zone.expanded.length === 0 && zone.collapsed.length > 0;
   return (
     <section
       className={`zone zone-${zone.id}`}
       data-zone={zone.id}
-      data-axis={zone.id === 'bottom' ? 'row' : 'col'}
+      data-axis={side ? 'col' : 'row'}
     >
       {zone.collapsed.length > 0 && (
         <div
@@ -107,12 +108,12 @@ export function DockZone({
           )}
           <div className="zone-panels">
             {shown.map((id) => (
-              <PanelFrame key={id} id={id} variant="docked" />
+              <PanelFrame key={id} id={id} variant="docked" zone={zone.id} />
             ))}
           </div>
         </div>
       )}
-      {editing && zone.expanded.length > 0 && (
+      {editing && zone.expanded.length > 0 && zone.id !== 'top' && (
         <Splitter
           zone={zone.id}
           size={zone.size}

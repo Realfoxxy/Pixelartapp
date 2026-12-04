@@ -37,7 +37,6 @@ describe('settings format', () => {
     expect(settings.sections).toEqual({
       'color.picker': false,
       'color.sliders': false,
-      'color.palette': true,
     });
     expect(settings.tools.shared.shadeRamp).toEqual([4278190080, 4294967295]);
     expect(settings.tools.shared.shadeUsePalette).toBe(false);
@@ -73,13 +72,14 @@ describe('settings format', () => {
       holdToStraighten: false,
       holdDelayMs: 800,
       layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
-      sections: { 'color.picker': true, 'color.sliders': false, 'color.palette': true },
+      sections: { 'color.picker': true, 'color.sliders': false },
       fileReminder: true,
       tools: defaultToolSettings(),
       theme: 'classic',
       paletteFavorites: [],
       recentColors: [],
       swatchSize: 'normal',
+      layoutOffer: false,
     });
     expect(writable).toBe(true);
   });
@@ -88,7 +88,9 @@ describe('settings format', () => {
     const { settings, writable } = parseSettings(V2_FILE);
     expect(writable).toBe(true);
     expect(settings.sections['color.picker']).toBe(false);
-    expect(settings.layouts.landscape.zones.left.panels).toEqual(['tools', 'color']);
+    // A customized layout is kept (8 -> 9): the new Palette panel goes right before Color.
+    expect(settings.layouts.landscape.zones.left.panels).toEqual(['tools', 'palette', 'color']);
+    expect(settings.layoutOffer).toBe(true);
     // Left zone size is clamped to what its widest panel needs.
     expect(settings.layouts.landscape.zones.left.size).toBe(200);
     expect(settings.layouts.landscape.collapsed).toEqual(['tools']);
@@ -290,7 +292,6 @@ describe('settings format', () => {
     expect(settings.sections).toEqual({
       'color.picker': true,
       'color.sliders': false,
-      'color.palette': true,
     });
   });
   it('uses defaults when nothing was saved (pre-0.2.2) or the file is corrupt', () => {
@@ -331,16 +332,16 @@ describe('settings format', () => {
       workspace: { w: 1280, h: 700 },
       minCanvas: 400,
     };
-    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'right', size: 300 }, ctx);
+    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'left', size: 300 }, ctx);
     vi.advanceTimersByTime(LAYOUT_SAVE_DELAY_MS - 50);
-    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'right', size: 320 }, ctx);
+    store.getState().dispatchLayout({ type: 'resizeZone', zone: 'left', size: 320 }, ctx);
     store.getState().setSection('color.picker', false);
     vi.advanceTimersByTime(LAYOUT_SAVE_DELAY_MS - 50);
     expect(saved).toEqual([]);
     vi.advanceTimersByTime(60);
     expect(saved.length).toBe(1);
     const { settings } = parseSettings(saved[0]!);
-    expect(settings.layouts.landscape.zones.right.size).toBe(320);
+    expect(settings.layouts.landscape.zones.left.size).toBe(320);
     expect(settings.sections['color.picker']).toBe(false);
     // flushSave writes a pending change at once.
     store.getState().dispatchLayout({ type: 'collapse', id: 'color', collapsed: true }, ctx);

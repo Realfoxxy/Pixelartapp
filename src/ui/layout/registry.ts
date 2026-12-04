@@ -5,10 +5,10 @@ import type { StringKey } from '../../i18n';
  * system places it. Later phases add their panels here instead of adding fixed DOM.
  * Components and icons are mapped in panels.tsx.
  */
-export const PANEL_IDS = ['tools', 'toolOptions', 'color', 'layers'] as const;
+export const PANEL_IDS = ['tools', 'toolOptions', 'palette', 'color', 'layers'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
-export const ZONE_IDS = ['left', 'right', 'bottom'] as const;
+export const ZONE_IDS = ['left', 'right', 'bottom', 'top'] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
 export type Orientation = 'landscape' | 'portrait';
@@ -26,20 +26,31 @@ export interface PanelSpec {
   /** Higher = more important; when space runs out the lowest priority collapses first. */
   priority: number;
   defaultZone: Record<Orientation, ZoneId>;
+  /** Starts collapsed to its icon in these orientations. */
+  defaultCollapsed?: readonly Orientation[];
+  /** Fits the one-row top zone (a bar). Only these panels may dock at the top. */
+  bar?: boolean;
+  /**
+   * Bottom zone default height as a share of the screen height (else defaultH). The Layers
+   * (later Layers + Timeline) dock starts at about a quarter of the screen.
+   */
+  defaultHShare?: Readonly<Record<Orientation, number>>;
 }
 
 export const PANELS: Readonly<Record<PanelId, PanelSpec>> = {
   tools: {
     id: 'tools',
     titleKey: 'panel.tools',
+    // One 44 px column (slim) up to three columns; as a row in the top/bottom zone.
     minW: 56,
     maxW: 160,
-    minH: 104,
+    minH: 56,
     maxH: 240,
-    defaultW: 104,
+    defaultW: 56,
     defaultH: 112,
     priority: 100,
-    defaultZone: { landscape: 'left', portrait: 'left' },
+    defaultZone: { landscape: 'right', portrait: 'right' },
+    bar: true,
   },
   toolOptions: {
     id: 'toolOptions',
@@ -51,7 +62,21 @@ export const PANELS: Readonly<Record<PanelId, PanelSpec>> = {
     defaultW: 240,
     defaultH: 124,
     priority: 80,
-    defaultZone: { landscape: 'bottom', portrait: 'bottom' },
+    defaultZone: { landscape: 'top', portrait: 'top' },
+    bar: true,
+  },
+  palette: {
+    id: 'palette',
+    titleKey: 'panel.palette',
+    // 288 px = six 44 px swatches per row (plus gaps and padding).
+    minW: 200,
+    maxW: 420,
+    minH: 160,
+    maxH: 560,
+    defaultW: 288,
+    defaultH: 300,
+    priority: 70,
+    defaultZone: { landscape: 'left', portrait: 'bottom' },
   },
   color: {
     id: 'color',
@@ -60,28 +85,34 @@ export const PANELS: Readonly<Record<PanelId, PanelSpec>> = {
     maxW: 420,
     minH: 160,
     maxH: 520,
-    defaultW: 240,
+    defaultW: 288,
     defaultH: 320,
     priority: 50,
-    defaultZone: { landscape: 'right', portrait: 'bottom' },
+    defaultZone: { landscape: 'left', portrait: 'bottom' },
+    defaultCollapsed: ['portrait'],
   },
   layers: {
     id: 'layers',
     titleKey: 'panel.layers',
+    // Bottom: header row (with the layer toolbar) + at least three 48 px rows.
     minW: 200,
     maxW: 420,
-    minH: 160,
-    maxH: 560,
+    minH: 196,
+    maxH: 640,
     defaultW: 240,
     defaultH: 300,
     priority: 60,
-    defaultZone: { landscape: 'right', portrait: 'bottom' },
+    defaultZone: { landscape: 'bottom', portrait: 'bottom' },
+    defaultHShare: { landscape: 0.25, portrait: 0.35 },
   },
 };
+
+/** Height of the top zone: one row of 44 px controls plus padding. */
+export const TOP_BAR = 52;
 
 export const isPanelId = (v: unknown): v is PanelId =>
   typeof v === 'string' && (PANEL_IDS as readonly string[]).includes(v);
 
 /** Collapsible panel sections whose open/closed state is saved. */
-export const SECTION_IDS = ['color.picker', 'color.sliders', 'color.palette'] as const;
+export const SECTION_IDS = ['color.picker', 'color.sliders'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];

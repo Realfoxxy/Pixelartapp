@@ -5,15 +5,16 @@ import {
   MAX_RECENT_COLORS,
   type SwatchSize,
   clampHoldDelay,
+  defaultLayouts,
   parseSettings,
   serializeSettings,
   type PersistedSettings,
 } from './settingsFormat';
 import {
-  defaultLayout,
   layoutReducer,
   type LayoutAction,
   type LayoutContext,
+  type Size,
 } from '../ui/layout/layoutModel';
 import type { SectionId } from '../ui/layout/registry';
 import type { ToolId } from '../tools/tool';
@@ -52,7 +53,7 @@ interface SettingsState extends PersistedSettings {
   resetToolOptions: (tool: ToolId) => void;
   /** Applies a layout action to the layout of ctx.orientation. */
   dispatchLayout: (action: LayoutAction, ctx: LayoutContext) => void;
-  /** Both orientations back to the default layout. */
+  /** Both orientations back to the default layout (also ends the "new layout" offer). */
   resetLayouts: () => void;
   setSection: (id: SectionId, open: boolean) => void;
   toggleFavorite: (paletteId: string) => void;
@@ -66,9 +67,13 @@ interface SettingsState extends PersistedSettings {
 const browserLanguage = () =>
   detectLanguage(typeof navigator === 'undefined' ? [] : navigator.languages);
 
+/** Window size now (screen-relative default sizes); undefined outside a browser. */
+const screenSize = (): Size | undefined =>
+  typeof window === 'undefined' ? undefined : { w: window.innerWidth, h: window.innerHeight };
+
 /** Creates a settings store backed by `storage` (exported for tests). */
 export function createSettingsStore(storage: SettingsStorage) {
-  const loaded = parseSettings(storage.load());
+  const loaded = parseSettings(storage.load(), screenSize());
   let timer: ReturnType<typeof setTimeout> | null = null;
   const saveNow = () => {
     if (timer !== null) clearTimeout(timer);
@@ -97,10 +102,7 @@ export function createSettingsStore(storage: SettingsStorage) {
           ? s
           : { layouts: { ...s.layouts, [ctx.orientation]: next } };
       }),
-    resetLayouts: () =>
-      set({
-        layouts: { landscape: defaultLayout('landscape'), portrait: defaultLayout('portrait') },
-      }),
+    resetLayouts: () => set({ layouts: defaultLayouts(screenSize()), layoutOffer: false }),
     setSection: (id, open) =>
       set((s) => (s.sections[id] === open ? s : { sections: { ...s.sections, [id]: open } })),
     toggleFavorite: (id) =>
@@ -135,7 +137,8 @@ export function createSettingsStore(storage: SettingsStorage) {
         s.fileReminder !== prev.fileReminder ||
         s.theme !== prev.theme ||
         s.paletteFavorites !== prev.paletteFavorites ||
-        s.swatchSize !== prev.swatchSize
+        s.swatchSize !== prev.swatchSize ||
+        s.layoutOffer !== prev.layoutOffer
       ) {
         saveNow();
       } else if (

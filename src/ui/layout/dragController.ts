@@ -15,6 +15,8 @@ export function dropTargetAt(x: number, y: number, w: number, h: number): DropTa
   if (x < DROP_BAND) return 'left';
   if (x > w - DROP_BAND) return 'right';
   if (y > h - DROP_BAND) return 'bottom';
+  // A narrower band at the top: the top zone is one bar (only bar panels dock there).
+  if (y < DROP_BAND / 2) return 'top';
   return 'float';
 }
 

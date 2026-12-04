@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react';
 import { ColorPanel } from '../color/ColorPanel';
 import { SwatchCanvas } from '../color/ColorCanvases';
-import { LayersIcon, PencilIcon, SettingsIcon } from '../icons';
+import { LayersIcon, PaletteIcon, PencilIcon, SettingsIcon } from '../icons';
+import { ColorChips } from '../palette/ColorChips';
+import { PaletteSection } from '../palette/PaletteSection';
 import { LayersPanel } from '../layers/LayersPanel';
 import { ToolPanel } from '../ToolPanel';
 import { ToolOptionsPanel } from '../ToolOptionsPanel';
@@ -18,10 +20,18 @@ function ColorPanelIcon() {
   );
 }
 
+export interface PanelView {
+  Content: ComponentType;
+  Icon: ComponentType;
+  /** Controls shown in the panel header row (saves a row of height). */
+  Header?: ComponentType;
+}
+
 /** React side of the panel registry: content component and icon per panel. */
-export const PANEL_VIEWS: Record<PanelId, { Content: ComponentType; Icon: ComponentType }> = {
+export const PANEL_VIEWS: Record<PanelId, PanelView> = {
   tools: { Content: ToolPanel, Icon: PencilIcon },
   toolOptions: { Content: ToolOptionsPanel, Icon: SettingsIcon },
+  palette: { Content: PaletteSection, Icon: PaletteIcon, Header: ColorChips },
   color: { Content: ColorPanel, Icon: ColorPanelIcon },
   layers: { Content: LayersPanel, Icon: LayersIcon },
 };

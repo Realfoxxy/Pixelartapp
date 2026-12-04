@@ -41,6 +41,7 @@ export const tr: Record<StringKey, string> = {
   'brush.circle': 'Yuvarlak fırça',
   'color.title': 'Renk',
   'color.primary': 'Birincil renk',
+  'color.current': 'Geçerli renkler',
   'color.secondary': 'İkincil renk',
   'color.swap': 'Renkleri değiştir',
   'color.saturationValue': 'Doygunluk ve parlaklık',
@@ -55,6 +56,10 @@ export const tr: Record<StringKey, string> = {
   'layout.editHint':
     'Yerleşimi düzenle: taşımak için panel başlığını, boyutlandırmak için kenarları sürükleyin',
   'layout.reset': 'Yerleşimi sıfırla',
+  'layout.useNew': 'Yeni varsayılan yerleşimi kullan',
+  'layout.newOffer':
+    'Güncellemeden sonra panel yerleşiminiz korundu. Yeni varsayılan yerleşimde palet ve renk solda, araçlar sağda, katmanlar altta.',
+  'settings.layout': 'Yerleşim',
   'layout.resetConfirm':
     'Tüm paneller hem dikey hem yatay görünümde varsayılan yerlerine dönsün mü?',
   'layout.resetAction': 'Sıfırla',
@@ -65,6 +70,7 @@ export const tr: Record<StringKey, string> = {
   'layout.left': 'Sol',
   'layout.right': 'Sağ',
   'layout.bottom': 'Alt',
+  'layout.top': 'Üst çubuk',
   'layout.float': 'Serbest',
   'layout.resizeArea': 'Panel alanını boyutlandır',
   'layout.resizeStrip': 'Simge şeridini yeniden boyutlandır (çift dokunma: varsayılan genişlik)',
@@ -433,6 +439,7 @@ export const tr: Record<StringKey, string> = {
   'shade.paletteRange': '“{name}” paletinin {from}–{to} kutuları.',
   'sample.reference': 'Birleşik + referans',
   'panel.layers': 'Katmanlar',
+  'panel.palette': 'Palet',
   'group.layer': 'Katmanlar',
   'layer.new': 'Yeni katman',
   'layer.newGroup': 'Yeni grup',

@@ -215,6 +215,7 @@ export type ActionId =
   | 'view.panels'
   | 'view.editLayout'
   | 'view.resetLayout'
+  | 'view.useNewLayout'
   | 'view.shortcuts'
   | 'file.new'
   | 'file.openAny'
@@ -897,6 +898,14 @@ const DEFS: Defs = {
     icon: ResetLayoutIcon,
     shortcuts: [],
     run: () => ui().openDialog('resetLayout'),
+  },
+  'view.useNewLayout': {
+    group: 'view',
+    label: 'layout.useNew',
+    icon: LayoutIcon,
+    shortcuts: [],
+    enabled: () => useSettings.getState().layoutOffer,
+    run: () => useSettings.getState().resetLayouts(),
   },
   'view.shortcuts': {
     group: 'view',

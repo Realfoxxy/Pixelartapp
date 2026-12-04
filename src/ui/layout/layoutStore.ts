@@ -66,7 +66,7 @@ export const useLayoutUi = create<LayoutUiState>((set) => ({
 
 export function layoutContext(): LayoutContext {
   const { orientation, workspace, minCanvas } = useLayoutUi.getState();
-  return { orientation, workspace, minCanvas };
+  return { orientation, workspace, minCanvas, screenH: viewportSize().h };
 }
 
 /** Applies a layout action to the current orientation's layout (saved, debounced). */

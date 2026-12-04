@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import type { Rgba } from '../../core/color';
 import { dropIndexAt, paintSwatchGrid, swatchAt, type SwatchGridLayout } from '../color/colorPaint';
 
-const GAP_CSS = 4;
+const GAP_CSS = 2;
 const LONG_PRESS_MS = 400;
 const MOVE_SLOP_CSS = 8;
 const DOUBLE_TAP_MS = 350;
@@ -58,9 +58,13 @@ export function SwatchGrid(p: SwatchGridProps) {
 
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const layout = (): SwatchGridLayout => {
-    const cell = Math.round(p.cellCss * dpr);
+    // cellCss is the minimum cell: as many columns as fit, then the cells grow to fill the
+    // whole width (no ragged empty band on the right).
+    const min = Math.round(p.cellCss * dpr);
     const gap = Math.round(GAP_CSS * dpr);
-    const cols = Math.max(1, Math.floor((Math.round(width * dpr) + gap) / (cell + gap)));
+    const w = Math.round(width * dpr);
+    const cols = Math.max(1, Math.floor((w + gap) / (min + gap)));
+    const cell = Math.max(min, Math.floor((w + gap) / cols) - gap);
     return { cell, gap, cols };
   };
   const l = layout();

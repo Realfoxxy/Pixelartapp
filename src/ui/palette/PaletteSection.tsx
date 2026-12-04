@@ -34,6 +34,9 @@ export function PaletteSwitcher() {
 }
 
 const MENU: (ActionId | '-')[] = [
+  'palette.removeColors',
+  'palette.lock',
+  '-',
   'palette.library',
   'palette.extract',
   'palette.import',
@@ -57,7 +60,7 @@ const MENU: (ActionId | '-')[] = [
   'palette.compact',
 ];
 
-/** The palette section of the color panel: swatch grid, quick actions, palette menu, info. */
+/** The Palette panel: palette switcher, quick actions, palette menu, swatch grid, info. */
 export function PaletteSection() {
   const t = useT();
   const doc = useEditor((s) => s.session);
@@ -78,11 +81,9 @@ export function PaletteSection() {
   return (
     <div className="palette-section">
       <div className="palette-tools">
+        <PaletteSwitcher />
         <ActionButton id="palette.addColor" />
-        <ActionButton id="palette.removeColors" />
         <ActionButton id="palette.editColor" />
-        <ActionButton id="palette.lock" active={sp.paletteLock} />
-        <ActionButton id="palette.library" />
         <button
           type="button"
           className={`btn icon${menu ? ' active' : ''}`}
@@ -104,7 +105,13 @@ export function PaletteSection() {
                 key={id}
                 id={id}
                 className="menu-item"
-                active={id === 'palette.compact' ? compact : undefined}
+                active={
+                  id === 'palette.compact'
+                    ? compact
+                    : id === 'palette.lock'
+                      ? sp.paletteLock
+                      : undefined
+                }
               >
                 <MenuLabel id={id} />
               </ActionButton>
@@ -130,18 +137,16 @@ export function PaletteSection() {
           }}
         />
       )}
-      <div className="palette-info">
-        <span>
-          {t('palette.info', { count: pal.colors.length })}
-          {selected.length > 0 && ` · ${t('palette.selected', { count: selected.length })}`}
-          {sp.colorMode !== 'rgba' && ` · ${t(`mode.${sp.colorMode}`)}`}
-        </span>
-        {pal.meta.author && <span>{t('palette.by', { author: pal.meta.author })}</span>}
-        {pal.meta.licence && <span>{t('palette.licence', { licence: pal.meta.licence })}</span>}
-        {sp.colorMode === 'indexed' && sp.palettes.length > 1 && (
-          <span>{t('palette.indexedNote')}</span>
-        )}
-      </div>
+      <PaletteInfo
+        parts={[
+          t('palette.info', { count: pal.colors.length }),
+          selected.length > 0 ? t('palette.selected', { count: selected.length }) : '',
+          sp.colorMode !== 'rgba' ? t(`mode.${sp.colorMode}`) : '',
+          pal.meta.author ? t('palette.by', { author: pal.meta.author }) : '',
+          pal.meta.licence ? t('palette.licence', { licence: pal.meta.licence }) : '',
+          sp.colorMode === 'indexed' && sp.palettes.length > 1 ? t('palette.indexedNote') : '',
+        ]}
+      />
     </div>
   );
 }
@@ -149,4 +154,14 @@ export function PaletteSection() {
 function MenuLabel({ id }: { id: ActionId }) {
   const t = useT();
   return <span className="menu-label">{t(getAction(id).label)}</span>;
+}
+
+/** Palette facts on one line (full text as tooltip): keeps the panel from scrolling. */
+function PaletteInfo({ parts }: { parts: string[] }) {
+  const text = parts.filter(Boolean).join(' · ');
+  return (
+    <div className="palette-info" title={text}>
+      {text}
+    </div>
+  );
 }

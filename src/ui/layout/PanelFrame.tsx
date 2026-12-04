@@ -6,7 +6,7 @@ import { dispatchLayout, useLayoutUi } from './layoutStore';
 import { MoveMenu } from './MoveMenu';
 import { PanelBoundary } from './PanelBoundary';
 import { PANEL_VIEWS } from './panels';
-import { PANELS, type PanelId } from './registry';
+import { PANELS, type PanelId, type ZoneId } from './registry';
 
 export const DragContext = createContext<PanelDragController | null>(null);
 
@@ -21,10 +21,13 @@ export function PanelFrame({
   variant,
   style,
   autoCollapsed = false,
+  zone,
 }: {
   id: PanelId;
   variant: PanelVariant;
   style?: CSSProperties;
+  /** Zone of a docked panel. */
+  zone?: ZoneId;
   /** Overlay of a panel collapsed only for lack of space (it cannot be pinned open). */
   autoCollapsed?: boolean;
 }) {
@@ -33,9 +36,72 @@ export function PanelFrame({
   const setOverlay = useLayoutUi((s) => s.setOverlay);
   const drag = useContext(DragContext);
   const ref = useRef<HTMLElement>(null);
-  const { Content, Icon } = PANEL_VIEWS[id];
+  const { Content, Icon, Header } = PANEL_VIEWS[id];
   const title = t(PANELS[id].titleKey);
   const movable = editing && variant !== 'overlay' && drag !== null;
+  // Bars without a title row: the tools column/row and anything in the top bar zone. Their
+  // handle (collapse; in Edit layout: drag + Move to) sits at the end of the bar.
+  const bare = variant === 'docked' && (zone === 'top' || id === 'tools');
+
+  const dragHandlers = movable
+    ? {
+        onPointerDown: (e: React.PointerEvent<HTMLElement>) =>
+          drag.press(id, e.nativeEvent, ref.current!, e.currentTarget),
+        onPointerMove: (e: React.PointerEvent<HTMLElement>) => drag.move(e.nativeEvent),
+        onPointerUp: (e: React.PointerEvent<HTMLElement>) => drag.release(e.nativeEvent),
+        onPointerCancel: () => drag.cancel(),
+      }
+    : {};
+  const swallowDragClick = (e: React.MouseEvent) => {
+    if (drag?.consumeClick()) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+
+  if (bare) {
+    const axis = zone === 'left' || zone === 'right' ? 'col' : 'row';
+    return (
+      <section
+        ref={ref}
+        className={`panel panel-docked panel-bare panel-bare-${axis}`}
+        data-panel={id}
+        aria-label={title}
+        style={style}
+      >
+        <div className="panel-body">
+          <PanelBoundary message={t('panel.error', { panel: title })} retry={t('panel.retry')}>
+            <Content />
+          </PanelBoundary>
+        </div>
+        <div
+          className={`panel-handle${movable ? ' movable' : ''}`}
+          {...dragHandlers}
+          onClickCapture={swallowDragClick}
+        >
+          {editing ? (
+            <>
+              <span className="panel-grip-bare" title={title} aria-hidden="true">
+                <Icon />
+              </span>
+              <MoveMenu id={id} title={title} />
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn icon panel-collapse"
+              title={t('layout.collapse', { panel: title })}
+              aria-label={t('layout.collapse', { panel: title })}
+              aria-expanded="true"
+              onClick={() => dispatchLayout({ type: 'collapse', id, collapsed: true })}
+            >
+              <ChevronDownIcon />
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -65,6 +131,11 @@ export function PanelFrame({
           <Icon />
           <span className="panel-title">{title}</span>
         </span>
+        {Header && (
+          <span className="panel-header-extra">
+            <Header />
+          </span>
+        )}
         {editing && <MoveMenu id={id} title={title} />}
         {variant === 'overlay' ? (
           <>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
   alpha,
@@ -66,7 +67,16 @@ export function HexField({ color, onChange }: { color: Rgba; onChange: (c: Rgba)
 }
 
 /** HSV square, hue and alpha bars and a hex field for one color. */
-export function ColorPicker({ color, onChange }: { color: Rgba; onChange: (c: Rgba) => void }) {
+export function ColorPicker({
+  color,
+  onChange,
+  extra,
+}: {
+  color: Rgba;
+  onChange: (c: Rgba) => void;
+  /** Extra controls at the end of the hex row. */
+  extra?: ReactNode;
+}) {
   const t = useT();
   const [hsv, setHsv] = useHsv(color);
   const commitHsv = (next: Hsv, a = alpha(color)) => {
@@ -109,6 +119,7 @@ export function ColorPicker({ color, onChange }: { color: Rgba; onChange: (c: Rg
         <span className="alpha-value mono" title={t('color.alpha')}>
           α {alpha(color)}
         </span>
+        {extra}
       </div>
     </div>
   );

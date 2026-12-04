@@ -87,9 +87,12 @@ input[type='number']::-webkit-outer-spin-button {
   min-height: 0;
   position: relative;
   display: grid;
+  /* Top bar zone across the full width; side docks full height below it (bottom dock between
+     them, where Phase 5 puts Layers + Timeline). */
   grid-template-columns: var(--z-left, 0px) minmax(0, 1fr) var(--z-right, 0px);
-  grid-template-rows: minmax(0, 1fr) var(--z-bottom, 0px);
+  grid-template-rows: var(--z-top, 0px) minmax(0, 1fr) var(--z-bottom, 0px);
   grid-template-areas:
+    'top top top'
     'left canvas right'
     'left bottom right';
 }
@@ -640,6 +643,10 @@ select {
   grid-area: bottom;
   border-top: 1px solid var(--border);
 }
+.zone-top {
+  grid-area: top;
+  border-bottom: 1px solid var(--border);
+}
 .strip {
   display: flex;
   flex-wrap: wrap;
@@ -649,6 +656,9 @@ select {
 }
 .zone-bottom .strip {
   flex-direction: column;
+}
+.zone-top .strip {
+  flex-wrap: nowrap;
 }
 .zone:has(.zone-main) .strip {
   border-bottom: 1px solid var(--border);
@@ -667,7 +677,8 @@ select {
   min-width: 0;
   min-height: 0;
 }
-.zone-bottom .zone-panels {
+.zone-bottom .zone-panels,
+.zone-top .zone-panels {
   flex-direction: row;
 }
 .zone-tabs {
@@ -962,6 +973,13 @@ select {
   bottom: 4px;
   height: 88px;
 }
+.drop-top {
+  left: 100px;
+  right: 100px;
+  top: 4px;
+  height: 40px;
+}
+.drop-layer[data-target='top'] .drop-top,
 .drop-layer[data-target='left'] .drop-left,
 .drop-layer[data-target='right'] .drop-right,
 .drop-layer[data-target='bottom'] .drop-bottom {
@@ -1587,6 +1605,149 @@ select {
   color: var(--text-dim);
 }
 
+/* A panel that failed to render (PanelBoundary): short message, no spinner. */
+.panel-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--text-dim);
+}
+.panel-error p {
+  margin: 0;
+}
+
+/* ---- 0.5.1: header-less bar panels (tools column, top bar), header extras, color chips. */
+.panel-bare {
+  flex-direction: column;
+}
+.panel-bare-row {
+  flex-direction: row;
+  align-items: stretch;
+}
+.panel-bare-row > .panel-body {
+  overflow: hidden;
+}
+.panel-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+  touch-action: manipulation;
+}
+.panel-bare-col > .panel-handle {
+  border-top: 1px solid var(--border);
+}
+.panel-bare-row > .panel-handle {
+  border-left: 1px solid var(--border);
+}
+.panel-bare-col > .panel-handle {
+  flex-direction: column;
+}
+.workspace.editing .panel-handle.movable {
+  touch-action: none;
+  cursor: grab;
+  background: rgb(var(--accent-rgb) / 15%);
+}
+.panel-grip-bare {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  color: var(--text);
+}
+.panel-grip-bare svg {
+  width: 20px;
+  height: 20px;
+}
+.panel-header-extra {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 2px;
+}
+.color-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.color-chips .swatch {
+  width: 40px;
+  height: 40px;
+}
+/* The Color panel fills its height: the saturation/value square takes what is left. */
+.panel-body:has(> .colorpanel) {
+  display: flex;
+  flex-direction: column;
+}
+.colorpanel {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+  padding: 8px;
+}
+.colorpanel .picker {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+}
+.colorpanel .sv-area {
+  aspect-ratio: auto;
+  flex: 1 1 96px;
+  min-height: 96px;
+  max-height: 320px;
+  max-width: none;
+}
+@container panel (min-width: 440px) {
+  .colorpanel .sv-area {
+    aspect-ratio: 1;
+    flex: none;
+    min-height: 0;
+  }
+}
+.palette-tools .palette-switcher {
+  flex: 1 1 0;
+  max-width: none;
+}
+.palette-section {
+  padding: 4px;
+}
+.colorpanel .picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(96px, 1fr) auto auto;
+}
+.colorpanel .picker .sv-area {
+  grid-column: 1 / -1;
+  height: 100%;
+  max-height: none;
+}
+.colorpanel .picker .color-row {
+  grid-column: 1 / -1;
+}
+.palette-info {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Stacked in a side dock, the Palette keeps its content height; the Color panel (whose
+   saturation/value square is flexible) takes the rest. */
+.zone[data-axis='col'] .zone-panels > .panel[data-panel='palette'] {
+  flex: 0 1 auto;
+}
+.zone[data-axis='col'] .zone-panels > .panel[data-panel='color'] {
+  flex: 1 1 0;
+}
+.toolgrid {
+  gap: 2px;
+  padding: 2px;
+}
+
 /* ===== Classic theme (Settings → Theme): grey and beige, bevelled, no blue anywhere.
    UI chrome only. The canvas, checkerboard, pixel colours and colour swatches are drawn on
    <canvas> elements and are never themed. Every colour below is a token, checked for WCAG AA
@@ -1784,17 +1945,4 @@ select {
 :root[data-theme='classic'] .curve-editor,
 :root[data-theme='classic'] .ref-image {
   background: var(--field);
-}
-
-/* A panel that failed to render (PanelBoundary): short message, no spinner. */
-.panel-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  color: var(--text-dim);
-}
-.panel-error p {
-  margin: 0;
 }

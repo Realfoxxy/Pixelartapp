@@ -2,16 +2,17 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useSettings, useT } from '../../state/settingsStore';
 import { MoveIcon } from '../icons';
-import { findPanel } from './layoutModel';
+import { canDock, findPanel } from './layoutModel';
 import { dispatchLayout, useLayoutUi } from './layoutStore';
 import type { PanelId, ZoneId } from './registry';
 
 type Dest = ZoneId | 'float';
-const DESTS: Dest[] = ['left', 'right', 'bottom', 'float'];
+const DESTS: Dest[] = ['left', 'right', 'bottom', 'top', 'float'];
 const LABEL = {
   left: 'layout.left',
   right: 'layout.right',
   bottom: 'layout.bottom',
+  top: 'layout.top',
   float: 'layout.float',
 } as const;
 const MENU_W = 180;
@@ -91,7 +92,10 @@ export function MoveMenu({ id, title }: { id: PanelId; title: string }) {
           if (pos) return close(false);
           const r = btnRef.current!.getBoundingClientRect();
           const x = Math.max(4, Math.min(r.left, window.innerWidth - MENU_W - 4));
-          const y = Math.max(4, Math.min(r.bottom + 4, window.innerHeight - 4 * 48 - 12));
+          const y = Math.max(
+            4,
+            Math.min(r.bottom + 4, window.innerHeight - DESTS.length * 48 - 12),
+          );
           setPos({ x, y });
         }}
       >
@@ -107,7 +111,7 @@ export function MoveMenu({ id, title }: { id: PanelId; title: string }) {
             style={{ left: pos.x, top: pos.y, width: MENU_W }}
             onKeyDown={onKey}
           >
-            {DESTS.map((d) => (
+            {DESTS.filter((d) => d === 'float' || canDock(id, d)).map((d) => (
               <button
                 key={d}
                 type="button"
