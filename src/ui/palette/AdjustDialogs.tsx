@@ -210,8 +210,8 @@ function CurveEditor({
             className={`curve-point${i === active ? ' active' : ''}`}
             cx={x}
             cy={255 - y}
-            rx={6}
-            ry={6}
+            rx={10}
+            ry={10}
             vectorEffect="non-scaling-stroke"
           />
         ))}

@@ -133,7 +133,7 @@ function PaletteRamp({ o, set }: { o: ToolOptions; set: (p: Partial<ToolOptions>
   const pal = doc.palette;
   const n = pal.colors.length;
   const ramp = shadeRampOf(doc, o);
-  const sel = usePaletteUi((s) => (s.owner === paletteOwner(doc) ? s.selected : []));
+  const sel = usePaletteUi((s) => (s.owner === paletteOwner(doc) ? s.selected : null)) ?? [];
   const swatchSelect = (
     value: number,
     key: 'shadePaletteFrom' | 'shadePaletteTo',
