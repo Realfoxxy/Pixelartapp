@@ -29,6 +29,21 @@ export class RedrawBatch {
   }
 }
 
+/**
+ * Shading ramp: the chosen range of the active palette's swatches ("Use palette ramp"), or the
+ * tool's own ramp. A reversed range (from > to) gives a reversed ramp.
+ */
+export function shadeRampOf(session: DocumentSession, o: ToolOptions): readonly Rgba[] {
+  if (!o.shadeUsePalette) return o.shadeRamp;
+  const colors = session.palette.colors;
+  if (colors.length === 0) return [];
+  const clamp = (i: number) => Math.max(0, Math.min(colors.length - 1, i));
+  const a = clamp(o.shadePaletteFrom);
+  const b = clamp(o.shadePaletteTo);
+  const out = colors.slice(Math.min(a, b), Math.max(a, b) + 1);
+  return a > b ? out.reverse() : out;
+}
+
 export const optionsOf = (ctx: ToolContext): ToolOptions => ctx.options ?? DEFAULT_TOOL_OPTIONS;
 
 /**
@@ -51,14 +66,14 @@ export class Stroke {
     const image = session.activeCel.image;
     const o = optionsOf(ctx);
     session.recorder.begin(image);
-    const color: Rgba = erase ? TRANSPARENT : ctx.color;
+    const color: Rgba = erase ? TRANSPARENT : session.constrainColor(ctx.color);
     this.painter.begin(
       image,
       session.recorder.base,
       ctx.mask,
       color,
       erase ? 'simple' : o.ink,
-      o.shadeRamp,
+      shadeRampOf(session, o),
       ctx.variant === 'secondary' ? -1 : 1,
       trackCounts,
     );
@@ -96,8 +111,12 @@ export class Stroke {
   finish(label: string): void {
     const s = this.session;
     if (!s) return;
-    const cmd = s.recorder.finish(label);
-    if (cmd) s.pushApplied(cmd);
+    const cmd = s.recorder.finish(label, s.conform);
+    if (cmd) {
+      s.pushApplied(cmd);
+      // Color modes may have snapped painted pixels: show the final values.
+      if (s.conform) s.emitPixels(cmd.image, cmd.rect);
+    }
     this.session = null;
     this.image = null;
   }
