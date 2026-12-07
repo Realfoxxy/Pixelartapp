@@ -110,6 +110,7 @@ export function sessionFromSnapshot(s: ProjectSnapshot, id = s.id): DocumentSess
     paletteLock: s.paletteLock,
     layers,
     frames: s.frames.map((f) => ({ ...f })),
+    tags: [],
     cels,
   };
   const doc = new DocumentSession(s.name, sprite, id);

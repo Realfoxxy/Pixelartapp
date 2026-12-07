@@ -63,7 +63,8 @@ export class Stroke {
   /** `erase`: writes transparent pixels with Simple ink (Eraser). */
   begin(ctx: ToolContext, erase = false, trackCounts = false): void {
     const session = ctx.session;
-    const image = session.activeCel.image;
+    // Drawing on an empty cel creates it (same undo step as the stroke).
+    const image = session.ensureActiveCel().image;
     const o = optionsOf(ctx);
     session.recorder.begin(image);
     // A background is opaque: erasing there paints the background (secondary) color.
@@ -117,6 +118,7 @@ export class Stroke {
     const s = this.session;
     if (!s) return;
     const cmd = s.recorder.finish(label, s.conform);
+    if (!cmd) s.discardCreatedCel();
     if (cmd) {
       s.pushApplied(cmd);
       // Color modes may have snapped painted pixels: show the final values.
@@ -131,6 +133,7 @@ export class Stroke {
     const s = this.session;
     if (!s) return;
     const rect = s.recorder.cancel();
+    s.discardCreatedCel();
     if (rect.w > 0) s.emitPixels(this.image!, rect);
     this.session = null;
     this.image = null;

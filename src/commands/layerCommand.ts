@@ -1,6 +1,6 @@
 import type { BlendMode } from '../core/blend';
 import type { PixelImage } from '../core/image';
-import type { Cel, Layer, LayerType, ReferenceImage, Sprite } from '../core/sprite';
+import type { Cel, Frame, Layer, LayerType, ReferenceImage, Sprite, Tag } from '../core/sprite';
 import type { Command } from './command';
 import { applyPalettes, capturePalettes, type PaletteState } from './paletteCommands';
 
@@ -27,12 +27,17 @@ export interface LayerState {
   props: LayerProps[];
   cels: Map<string, Cel>;
   active: string;
+  /** Frames (durations), tags and the active frame: frame/cel/tag operations are layer edits. */
+  frames: Frame[];
+  tags: Tag[];
+  activeFrame: number;
   palettes?: PaletteState;
 }
 
 export interface LayerTarget {
   readonly sprite: Sprite;
   activeLayerId: string;
+  activeFrame: number;
 }
 
 export function captureLayers(t: LayerTarget, withPalettes = false): LayerState {
@@ -51,6 +56,9 @@ export function captureLayers(t: LayerTarget, withPalettes = false): LayerState 
     })),
     cels: new Map(sp.cels),
     active: t.activeLayerId,
+    frames: sp.frames.map((f) => ({ duration: f.duration })),
+    tags: sp.tags.map((x) => ({ ...x })),
+    activeFrame: t.activeFrame,
     ...(withPalettes ? { palettes: capturePalettes(sp) } : {}),
   };
 }
@@ -71,7 +79,10 @@ export function applyLayers(t: LayerTarget, s: LayerState): void {
     else delete l.reference;
   });
   sp.cels = new Map(s.cels);
+  sp.frames = s.frames.map((f) => ({ duration: f.duration }));
+  sp.tags = s.tags.map((x) => ({ ...x }));
   t.activeLayerId = s.active;
+  t.activeFrame = Math.min(s.activeFrame, sp.frames.length - 1);
   if (s.palettes) applyPalettes(sp, s.palettes);
 }
 
@@ -88,6 +99,24 @@ const sameRef = (a: ReferenceImage | undefined, b: ReferenceImage | undefined) =
 /** True if two states are the same (an operation that changed nothing records no step). */
 export function sameLayerState(a: LayerState, b: LayerState): boolean {
   if (a.active !== b.active || a.order.length !== b.order.length) return false;
+  if (a.activeFrame !== b.activeFrame || a.frames.length !== b.frames.length) return false;
+  for (let i = 0; i < a.frames.length; i++)
+    if (a.frames[i]!.duration !== b.frames[i]!.duration) return false;
+  if (a.tags.length !== b.tags.length) return false;
+  for (let i = 0; i < a.tags.length; i++) {
+    const x = a.tags[i]!;
+    const y = b.tags[i]!;
+    if (
+      x.id !== y.id ||
+      x.name !== y.name ||
+      x.from !== y.from ||
+      x.to !== y.to ||
+      x.color !== y.color ||
+      x.direction !== y.direction ||
+      x.repeat !== y.repeat
+    )
+      return false;
+  }
   for (let i = 0; i < a.order.length; i++) {
     if (a.order[i] !== b.order[i]) return false;
     const p = a.props[i]!;

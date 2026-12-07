@@ -2,6 +2,8 @@ import { blendPixel } from './blend';
 import type { Rgba } from './color';
 import { colorOfIndex } from './colorMode';
 import { bytesOf, createImage, type PixelImage } from './image';
+import { clonePalette, MAX_PALETTE_COLORS, transparentIndex } from './palette';
+import type { Sprite } from './sprite';
 
 /**
  * Pixel helpers for layer operations. They never modify their inputs (layer operations keep the
@@ -12,6 +14,26 @@ import { bytesOf, createImage, type PixelImage } from './image';
 export interface IndexedInfo {
   colors: readonly Rgba[];
   transparent: number;
+}
+
+/**
+ * Palette info for new empty pixels in Indexed mode. Adds a transparent entry to the active
+ * palette when it has none (and has room); returns null when that is impossible, undefined in
+ * other color modes. Callers capture palettes for undo first.
+ */
+export function indexedInfoFor(sp: Sprite): IndexedInfo | undefined | null {
+  if (sp.colorMode !== 'indexed') return undefined;
+  let pal = sp.palettes[sp.activePalette]!;
+  let t = transparentIndex(pal.colors);
+  if (t < 0) {
+    if (pal.colors.length >= MAX_PALETTE_COLORS) return null;
+    pal = clonePalette(pal);
+    pal.colors = [...pal.colors, 0];
+    sp.palettes = sp.palettes.slice();
+    sp.palettes[sp.activePalette] = pal;
+    t = pal.colors.length - 1;
+  }
+  return { colors: pal.colors, transparent: t };
 }
 
 /** An empty image (transparent, or the transparent index in Indexed mode). */

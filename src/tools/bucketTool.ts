@@ -75,10 +75,11 @@ export function createBucketTool(): Tool {
     if (session.recorder.active) return;
     const o = optionsOf(ctx);
     const { sprite } = session;
-    const cel = session.activeCel;
+    // An empty cel matches as fully transparent (it is created only if the fill paints).
+    const image = session.activeCelOrNull?.image ?? null;
     const pixels = o.bucketSampleAll
       ? flattenFrame(sprite, session.activeFrame).pixels
-      : cel.image.pixels;
+      : (image?.pixels ?? new Uint32Array(sprite.width * sprite.height));
     const req: FillRequest = {
       pixels,
       width: sprite.width,
@@ -101,7 +102,6 @@ export function createBucketTool(): Tool {
     }
     const mine = ++seq;
     const version = session.contentVersion;
-    const image = cel.image;
     const selection = session.selection;
     void result.then(
       (res) => {
@@ -111,7 +111,7 @@ export function createBucketTool(): Tool {
           session.contentVersion === version &&
           !session.recorder.active &&
           session.drawBlock === null &&
-          session.activeCel.image === image &&
+          (session.activeCelOrNull?.image ?? null) === image &&
           session.selection === selection;
         if (same) apply(ctx, res);
       },

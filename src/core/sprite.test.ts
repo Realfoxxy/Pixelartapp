@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readRect, writeRect } from './image';
 import { clipInto, emptyRect, unionInto } from './rect';
-import { cleanLayerName, createLayer, createSprite, estimateMemoryBytes, getCel } from './sprite';
+import {
+  celKey,
+  cleanLayerName,
+  createLayer,
+  createSprite,
+  estimateMemoryBytes,
+  getCel,
+} from './sprite';
 
 describe('sprite model', () => {
   it('creates one layer, one frame and a transparent sprite-sized cel', () => {
@@ -13,7 +20,9 @@ describe('sprite model', () => {
     expect(cel.image.width).toBe(32);
     expect(cel.image.pixels.length).toBe(32 * 16);
     expect(cel.image.pixels.every((p) => p === 0)).toBe(true);
-    expect(estimateMemoryBytes(s)).toBe(32 * 16 * 4);
+    expect(s.tags).toEqual([]);
+    // A fully transparent cel costs nothing in the memory estimate.
+    expect(estimateMemoryBytes(s)).toBe(0);
   });
 
   it('rejects invalid sizes', () => {
@@ -42,8 +51,13 @@ describe('rect helpers', () => {
     expect([...px.subarray(0, 6)]).toEqual([5, 6, 2, 3, 9, 10]);
   });
 
-  it('memory estimate counts every cel and reference images', () => {
+  it('memory estimate: non-empty cels once (linked cels share), empty cels free, references', () => {
     const s = createSprite(32, 16);
+    const cel = getCel(s, s.layers[0]!.id, 0)!;
+    cel.image.pixels[3] = 0xff0000ff;
+    // Two more frames: one linked to frame 0, one empty (no cel stored).
+    s.frames.push({ duration: 100 }, { duration: 100 });
+    s.cels.set(celKey(cel.layerId, 1), { ...cel, frame: 1 });
     const ref = createLayer('r', 'reference');
     ref.reference = {
       image: { width: 10, height: 10, pixels: new Uint32Array(100) },
@@ -54,6 +68,13 @@ describe('rect helpers', () => {
     };
     s.layers.push(ref);
     expect(estimateMemoryBytes(s)).toBe(32 * 16 * 4 + 10 * 10 * 4);
+    // Unlinked copy of the same pixels: counts again.
+    s.cels.set(celKey(cel.layerId, 2), {
+      ...cel,
+      frame: 2,
+      image: { ...cel.image, pixels: cel.image.pixels.slice() },
+    });
+    expect(estimateMemoryBytes(s)).toBe(2 * 32 * 16 * 4 + 10 * 10 * 4);
   });
 
   it('cleans layer names (user text)', () => {

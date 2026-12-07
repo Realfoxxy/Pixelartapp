@@ -180,7 +180,7 @@ export function installTestHook(): void {
     activePalette: () => s().sprite.activePalette,
     paletteLock: () => s().sprite.paletteLock,
     indices: () => {
-      const idx = s().activeCel.image.indices;
+      const idx = s().activeCelOrNull?.image.indices;
       return idx ? Array.from(idx) : null;
     },
     gpuPixels: () => {
