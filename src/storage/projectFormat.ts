@@ -13,12 +13,19 @@ import { isBlendMode, type BlendMode } from '../core/blend';
 import { layersValid } from '../core/layers';
 import {
   cleanLayerName,
+  cleanTagName,
   COLOR_MODES,
   LAYER_TYPES,
+  MAX_FRAME_MS,
+  MAX_TAG_REPEAT,
+  MAX_TAGS,
+  TAG_DIRECTIONS,
   type ColorMode,
   type Layer,
   type LayerType,
+  type TagDirection,
 } from '../core/sprite';
+import { defaultOnionSkin, sanitizeOnion, type OnionSkin } from '../core/playback';
 import { FileError } from '../io/errors';
 import { zlibCompress, zlibInflateCapped } from '../io/zlib';
 
@@ -29,10 +36,13 @@ import { zlibCompress, zlibInflateCapped } from '../io/zlib';
  * Cel blobs hold RGBA8 pixels, or one palette index per pixel in Indexed mode (schema 3+).
  * Schema 4+: layer types (group, reference, background), lock, blend mode, group nesting
  * (`parent` = index of the group layer, -1 = top level), reference images (RGBA8 blobs).
+ * Schema 5+: tags (name, range, color, direction, repeat), onion skin settings, linked cels
+ * (`link` = index of the cel whose image they share; no blob of their own) and empty cels (not
+ * stored). Identical cel images are stored once (blob references may repeat).
  * The JSON carries `schemaVersion` too. Older versions are upgraded by MIGRATIONS on load;
  * files from a newer app version are refused (never partially read).
  */
-export const PROJECT_SCHEMA_VERSION = 4;
+export const PROJECT_SCHEMA_VERSION = 5;
 export const PROJECT_FILE_EXTENSION = 'pixelpad';
 const MAGIC = 0x44505850; // "PXPD"
 const HEADER = 12;
@@ -63,13 +73,32 @@ export interface ProjectSnapshot {
     pixels: Uint32Array;
     /** Indexed mode only: palette index per pixel (the source of truth; pixels are derived). */
     indices?: Uint8Array;
+    /**
+     * Schema 5+: index (in `cels`, always earlier) of the cel whose image this linked cel shares.
+     * Its pixels/indices are then that cel's arrays.
+     */
+    link?: number;
   }[];
+  /** Schema 5+: frame tags. */
+  tags: SnapshotTag[];
+  /** Schema 5+: onion skin settings of the document. */
+  onion: OnionSkin;
   selection: Uint8Array | null;
   view: { zoom: number; panX: number; panY: number };
   activeLayer: number;
   activeFrame: number;
   /** Project-file status (schema 2+): when last saved to a file, and since when changed after. */
   fileStatus: FileStatus;
+}
+
+export interface SnapshotTag {
+  name: string;
+  from: number;
+  to: number;
+  /** Packed RGBA (opaque). */
+  color: number;
+  direction: TagDirection;
+  repeat: number;
 }
 
 export interface SnapshotLayer {
@@ -147,13 +176,23 @@ interface LayerJsonV4 {
   } & BlobRef;
 }
 
+interface TagJsonV5 {
+  name: string;
+  from: number;
+  to: number;
+  /** "rrggbb" */
+  color: string;
+  direction: TagDirection;
+  repeat: number;
+}
+
 /**
- * JSON part of schema v4. v3 = layers are only { name, visible, opacity } (all normal, top
+ * JSON part of schema v5 (= v4 + tags, onion, cel links). JSON part of schema v4. v3 = layers are only { name, visible, opacity } (all normal, top
  * level); v2 = v3 without palettes, activePalette, paletteLock (colorMode always 'rgba');
  * v1 = v2 without `fileStatus`.
  */
 interface ProjectJsonV4 {
-  schemaVersion: 4;
+  schemaVersion: 5;
   app: 'pixelpad';
   document: { id: string; name: string };
   sprite: {
@@ -173,8 +212,11 @@ interface ProjectJsonV4 {
       y: number;
       width: number;
       height: number;
-    } & BlobRef)[];
+      link?: number;
+    } & Partial<BlobRef>)[];
+    tags: TagJsonV5[];
   };
+  onion: OnionSkin;
   selection: BlobRef | null;
   view: { zoom: number; panX: number; panY: number };
   active: { layer: number; frame: number };
@@ -231,6 +273,39 @@ export const MIGRATIONS: Record<number, Migration> = {
       },
     };
   },
+  // 4 -> 5 (0.6.0): tags, onion skin, linked cels. Older projects have no tags and keep their
+  // frames (every saved project has at least one frame; a missing list becomes one 100 ms frame).
+  4: (j) => {
+    const sprite = (j.sprite && typeof j.sprite === 'object' ? j.sprite : {}) as Record<
+      string,
+      unknown
+    >;
+    const frames =
+      Array.isArray(sprite.frames) && sprite.frames.length > 0
+        ? sprite.frames
+        : [{ duration: 100 }];
+    return { ...j, sprite: { ...sprite, frames, tags: [] }, onion: defaultOnionSkin() };
+  },
+};
+
+/** "rrggbb" (lower case) of a packed opaque color. */
+const colorToHex6 = (c: number): string => colorToHex8(c).slice(0, 6);
+
+function hex6ToColor(s: unknown): number | null {
+  return typeof s === 'string' && /^[0-9a-fA-F]{6}$/.test(s) ? hex8ToColor(`${s}ff`) : null;
+}
+
+/** FNV-1a hash of bytes (finds identical cel images to store once). */
+function hashBytes(b: Uint8Array): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i]!, 0x01000193);
+  return h >>> 0;
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 };
 
 /** "rrggbbaa" (lower case) of a packed color. */
@@ -272,9 +347,20 @@ export async function encodeProject(
     offset += b.byteLength;
     return ref;
   };
+  // Identical images (e.g. duplicated frames) are stored once: later cels reuse the blob.
+  const byHash = new Map<number, { bytes: Uint8Array; ref: BlobRef }[]>();
+  const addImage = (b: Uint8Array): BlobRef => {
+    const h = hashBytes(b);
+    const list = byHash.get(h) ?? [];
+    for (const e of list) if (sameBytes(e.bytes, b)) return e.ref;
+    const ref = add(b);
+    list.push({ bytes: b, ref });
+    byHash.set(h, list);
+    return ref;
+  };
   const indexed = s.colorMode === 'indexed';
   const json: ProjectJsonV4 = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     app: 'pixelpad',
     document: { id: s.id, name: s.name },
     sprite: {
@@ -319,9 +405,20 @@ export async function encodeProject(
         y: c.y,
         width: c.width,
         height: c.height,
-        ...add(indexed ? indicesOf(c) : bytesOfPixels(c.pixels)),
+        ...(c.link !== undefined
+          ? { link: c.link }
+          : addImage(indexed ? indicesOf(c) : bytesOfPixels(c.pixels))),
+      })),
+      tags: s.tags.map((t) => ({
+        name: t.name,
+        from: t.from,
+        to: t.to,
+        color: colorToHex6(t.color),
+        direction: t.direction,
+        repeat: t.repeat,
       })),
     },
+    onion: { ...s.onion },
     selection: s.selection ? add(s.selection) : null,
     view: { ...s.view },
     active: { layer: s.activeLayer, frame: s.activeFrame },
@@ -523,11 +620,12 @@ export async function decodeProject(
   });
   if (!layersValid(layersFromSnapshot(layers))) fail('bad layer tree');
   const frames = sp.frames.map((f) => {
-    if (!f || !isInt(f.duration, 1, 65535)) fail('bad frame');
+    if (!f || !isInt(f.duration, 1, MAX_FRAME_MS)) fail('bad frame');
     return { duration: f.duration };
   });
   const seen = new Set<string>();
-  const cels = sp.cels.map((c) => {
+  const cels: ProjectSnapshot['cels'] = [];
+  sp.cels.forEach((c, index) => {
     if (!c || !isInt(c.layer, 0, layers.length - 1) || !isInt(c.frame, 0, frames.length - 1))
       fail('bad cel');
     if (
@@ -542,31 +640,53 @@ export async function decodeProject(
     const key = `${c.layer}:${c.frame}`;
     if (seen.has(key)) fail('duplicate cel');
     seen.add(key);
-    if (indexed) {
-      const indices = blob(c, c.width * c.height);
-      const colors = palettes[activePalette]!.colors;
-      const pixels = new Uint32Array(indices.length);
-      for (let i = 0; i < indices.length; i++) pixels[i] = colorOfIndex(colors, indices[i]!);
-      return {
-        layer: c.layer,
-        frame: c.frame,
-        x: c.x,
-        y: c.y,
-        width: c.width,
-        height: c.height,
-        pixels,
-        indices,
-      };
-    }
-    const bytes = blob(c, c.width * c.height * 4);
-    return {
+    const base = {
       layer: c.layer,
       frame: c.frame,
       x: c.x,
       y: c.y,
       width: c.width,
       height: c.height,
-      pixels: new Uint32Array(bytes.buffer),
+    };
+    if (c.link !== undefined) {
+      // Linked cel: shares an earlier cel's image (that one is never a link itself).
+      if (!isInt(c.link, 0, index - 1)) fail('bad cel link');
+      const t = cels[c.link]!;
+      if (t.link !== undefined || t.width !== c.width || t.height !== c.height)
+        fail('bad cel link');
+      cels.push({
+        ...base,
+        pixels: t.pixels,
+        ...(t.indices ? { indices: t.indices } : {}),
+        link: c.link,
+      });
+      return;
+    }
+    if (indexed) {
+      const indices = blob(c as BlobRef, c.width * c.height);
+      const colors = palettes[activePalette]!.colors;
+      const pixels = new Uint32Array(indices.length);
+      for (let i = 0; i < indices.length; i++) pixels[i] = colorOfIndex(colors, indices[i]!);
+      cels.push({ ...base, pixels, indices });
+      return;
+    }
+    const bytes = blob(c as BlobRef, c.width * c.height * 4);
+    cels.push({ ...base, pixels: new Uint32Array(bytes.buffer) });
+  });
+  if (!Array.isArray(sp.tags) || sp.tags.length > MAX_TAGS) fail('bad tags');
+  const tags: SnapshotTag[] = sp.tags.map((t) => {
+    if (!t || typeof t.name !== 'string' || !isInt(t.from, 0, frames.length - 1)) fail('bad tag');
+    if (!isInt(t.to, t.from, frames.length - 1)) fail('bad tag');
+    const color = hex6ToColor(t.color) ?? fail('bad tag color');
+    return {
+      name: cleanTagName(t.name),
+      from: t.from,
+      to: t.to,
+      color,
+      direction: (TAG_DIRECTIONS as readonly unknown[]).includes(t.direction)
+        ? t.direction
+        : 'forward',
+      repeat: isInt(t.repeat, 0, MAX_TAG_REPEAT) ? t.repeat : 0,
     };
   });
   const selection = j.selection ? blob(j.selection, sp.width * sp.height) : null;
@@ -592,6 +712,8 @@ export async function decodeProject(
     layers,
     frames,
     cels,
+    tags,
+    onion: sanitizeOnion(j.onion),
     selection,
     view,
     activeLayer: isInt(j.active?.layer, 0, layers.length - 1) ? j.active.layer : 0,

@@ -188,21 +188,34 @@ export async function convertColorMode(
     ) {
       pal.colors = [...pal.colors, 0];
     }
+    // Linked cels share one image: convert it once so they stay linked.
+    const done = new Map<PixelImage, PixelImage>();
     for (const [k, cel] of after.cels) {
-      const { width, height } = cel.image;
-      const r = await run({
-        pixels: cel.image.pixels,
-        width,
-        height,
-        colors: pal.colors.slice(),
-        method: dither,
-        mask: null,
-      });
-      after.cels.set(k, { ...cel, image: { width, height, pixels: r.pixels, indices: r.indices } });
+      let image = done.get(cel.image);
+      if (!image) {
+        const { width, height } = cel.image;
+        const r = await run({
+          pixels: cel.image.pixels,
+          width,
+          height,
+          colors: pal.colors.slice(),
+          method: dither,
+          mask: null,
+        });
+        image = { width, height, pixels: r.pixels, indices: r.indices };
+        done.set(cel.image, image);
+      }
+      after.cels.set(k, { ...cel, image });
     }
   } else {
+    const done = new Map<PixelImage, PixelImage>();
     for (const [k, cel] of after.cels) {
-      after.cels.set(k, { ...cel, image: convertImage(cel.image, to, [], 'none') });
+      let image = done.get(cel.image);
+      if (!image) {
+        image = convertImage(cel.image, to, [], 'none');
+        done.set(cel.image, image);
+      }
+      after.cels.set(k, { ...cel, image });
     }
   }
   if (doc.contentVersion !== version || doc.recorder.active) return false;
@@ -229,20 +242,26 @@ export async function remapSprite(
   const mask = doc.selection.mask;
   const targets = new Set(scopeImages(doc, scope));
   if (targets.size === 0) return false;
+  const done = new Map<PixelImage, PixelImage>();
   for (const [k, cel] of after.cels) {
     if (!targets.has(cel.image)) continue;
-    const { width, height } = cel.image;
-    // Cels are sprite-sized and at (0, 0).
-    const m = mask && mask.length === width * height ? mask : null;
-    const { pixels } = await run({
-      pixels: cel.image.pixels,
-      width,
-      height,
-      colors,
-      method: dither,
-      mask: m,
-    });
-    after.cels.set(k, { ...cel, image: { width, height, pixels } });
+    let image = done.get(cel.image);
+    if (!image) {
+      const { width, height } = cel.image;
+      // Cels are sprite-sized and at (0, 0).
+      const m = mask && mask.length === width * height ? mask : null;
+      const { pixels } = await run({
+        pixels: cel.image.pixels,
+        width,
+        height,
+        colors,
+        method: dither,
+        mask: m,
+      });
+      image = { width, height, pixels };
+      done.set(cel.image, image);
+    }
+    after.cels.set(k, { ...cel, image });
   }
   if (doc.contentVersion !== version || doc.recorder.active) return false;
   doc.execute(new SpriteColorCommand('Remap to palette', sp, before, after));
