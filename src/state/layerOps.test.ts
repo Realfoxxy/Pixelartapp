@@ -169,6 +169,26 @@ describe('layer operations', () => {
     expect(d.sprite.layers).toHaveLength(4);
   });
 
+  it('flatten with a selection flattens only the selected pixels and keeps every layer', () => {
+    const { d, top } = twoLayers();
+    const bottom = d.sprite.layers[0]!;
+    const n = d.sprite.layers.length;
+    const visible = [...compositeFrame(d.sprite, 0).pixels];
+    const before = { b: pixelsOf(d, bottom.id), t: pixelsOf(d, top.id) };
+    d.selection = rectSelection(4, 4, { x: 1, y: 1, w: 2, h: 2 });
+    expect(flattenLayers(d)).toBe(true);
+    expect(d.sprite.layers).toHaveLength(n);
+    const b = pixelsOf(d, bottom.id);
+    const t = pixelsOf(d, top.id);
+    for (let i = 0; i < 16; i++) {
+      const inside = d.selection.mask![i] === 1;
+      expect(b[i]).toBe(inside ? visible[i] : before.b[i]);
+      expect(t[i]).toBe(inside ? 0 : before.t[i]);
+    }
+    d.undo();
+    expect(pixelsOf(d, top.id)).toEqual(before.t);
+  });
+
   it('convert to background makes the layer opaque and puts it at the bottom', () => {
     const { d, top } = twoLayers();
     d.activeLayerId = top.id;

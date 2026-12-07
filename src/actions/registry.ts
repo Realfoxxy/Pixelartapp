@@ -19,7 +19,8 @@ import {
   setClipboard,
   type ClipData,
 } from '../state/clipboard';
-import { clearSelection } from '../state/editOps';
+import { clearSelection, cropToSelection, trimCanvas, turnCanvasOp } from '../state/editOps';
+import type { CanvasTurn } from '../core/canvasSize';
 import { clipFromPasteEvent, readSystemClipboard } from '../ui/systemClipboard';
 import { MAX_IMPORT_FILE_BYTES, MAX_SPRITE_SIZE } from '../core/limits';
 import { useAppUi } from '../ui/appUiStore';
@@ -97,6 +98,11 @@ import {
   TimerIcon,
   UnlinkIcon,
   ColorSelectIcon,
+  CropIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  Rotate180Icon,
+  TrimIcon,
   ClearIcon,
   CopyIcon,
   CutIcon,
@@ -216,6 +222,13 @@ export type ActionId =
   | 'transform.perspective'
   | 'transform.warp'
   | 'transform.bend'
+  | 'canvas.flipH'
+  | 'canvas.flipV'
+  | 'canvas.rotateCw'
+  | 'canvas.rotateCcw'
+  | 'canvas.rotate180'
+  | 'canvas.crop'
+  | 'canvas.trim'
   | 'edit.copy'
   | 'edit.cut'
   | 'edit.copyMerged'
@@ -477,6 +490,19 @@ function openTransform(): void {
   toastKey(block && block !== 'reference' ? `layer.block.${block}` : 'transform.nothing');
 }
 
+const canvasTurnDef = (
+  op: CanvasTurn,
+  label: StringKey,
+  icon: () => JSX.Element,
+): Omit<ActionDef, 'id'> => ({
+  group: 'edit',
+  label,
+  icon,
+  shortcuts: [],
+  enabled: idle,
+  run: () => turnCanvasOp(doc(), op),
+});
+
 /** Pastes clipboard data as a floating transform (move / scale it, then Apply). */
 function pasteAndTransform(c: ClipData): void {
   const d = doc();
@@ -651,6 +677,29 @@ const DEFS: Defs = {
   'transform.perspective': transformModeDef('perspective', PerspectiveIcon),
   'transform.warp': transformModeDef('warp', WarpIcon),
   'transform.bend': transformModeDef('bend', BendIcon),
+  'canvas.flipH': canvasTurnDef('flipH', 'canvas.flipH', FlipHIcon),
+  'canvas.flipV': canvasTurnDef('flipV', 'canvas.flipV', FlipVIcon),
+  'canvas.rotateCw': canvasTurnDef('cw', 'canvas.rotateCw', RotateCwIcon),
+  'canvas.rotateCcw': canvasTurnDef('ccw', 'canvas.rotateCcw', RotateCcwIcon),
+  'canvas.rotate180': canvasTurnDef('180', 'canvas.rotate180', Rotate180Icon),
+  'canvas.crop': {
+    group: 'edit',
+    label: 'canvas.crop',
+    icon: CropIcon,
+    shortcuts: [],
+    enabled: () => idle() && doc().selection.mask !== null,
+    run: () => cropToSelection(doc()),
+  },
+  'canvas.trim': {
+    group: 'edit',
+    label: 'canvas.trim',
+    icon: TrimIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: () => {
+      if (trimCanvas(doc()) !== 'done') toastKey('canvas.nothingToTrim');
+    },
+  },
   'edit.copy': {
     group: 'edit',
     label: 'edit.copy',

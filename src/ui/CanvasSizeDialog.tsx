@@ -1,3 +1,4 @@
+import { ActionButton } from './ActionButton';
 import { useState } from 'react';
 import { estimateResizedBytes, type Anchor } from '../core/canvasSize';
 import { MAX_SPRITE_SIZE, MEMORY_WARNING_BYTES, parseDimension } from '../core/limits';
@@ -115,6 +116,16 @@ export function CanvasSizeDialog({ onClose }: { onClose: () => void }) {
         </div>
         {!valid && <p className="hint error">{t('newSprite.invalid', { max: MAX_SPRITE_SIZE })}</p>}
         <p className="hint">{t('canvasSize.hint')}</p>
+        {/* Whole-canvas flips, turns, crop and trim (one undo step each); they close the dialog. */}
+        <div className="canvas-ops" onClick={(e) => e.target !== e.currentTarget && onClose()}>
+          <ActionButton id="canvas.flipH" />
+          <ActionButton id="canvas.flipV" />
+          <ActionButton id="canvas.rotateCcw" />
+          <ActionButton id="canvas.rotateCw" />
+          <ActionButton id="canvas.rotate180" />
+          <ActionButton id="canvas.crop" />
+          <ActionButton id="canvas.trim" />
+        </div>
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}

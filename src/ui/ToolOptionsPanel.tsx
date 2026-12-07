@@ -425,6 +425,7 @@ function useItems(): Item[] {
         <ActionButton id="edit.cut" />
         <ActionButton id="edit.paste" />
         <ActionButton id="edit.clear" />
+        <ActionButton id="canvas.crop" />
       </Group>,
     );
   }

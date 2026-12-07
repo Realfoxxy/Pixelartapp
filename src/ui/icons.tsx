@@ -749,3 +749,9 @@ export const BendIcon = () => (
     <path d="M3 9v7M21 9v7" />
   </Icon>
 );
+export const Rotate180Icon = () => (
+  <Icon>
+    <path d="M4 12a8 8 0 1 0 8-8M12 4l-3-3M12 4l-3 3" />
+    <path d="M10 15h4" />
+  </Icon>
+);

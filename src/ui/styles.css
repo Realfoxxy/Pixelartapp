@@ -296,6 +296,11 @@ select {
   image-rendering: pixelated;
   cursor: crosshair;
 }
+.canvas-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .named-save {
   display: flex;
   gap: 8px;

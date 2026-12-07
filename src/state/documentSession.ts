@@ -12,7 +12,7 @@ import {
   type LayerState,
 } from '../commands/layerCommand';
 import { findLayer, hasCels, isLockedDeep, isShown } from '../core/layers';
-import { resizeCanvas, type Anchor } from '../core/canvasSize';
+import { resizeCanvas, type Anchor, type CanvasState } from '../core/canvasSize';
 import type { PixelImage } from '../core/image';
 import type { Rect } from '../core/rect';
 import { noSelection, selectionFromMask, type Selection } from '../core/selection';
@@ -477,6 +477,20 @@ export class DocumentSession {
     const before = captureCanvas(this);
     const after = resizeCanvas(this.sprite, this.selection, width, height, anchor);
     this.execute(new CanvasSizeCommand('Canvas size', this, before, after));
+  }
+
+  /**
+   * A whole-canvas operation (flip, rotate, crop, trim) as one undo step: `make` builds the new
+   * canvas state from the current one. False if nothing would change or a stroke is active.
+   */
+  applyCanvas(label: string, make: () => CanvasState | null): boolean {
+    if (this.recorder.active) return false;
+    this.pendingEdit?.commit();
+    this.leaveQuickMask();
+    const after = make();
+    if (!after) return false;
+    this.execute(new CanvasSizeCommand(label, this, captureCanvas(this), after));
+    return true;
   }
 
   /** Undo while a shape is pending discards the shape (it was never an undo step). */

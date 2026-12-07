@@ -7,6 +7,8 @@ import { readMaskRect } from '../core/selection';
 import { getCel, type Layer } from '../core/sprite';
 import type { PixelImage } from '../core/image';
 import type { ColorScope } from '../tools/toolOptions';
+import { contentBounds, resizeCanvasBy, turnCanvas, type CanvasTurn } from '../core/canvasSize';
+import { isEmptyRect } from '../core/rect';
 import type { DocumentSession } from './documentSession';
 
 /** Editable cels (layer + image, linked images once) of an edit scope. */
@@ -87,4 +89,41 @@ export function clearSelection(
   if (cmds.length === 0) return false;
   d.pushApplied(new CompoundCommand(label, cmds));
   return true;
+}
+
+/** Flip / rotate the whole canvas (every layer, frame, the selection and saved selections). */
+export function turnCanvasOp(d: DocumentSession, op: CanvasTurn): boolean {
+  const labels: Record<CanvasTurn, string> = {
+    flipH: 'Flip canvas horizontal',
+    flipV: 'Flip canvas vertical',
+    cw: 'Rotate canvas 90° clockwise',
+    ccw: 'Rotate canvas 90° counter-clockwise',
+    '180': 'Rotate canvas 180°',
+  };
+  return d.applyCanvas(labels[op], () => turnCanvas(d.sprite, d.selection, op));
+}
+
+/** Crop the canvas to the selection bounds (one undo step). */
+export function cropToSelection(d: DocumentSession): boolean {
+  const b = d.selection.bounds;
+  if (!d.selection.mask) return false;
+  const { width, height } = d.sprite;
+  if (b.x === 0 && b.y === 0 && b.w === width && b.h === height) return false;
+  return d.applyCanvas('Crop to selection', () =>
+    resizeCanvasBy(d.sprite, d.selection, b.w, b.h, -b.x, -b.y),
+  );
+}
+
+/**
+ * Trim: crop the canvas to the pixels with any alpha in every cel (all layers and frames).
+ * 'empty' if there are none, 'same' if nothing would change.
+ */
+export function trimCanvas(d: DocumentSession): 'done' | 'empty' | 'same' {
+  const b = contentBounds(d.sprite);
+  if (isEmptyRect(b)) return 'empty';
+  const { width, height } = d.sprite;
+  if (b.x === 0 && b.y === 0 && b.w === width && b.h === height) return 'same';
+  return d.applyCanvas('Trim', () => resizeCanvasBy(d.sprite, d.selection, b.w, b.h, -b.x, -b.y))
+    ? 'done'
+    : 'same';
 }
