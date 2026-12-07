@@ -1876,6 +1876,151 @@ select {
   white-space: nowrap;
 }
 
+/* ---- Phase 5: Layers + Timeline (rows = layers, columns = frames). Theme tokens only; cel
+   thumbnails, tag colors and onion tints are drawn on canvas. */
+.panel-body:has(> .timeline-panel) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.timeline-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+}
+.layers-panel.bar.timeline-panel {
+  padding: 0;
+}
+.tl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.tl-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.tl-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tl-speed {
+  min-width: 64px;
+  padding: 0 6px;
+  font-size: 0.8rem;
+}
+.tl-speed svg {
+  display: none;
+}
+.btn[data-action='frame.play'].active > svg:first-child {
+  display: none;
+}
+.tl-pause {
+  display: inline-flex;
+}
+.timeline {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+.tl-headrow {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.tl-corner {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: var(--tl-left);
+  overflow: hidden;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.tl-corner .layer-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tl-corner .layer-props .layer-blend {
+  flex: 0 1 150px;
+}
+.tl-head,
+.tl-strip {
+  position: sticky;
+  left: var(--tl-left);
+  flex: none;
+  height: 100%;
+}
+.tl-head {
+  touch-action: none;
+  cursor: ew-resize;
+}
+.tl-head-canvas,
+.tl-cells-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.timeline .layer-list,
+.layers-panel.bar .timeline .layer-list {
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  border-right: 0;
+}
+.tl-row {
+  display: flex;
+  height: 48px;
+}
+.tl-row > .layer-row {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  width: var(--tl-left);
+  height: 46px;
+  margin: 1px 0;
+  overflow: hidden;
+}
+.tl-cells {
+  width: 100%;
+  height: 100%;
+  touch-action: pan-x pan-y;
+}
+
+.tag-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 /* ===== Classic theme (Settings → Theme): grey and beige, bevelled, no blue anywhere.
    UI chrome only. The canvas, checkerboard, pixel colours and colour swatches are drawn on
    <canvas> elements and are never themed. Every colour below is a token, checked for WCAG AA

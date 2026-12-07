@@ -94,16 +94,16 @@ export const PANELS: Readonly<Record<PanelId, PanelSpec>> = {
   layers: {
     id: 'layers',
     titleKey: 'panel.layers',
-    // Bottom: header row (with the layer toolbar) + at least three 48 px rows.
+    // Bottom: header row (playback, frames) + frame header + at least three 48 px rows.
     minW: 200,
     maxW: 420,
-    minH: 196,
+    minH: 236,
     maxH: 640,
     defaultW: 240,
     defaultH: 300,
     priority: 60,
     defaultZone: { landscape: 'bottom', portrait: 'bottom' },
-    defaultHShare: { landscape: 0.25, portrait: 0.35 },
+    defaultHShare: { landscape: 0.3, portrait: 0.35 },
   },
 };
 

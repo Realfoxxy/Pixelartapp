@@ -49,8 +49,8 @@ describe('default layouts', () => {
     expect(l.zones.top.panels).toEqual(['toolOptions']);
     expect(l.zones.top.size).toBe(TOP_BAR);
     expect(l.zones.bottom.panels).toEqual(['layers']);
-    expect(l.zones.bottom.size).toBe(200); // a quarter of the (default) 800 px screen
-    expect(defaultLayout('landscape', 1600).zones.bottom.size).toBe(400);
+    expect(l.zones.bottom.size).toBe(240); // 30 % of the (default) 800 px screen
+    expect(defaultLayout('landscape', 1600).zones.bottom.size).toBe(480);
     expect(l.collapsed).toEqual([]);
   });
   it('portrait: tools right, palette | layers at the bottom, color collapsed to its icon', () => {
@@ -269,7 +269,7 @@ describe('resolveLayout (space runs out)', () => {
     const r = resolveLayout(defaultLayout('landscape'), { w: 1280, h: 700 }, 400);
     expect(r.zones.left.size).toBe(PANELS.palette.defaultW);
     expect(r.zones.right.size).toBe(PANELS.tools.defaultW);
-    expect(r.zones.bottom.size).toBe(200);
+    expect(r.zones.bottom.size).toBe(240);
     expect(r.zones.top.size).toBe(TOP_BAR);
     expect(r.autoCollapsed).toEqual([]);
   });
