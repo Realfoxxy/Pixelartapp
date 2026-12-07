@@ -241,7 +241,8 @@ export class DocumentSession {
     };
     sp.cels.set(celKey(created.layerId, created.frame), created);
     this.createdCel ??= before;
-    for (const fn of this.structureListeners) fn();
+    // A layer change (views rebind the scene), not a structural one: that would cancel the
+    // stroke that is just starting on this cel.
     for (const fn of this.layersListeners) fn();
     return created;
   }
@@ -252,7 +253,6 @@ export class DocumentSession {
     if (!before) return;
     this.createdCel = null;
     applyLayers(this, before);
-    for (const fn of this.structureListeners) fn();
     for (const fn of this.layersListeners) fn();
   }
 

@@ -55,6 +55,19 @@ export interface TestHook {
   gpuPixels(): number[] | null;
   /** Composite passes the viewport has run (-1 = no viewport). */
   compositePasses(): number;
+  /** Timeline (Phase 5): frames, the shown frame, durations, tags, playback, onion skin. */
+  frameCount(): number;
+  activeFrame(): number;
+  durations(): number[];
+  tags(): { name: string; from: number; to: number; direction: string; repeat: number }[];
+  playing(): boolean;
+  onionEnabled(): boolean;
+  /** Pixels of the active layer's cel in `frame` ([] = empty cel). */
+  celPixels(frame: number): number[];
+  /** Frames (of the active layer) whose cel shares its image with frame `frame`'s cel. */
+  linkedFrames(frame: number): number[];
+  /** Layer names, bottom first, with their types. */
+  layerTypes(): string[];
   /**
    * Composites fixture scenes for every blend mode (opacities, semi-transparent backdrops,
    * groups, copy rule) on a separate GPU viewport and with the CPU compositor. Returns, per
@@ -199,6 +212,32 @@ export function installTestHook(): void {
       return b ? Array.from(new Uint32Array(b.buffer, b.byteOffset, b.length >> 2)) : null;
     },
     compositePasses: () => useEditor.getState().viewport?.compositePasses() ?? -1,
+    frameCount: () => s().sprite.frames.length,
+    activeFrame: () => s().activeFrame,
+    durations: () => s().sprite.frames.map((f) => f.duration),
+    tags: () =>
+      s().sprite.tags.map((t) => ({
+        name: t.name,
+        from: t.from,
+        to: t.to,
+        direction: t.direction,
+        repeat: t.repeat,
+      })),
+    playing: () => s().playing,
+    onionEnabled: () => s().onion.enabled,
+    celPixels: (frame) => {
+      const cel = getCel(s().sprite, s().activeLayerId, frame);
+      return cel ? Array.from(cel.image.pixels) : [];
+    },
+    linkedFrames: (frame) => {
+      const sp = s().sprite;
+      const c = getCel(sp, s().activeLayerId, frame);
+      if (!c) return [];
+      return sp.frames
+        .map((_, f) => f)
+        .filter((f) => getCel(sp, s().activeLayerId, f)?.image === c.image);
+    },
+    layerTypes: () => s().sprite.layers.map((l) => l.type),
     compareCompositors,
     layerNames: () => s().sprite.layers.map((l) => l.name),
     layers: () =>

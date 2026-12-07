@@ -119,6 +119,10 @@ test('20 layers at 512x512: GPU composite equals the export; pan/zoom stays fast
   }
   await page.locator('.layer-blend select').selectOption('multiply');
   // Pan/zoom: 30 zoom steps redraw without recompositing (cached composite).
+  // Let the composite of the last change (blend mode) happen first.
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
   const passes = await hook(page, (h) => h.compositePasses());
   expect(passes).toBeGreaterThan(0);
   const ms = await page.evaluate(async () => {

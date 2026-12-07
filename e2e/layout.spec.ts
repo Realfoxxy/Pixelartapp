@@ -131,7 +131,7 @@ test.describe('customizable layout', () => {
     await expect(page.getByRole('button', { name: 'Primary color' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Swap/ })).toBeVisible();
     await page.waitForFunction(() =>
-      (localStorage.getItem('pixelpad.settings') ?? '').includes('"collapsed":["color"]'),
+      (localStorage.getItem('pixelpad.settings') ?? '').includes('"collapsed":["preview","color"]'),
     );
     await page.reload();
     await page.waitForFunction(() => window.__pixelpad?.autosaveState() === 'on');
@@ -147,7 +147,7 @@ test.describe('customizable layout', () => {
     await editLayout(page).click();
 
     // Keyboard path of the "Move to…" menu (Layers may not dock in the top bar: not listed).
-    await page.getByRole('button', { name: 'Move Layers to…' }).focus();
+    await page.getByRole('button', { name: 'Move Layers & Timeline to…' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menu')).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Top bar' })).toHaveCount(0);
@@ -159,7 +159,7 @@ test.describe('customizable layout', () => {
     await page.setViewportSize(PORTRAIT);
     await expect.poll(() => zoneOf(page, 'layers')).toBe('bottom');
     await expectDrawingWorks(page, ts);
-    await page.getByRole('button', { name: 'Move Layers to…' }).click();
+    await page.getByRole('button', { name: 'Move Layers & Timeline to…' }).click();
     await page.getByRole('menuitem', { name: 'Float' }).click();
     expect(await zoneOf(page, 'layers')).toBe('float');
     await expectDrawingWorks(page, ts);

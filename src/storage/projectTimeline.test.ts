@@ -166,3 +166,19 @@ describe('project file schema 5: frames, linked and empty cels, tags, onion skin
     expect(doc.activeFrame).toBe(2);
   });
 });
+
+describe('worker transfer of a snapshot with linked cels', () => {
+  it('lists every buffer once (a duplicate makes postMessage throw)', async () => {
+    const { snapshotTransfer } = await import('./workerProjectStorage');
+    const doc = DocumentSession.create('t', 2, 2);
+    duplicateFrames(doc, true);
+    duplicateFrames(doc, true);
+    const snap = snapshotFromSession(doc);
+    expect(snap.cels).toHaveLength(3);
+    const buffers = snapshotTransfer(snap);
+    expect(buffers).toHaveLength(1);
+    // structuredClone with the transfer list is what postMessage does.
+    const copy = structuredClone(snap, { transfer: buffers });
+    expect(copy.cels[2]!.pixels).toBe(copy.cels[0]!.pixels);
+  });
+});

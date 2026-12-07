@@ -214,7 +214,8 @@ export function FrameHeader({
         if (s.moved || s.range) return;
         const f = frameAt(e);
         const now = e.timeStamp;
-        const double = now - s.lastTap < DOUBLE_TAP_MS && s.lastFrame === f;
+        const dt = now - s.lastTap;
+        const double = dt > 0 && dt < DOUBLE_TAP_MS && s.lastFrame === f;
         s.lastTap = now;
         s.lastFrame = f;
         if (doc.frameSelection) {
