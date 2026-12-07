@@ -61,12 +61,7 @@ function setSpan(mask: Uint8Array, width: number, height: number, y: number, a: 
 }
 
 /** Filled ellipse inscribed in `r` (the Ellipse tool's pixels), clipped to the canvas. */
-export function ellipseMask(
-  width: number,
-  height: number,
-  r: Rect,
-  out?: Uint8Array,
-): Uint8Array {
+export function ellipseMask(width: number, height: number, r: Rect, out?: Uint8Array): Uint8Array {
   const mask = target(width, height, out);
   if (r.w <= 0 || r.h <= 0) return mask;
   const minX = new Int32Array(r.h);

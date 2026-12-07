@@ -55,6 +55,10 @@ export const runSelectMask: SelectMaskRunner = (req: SelectMaskRequest) => {
   if (total <= WORKER_FILL_PIXELS || typeof Worker === 'undefined') return computeSelectMask(req);
   const images = req.images.map((p) => p.slice());
   return paintWorker
-    .call('selectMask', { ...req, images }, images.map((p) => p.buffer))
+    .call(
+      'selectMask',
+      { ...req, images },
+      images.map((p) => p.buffer),
+    )
     .catch(() => computeSelectMask(req));
 };
