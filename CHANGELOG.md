@@ -2,6 +2,54 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-07
+
+Phase 5: animation and timeline.
+
+### Added
+- Layers + Timeline panel (the Layers panel became it; bottom dock): rows = layers with the
+  layer controls in a fixed left column, columns = frames with each cel's thumbnail. Empty cels
+  are dots, linked cels are joined by a bar. Tap a cell to select that layer and frame;
+  long-press a cel and drag it to another cell to move or copy it (Ctrl/Alt on desktop).
+  The frame header shows frame numbers, durations (ms) and tags; swipe it with one finger to
+  scrub, long-press then drag (or Shift+click) to select a range, double-tap for the duration.
+  In portrait it stays next to the Palette and the frames scroll horizontally.
+- Frames: new (empty), duplicate, duplicate with linked cels, delete, move earlier/later,
+  per-frame duration and a duration for a range. Cels: link, unlink, clear (empty), move/copy by
+  drag. Every frame, cel and tag operation is one undo step; drawing on an empty cel creates it
+  in the same step.
+- Tags: named frame ranges with color, direction (forward, reverse, ping-pong, ping-pong
+  reverse) and repeat count, shown above the frame headers. Tag names are cleaned user text.
+- Playback: play/pause, first/previous/next/last frame, loop, speed 0.25x-4x; plays only the tag
+  around the current frame; requestAnimationFrame + performance.now with accumulated time
+  (exact durations, no drift); stops when you start drawing.
+- Onion skin: previous/next N frames, opacity falloff, red/blue tint, limit to the current tag
+  (drawn as separate GPU composites under the current frame).
+- Preview panel (layout system; starts as an icon in the bottom dock): the exported frame at an
+  integer zoom with playback controls.
+- Color operations (adjustments, Replace color, Remap) have four scopes: current cel, all frames
+  of this layer, all layers of this frame, everything. Nothing outside the selection changes.
+- Shortcuts: , / . previous/next frame, Home/End first/last, P play/pause, Alt+Shift+N new
+  frame, Alt+Shift+D duplicate frame, Alt+Delete delete frame, Alt+, / Alt+. move frame,
+  Alt+O onion skin, Alt+T new tag.
+
+### Fixed
+- A reference layer in the middle of the stack changed how the layers above it blended on
+  screen. The screen composite is now always exactly the export; reference layers are view-only
+  overlays (under the image at the bottom of the stack, over it otherwise).
+- Converting the color mode or remapping keeps linked cels linked.
+
+### Changed
+- Project file schema 5 (.pixelpad and autosave): frames with durations, tags, onion skin
+  settings, linked cels (stored once, reopened as shared images), empty cels not stored,
+  identical images stored once. 4 -> 5 migration; files from 0.2.x-0.5.x still open.
+- Settings schema 10: color-operation scope ("Current layer" became "Current cel", "All layers"
+  became "All layers of this frame").
+- Memory estimate counts each non-empty, non-linked image once (empty and linked cels are free).
+- Every cel's texture stays cached on the GPU across frames and is rebuilt after a WebGL
+  context loss.
+- The bottom dock starts at 30 % of the screen height (three layer rows under the frame header).
+
 ## [0.5.1] - 2026-12-04
 
 Step 0.5.1: usability pass (clipped bottom dock, per-tool options, new default layout).
