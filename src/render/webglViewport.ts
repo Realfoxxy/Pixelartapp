@@ -107,7 +107,9 @@ type ExtraUniforms = Record<
   | 'uHandleCount'
   | 'uGuides'
   | 'uGuideCount'
-  | 'uPx',
+  | 'uPx'
+  | 'uHandleSize'
+  | 'uAntPhase',
   WebGLUniformLocation | null
 >;
 
@@ -158,6 +160,8 @@ export class WebGLViewport {
 
   /** Device pixels per CSS pixel (overlay line widths, handle size). */
   px = 1;
+  /** Marching-ants dash offset in CSS px (the view advances it; 0 = still). */
+  antPhase = 0;
   /** Tool handles, guides and selection-drag rectangle; null = none. */
   overlay: ToolOverlay | null = null;
   /** Selection mask (sprite-sized, 0/1) shown as a dashed outline; null = no selection. */
@@ -437,6 +441,8 @@ export class WebGLViewport {
     gl.uniform1f(u.uScale, this.scale);
     gl.uniform2i(u.uSprite, this.spriteW, this.spriteH);
     gl.uniform1f(u.uPx, this.px);
+    gl.uniform1f(u.uHandleSize, o?.handleSize ?? 7);
+    gl.uniform1f(u.uAntPhase, this.antPhase * this.px);
     gl.uniform1i(u.uHasSel, hasSel ? 1 : 0);
     gl.uniform1i(u.uSel, 1);
     gl.activeTexture(gl.TEXTURE1);
@@ -544,6 +550,8 @@ export class WebGLViewport {
       uGuides: loc('uGuides'),
       uGuideCount: loc('uGuideCount'),
       uPx: loc('uPx'),
+      uHandleSize: loc('uHandleSize'),
+      uAntPhase: loc('uAntPhase'),
     };
   }
 

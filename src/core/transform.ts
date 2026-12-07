@@ -217,7 +217,7 @@ export function rotspriteUpscale(
   w: number,
   h: number,
 ): Int32Array {
-  let cur = new Int32Array(w * h);
+  let cur: Int32Array = new Int32Array(w * h);
   for (let i = 0; i < cur.length; i++) cur[i] = mask[i] ? i : OUTSIDE;
   // Outside-mask positions compare as a value no real color equals (colors are uint32).
   const colorOf = (pos: number) => (pos < 0 ? -1 : pixels[pos]!);

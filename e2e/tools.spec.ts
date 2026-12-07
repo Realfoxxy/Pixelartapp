@@ -111,6 +111,7 @@ test.describe('Phase 2 drawing tools (touch)', () => {
 
   test('zoom tool tap zooms in; tool options persist across reloads', async ({ page }) => {
     await openApp(page);
+    await tool(page, 'Hand (pan)');
     await tool(page, 'Zoom');
     const z = await hook(page, (h) => h.zoom());
     const ts = await Touchscreen.create(page);

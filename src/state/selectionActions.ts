@@ -1,4 +1,7 @@
+import { UndoHistory } from '../commands/history';
 import { flattenFrame } from '../core/flatten';
+import { createImage } from '../core/image';
+import { QUICK_MASK_COLOR } from '../tools/stroke';
 import { selectAll, selectionFromMask, noSelection } from '../core/selection';
 import {
   borderSelection,
@@ -80,4 +83,26 @@ export function modifySelection(
         ? 'Contract selection'
         : 'Border selection';
   d.setSelection(next, label);
+}
+
+/** Quick mask on: the selection becomes a red image that brushes paint (own undo history). */
+export function enterQuickMask(d: DocumentSession): void {
+  if (d.quickMask || d.recorder.active) return;
+  d.pendingEdit?.commit();
+  const { width, height } = d.sprite;
+  const image = createImage(width, height);
+  const m = d.selection.mask;
+  if (m) for (let i = 0; i < m.length; i++) if (m[i]) image.pixels[i] = QUICK_MASK_COLOR;
+  d.quickMask = { image, history: new UndoHistory() };
+  d.emitLayers();
+}
+
+/** Quick mask off: every painted pixel becomes the selection (one undo step). */
+export function exitQuickMask(d: DocumentSession): void {
+  d.leaveQuickMask();
+}
+
+export function toggleQuickMask(d: DocumentSession): void {
+  if (d.quickMask) exitQuickMask(d);
+  else enterQuickMask(d);
 }

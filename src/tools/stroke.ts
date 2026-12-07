@@ -44,6 +44,9 @@ export function shadeRampOf(session: DocumentSession, o: ToolOptions): readonly 
   return a > b ? out.reverse() : out;
 }
 
+/** Quick mask paint color (the overlay shows it half transparent). */
+export const QUICK_MASK_COLOR: Rgba = 0xff0000ff;
+
 export const optionsOf = (ctx: ToolContext): ToolOptions => ctx.options ?? DEFAULT_TOOL_OPTIONS;
 
 /**
@@ -63,22 +66,25 @@ export class Stroke {
   /** `erase`: writes transparent pixels with Simple ink (Eraser). */
   begin(ctx: ToolContext, erase = false, trackCounts = false): void {
     const session = ctx.session;
-    // Drawing on an empty cel creates it (same undo step as the stroke).
-    const image = session.ensureActiveCel().image;
+    // Drawing on an empty cel creates it (same undo step as the stroke). Quick mask: the mask.
+    const quick = session.quickMask !== null;
+    const image = session.drawTarget();
     const o = optionsOf(ctx);
     session.recorder.begin(image);
     // A background is opaque: erasing there paints the background (secondary) color.
-    const bg = session.activeLayer.type === 'background';
+    const bg = !quick && session.activeLayer.type === 'background';
     const eraseColor = bg
       ? session.constrainColor((ctx.backgroundColor ?? 0) | 0xff000000)
       : TRANSPARENT;
-    const color: Rgba = erase ? eraseColor : session.constrainColor(ctx.color);
+    let color: Rgba = erase ? eraseColor : session.constrainColor(ctx.color);
+    // Quick mask: any visible color adds to the selection (shown red), transparent removes.
+    if (quick) color = color >>> 24 === 0 ? TRANSPARENT : QUICK_MASK_COLOR;
     this.painter.begin(
       image,
       session.recorder.base,
-      ctx.mask,
+      quick ? null : ctx.mask,
       color,
-      erase ? 'simple' : o.ink,
+      erase || quick ? 'simple' : o.ink,
       shadeRampOf(session, o),
       ctx.variant === 'secondary' ? -1 : 1,
       trackCounts,

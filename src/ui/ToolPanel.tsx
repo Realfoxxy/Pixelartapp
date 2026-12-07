@@ -3,7 +3,10 @@ import { useEditor } from '../state/editorStore';
 import { isSelectTool, type ToolId } from '../tools/tool';
 import { ActionButton } from './ActionButton';
 
-/** Toolbar order (grouped: draw, shapes, fill, pick/navigate, select). */
+/**
+ * Toolbar order (grouped: draw, shapes, fill, pick, select/move, navigate). One button per
+ * family: Select opens its last method, Hand also stands for Zoom (both in their options bar).
+ */
 const TOOL_ACTIONS: { id: ToolId; action: ActionId }[] = [
   { id: 'pencil', action: 'tool.pencil' },
   { id: 'eraser', action: 'tool.eraser' },
@@ -17,8 +20,8 @@ const TOOL_ACTIONS: { id: ToolId; action: ActionId }[] = [
   { id: 'spray', action: 'tool.spray' },
   { id: 'eyedropper', action: 'tool.eyedropper' },
   { id: 'selectRect', action: 'tool.select' },
+  { id: 'move', action: 'tool.move' },
   { id: 'hand', action: 'tool.hand' },
-  { id: 'zoom', action: 'tool.zoom' },
 ];
 
 /** The tool buttons. Options of the current tool live in the Tool options panel. */
@@ -30,7 +33,13 @@ export function ToolPanel() {
         <ActionButton
           key={id}
           id={action}
-          active={id === 'selectRect' ? isSelectTool(tool) : tool === id}
+          active={
+            id === 'selectRect'
+              ? isSelectTool(tool)
+              : id === 'hand'
+                ? tool === 'hand' || tool === 'zoom'
+                : tool === id
+          }
         />
       ))}
     </div>

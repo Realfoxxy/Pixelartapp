@@ -131,6 +131,10 @@ export interface ToolOptionsSchema {
   zoom?: boolean;
   /** Select tool: mode toggles plus the method's own options. */
   select?: SelectMethod;
+  /** Move tool: selection / whole layer, scope, 1 px nudge buttons. */
+  move?: boolean;
+  /** Transform tool: modes, angle / skew inputs, flips, Apply / Cancel. */
+  transform?: boolean;
 }
 
 /** On-canvas helpers drawn by the renderer (sprite px; handles at pixel centres). */
@@ -141,6 +145,8 @@ export interface ToolOverlay {
   /** Up to MAX_GUIDES segments (x0, y0, x1, y1). */
   readonly guides: Float32Array;
   guideCount: number;
+  /** Half size of handle squares in CSS px (7 = curve points; bigger for touch transforms). */
+  handleSize: number;
   /** Dashed rectangle (selection preview); w = 0 = none. */
   readonly rect: Rect;
   /** Live selection shape (sprite-sized mask) shown instead of the selection; null = none. */
@@ -149,14 +155,15 @@ export interface ToolOverlay {
   selPreviewSerial: number;
 }
 
-export const MAX_HANDLES = 8;
-export const MAX_GUIDES = 4;
+export const MAX_HANDLES = 24;
+export const MAX_GUIDES = 48;
 
 export const createOverlay = (): ToolOverlay => ({
   handles: new Float32Array(MAX_HANDLES * 2),
   handleCount: 0,
   guides: new Float32Array(MAX_GUIDES * 4),
   guideCount: 0,
+  handleSize: 7,
   rect: { x: 0, y: 0, w: 0, h: 0 },
   selPreview: null,
   selPreviewSerial: 0,
@@ -167,6 +174,7 @@ export function clearOverlay(o: ToolOverlay): void {
   o.guideCount = 0;
   o.rect.w = o.rect.h = 0;
   o.selPreview = null;
+  o.handleSize = 7;
 }
 
 export function addHandle(o: ToolOverlay, x: number, y: number): void {

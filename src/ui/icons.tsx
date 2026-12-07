@@ -727,3 +727,25 @@ export const ArrowRightIcon = () => (
     <path d="M5 12h14M13 6l6 6-6 6" />
   </Icon>
 );
+export const SkewIcon = () => (
+  <Icon>
+    <path d="M8 5h12l-4 14H4z" />
+  </Icon>
+);
+export const PerspectiveIcon = () => (
+  <Icon>
+    <path d="M8 5h8l5 14H3z" />
+  </Icon>
+);
+export const WarpIcon = () => (
+  <Icon>
+    <path d="M4 5c5 2 11 -2 16 0v14c-5 -2 -11 2 -16 0z" />
+    <path d="M12 4v16M4 12c5 2 11 -2 16 0" strokeDasharray="2 2" />
+  </Icon>
+);
+export const BendIcon = () => (
+  <Icon>
+    <path d="M3 9c5 -6 13 -6 18 0M3 16c5 -6 13 -6 18 0" />
+    <path d="M3 9v7M21 9v7" />
+  </Icon>
+);

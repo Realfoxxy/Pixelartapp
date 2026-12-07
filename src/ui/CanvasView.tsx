@@ -38,7 +38,15 @@ import {
   type ViewControl,
 } from '../tools/tool';
 import { runFill, runSelectMask } from '../workers/paintClient';
+import { floatOverlays } from '../state/floating';
+
+/** Marching-ants step interval (ms): slow enough to cost almost nothing. */
+const ANT_STEP_MS = 160;
+
+/** Quick mask overlay opacity (0–255): the image stays visible under the red. */
+const QUICK_MASK_OPACITY = 120;
 import { showToast } from './toastStore';
+import { SelectionMiniBar } from './SelectionMiniBar';
 
 /** Duration of the highlight shown when hold-to-straighten snaps. */
 const SNAP_FLASH_MS = 350;
@@ -57,6 +65,7 @@ const EDITING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'polygon',
   'bucket',
   'spray',
+  'move',
 ]);
 
 /** Tools whose color counts as "used" (recent colors). */
@@ -92,7 +101,7 @@ export function CanvasView() {
     }
     const view = session.view;
     const sprite = session.sprite;
-    const tools = createTools();
+    const tools = createTools(() => session);
     const overlay = createOverlay();
     /** The tool holding an uncommitted shape (Curve, Polygon), if any. */
     const pendingTool = (): Tool | null => {
@@ -107,7 +116,7 @@ export function CanvasView() {
       // The composite is exactly the export; reference layers are view-only overlays. Onion
       // skin: neighbouring frames composited on their own, drawn faded under the current one.
       const frame = session.activeFrame;
-      const plan = compositePlan(sprite, frame);
+      const plan = compositePlan(sprite, frame, floatOverlays(session));
       const o = session.onion;
       const onion = session.playing
         ? []
@@ -119,14 +128,18 @@ export function CanvasView() {
       // Every cel image stays on the GPU (playback and frame switches never re-upload).
       const retain = new Set<PixelImage>();
       for (const c of sprite.cels.values()) retain.add(c.image);
-      renderer.setScene(
-        sprite.width,
-        sprite.height,
-        plan,
-        referenceOverlays(sprite),
-        onion,
-        retain,
-      );
+      // Quick mask: the painted mask as a half-transparent red overlay (drawn by the renderer).
+      const refs = referenceOverlays(sprite);
+      const q = session.quickMask;
+      if (q) {
+        refs.push({
+          ref: { image: q.image, x: 0, y: 0, scale: 1, smooth: false },
+          opacity: QUICK_MASK_OPACITY,
+          layerId: '',
+          below: false,
+        });
+      }
+      renderer.setScene(sprite.width, sprite.height, plan, refs, onion, retain);
     };
     bindLayers();
 
@@ -169,7 +182,7 @@ export function CanvasView() {
       clearOverlay(overlay);
       (activeTool ?? pendingTool())?.overlay?.(overlay);
       renderer.overlay = overlay;
-      const wantMask = overlay.selPreview ?? shownSelection.mask;
+      const wantMask = overlay.selPreview ?? (session.quickMask ? null : shownSelection.mask);
       const serial = overlay.selPreview ? overlay.selPreviewSerial : -1;
       if (wantMask !== shownMask || serial !== shownSerial) {
         shownMask = wantMask;
@@ -322,7 +335,7 @@ export function CanvasView() {
           brushSize: toolOptionsOf(st.tool).brushSize,
           brushShape: toolOptionsOf(st.tool).brushShape,
           options: toolOptionsOf(st.tool),
-          mask: session.selection.mask,
+          mask: session.quickMask ? null : session.selection.mask,
           lineFrom,
           onPickColor: variant === 'secondary' ? st.setSecondary : st.setPrimary,
           backgroundColor: st.secondary,
@@ -469,9 +482,26 @@ export function CanvasView() {
       bindLayers();
       requestDraw();
     });
+    // Marching ants: the outline's dashes advance a little ~6 times a second while a selection
+    // exists; paused while drawing, playing or when the page is hidden (battery).
+    let antTimer = 0;
+    const tickAnts = () => {
+      if (document.hidden || session.playing || activeTool) return;
+      renderer.antPhase = (renderer.antPhase + 1) % 8;
+      requestDraw();
+    };
+    const updateAnts = () => {
+      const want = shownSelection.mask !== null && !session.quickMask;
+      if (want && !antTimer) antTimer = window.setInterval(tickAnts, ANT_STEP_MS);
+      else if (!want && antTimer) {
+        window.clearInterval(antTimer);
+        antTimer = 0;
+      }
+    };
     // Selection changes (select tool, undo/redo, select all) update the outline.
     const offChange = session.onChange(() => {
       shownSelection = session.selection;
+      updateAnts();
       requestDraw(); // pending shapes committed or cancelled: handles change
     });
     const offPixels = session.onPixels((image, rect) => {
@@ -541,13 +571,19 @@ export function CanvasView() {
     const unsubTool = useEditor.subscribe((s, prev) => {
       // Switching tools commits a pending Curve / Polygon (like finishing it).
       if (s.tool !== prev.tool) pendingTool()?.commit?.();
+      // Leaving the Transform tool applies an open transform (never loses the work).
+      if (prev.tool === 'transform' && s.tool !== 'transform' && session.floating) {
+        session.pendingEdit?.commit();
+      }
       if (hoverVisible && s.tool !== prev.tool) updateCursor(hoverX, hoverY);
     });
     const unsubOptions = useSettings.subscribe((s, prev) => {
       if (hoverVisible && s.tools !== prev.tools) updateCursor(hoverX, hoverY);
     });
 
+    updateAnts();
     return () => {
+      if (antTimer) window.clearInterval(antTimer);
       stopTicks();
       activeTool?.cancel();
       // Leaving the document (tab switch, close) finishes a pending shape.
@@ -580,6 +616,7 @@ export function CanvasView() {
   return (
     <div className="canvas-wrap" ref={wrapRef}>
       <canvas ref={canvasRef} className="canvas" />
+      {!error && <SelectionMiniBar />}
       {error && <p className="canvas-error">{error}</p>}
     </div>
   );

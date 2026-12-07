@@ -62,7 +62,23 @@ export function referenceOverlays(sprite: Sprite): ReferenceOverlay[] {
   return out;
 }
 
-export function compositePlan(sprite: Sprite, frame: number): PlanItem[] {
+/** A floating image (move / transform / paste preview) shown on a layer above its cel. */
+export interface FloatOverlay {
+  image: PixelImage;
+  x: number;
+  y: number;
+}
+
+/**
+ * `floats` (layer id -> floating image) puts a live transform preview into the layer's own
+ * slot: the cel and the floating pixels composited together (normal, full opacity), then
+ * blended like the layer. That is exactly what applying the transform produces.
+ */
+export function compositePlan(
+  sprite: Sprite,
+  frame: number,
+  floats?: ReadonlyMap<string, FloatOverlay>,
+): PlanItem[] {
   // Children per parent, bottom first.
   const byParent = new Map<string | null, typeof sprite.layers>();
   for (const l of sprite.layers) {
@@ -87,6 +103,33 @@ export function compositePlan(sprite: Sprite, frame: number): PlanItem[] {
         out.push({ kind: 'group', items, opacity, mode, copy });
       } else {
         const cel = getCel(sprite, layer.id, frame);
+        const fl = floats?.get(layer.id);
+        if (fl) {
+          const items: PlanItem[] = [];
+          if (cel) {
+            items.push({
+              kind: 'image',
+              image: cel.image,
+              x: cel.x,
+              y: cel.y,
+              opacity: 255,
+              mode: 0,
+              copy: true,
+            });
+          }
+          items.push({
+            kind: 'image',
+            image: fl.image,
+            x: fl.x,
+            y: fl.y,
+            opacity: 255,
+            mode: 0,
+            copy: !cel,
+          });
+          out.push({ kind: 'group', items, opacity, mode, copy });
+          first = false;
+          continue;
+        }
         if (!cel) continue;
         out.push({ kind: 'image', image: cel.image, x: cel.x, y: cel.y, opacity, mode, copy });
       }

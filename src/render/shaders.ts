@@ -130,11 +130,13 @@ uniform ivec2 uSprite;
 uniform highp sampler2D uSel;
 uniform int uHasSel;
 uniform vec4 uSelRect;
-uniform vec2 uHandles[8];
+uniform vec2 uHandles[24];
 uniform int uHandleCount;
-uniform vec4 uGuides[4];
+uniform vec4 uGuides[48];
 uniform int uGuideCount;
 uniform float uPx;
+uniform float uHandleSize;
+uniform float uAntPhase;
 out vec4 outColor;
 
 // Selection mask value of sprite cell c (0 outside the sprite).
@@ -171,28 +173,29 @@ void main() {
   vec2 frag = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
   vec2 local = frag - uPan;
   // Tool handles (curve control points, polygon vertices): hollow squares, fixed screen size.
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 24; i++) {
     if (i >= uHandleCount) break;
     vec2 hc = uPan + (uHandles[i] + 0.5) * uScale;
     vec2 d = abs(frag - hc);
     float m = max(d.x, d.y);
-    float hs = 7.0 * uPx;
+    float hs = uHandleSize * uPx;
     if (m <= hs + uPx && m >= hs - 3.0 * uPx) {
       outColor = (m > hs || m < hs - 2.0 * uPx) ? vec4(0.0, 0.0, 0.0, 0.9) : vec4(1.0, 1.0, 1.0, 1.0);
       return;
     }
   }
   // Guides (curve handle lines).
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 48; i++) {
     if (i >= uGuideCount) break;
     vec2 a = uPan + (uGuides[i].xy + 0.5) * uScale;
     vec2 ab = uPan + (uGuides[i].zw + 0.5) * uScale - a;
     float t = clamp(dot(frag - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
     if (length(frag - (a + ab * t)) <= 0.75 * uPx) { outColor = vec4(0.25, 0.8, 1.0, 0.9); return; }
   }
-  // Selection outline and selection-drag rectangle: dashed black/white ("marching ants", static).
+  // Selection outline and selection-drag rectangle: dashed black/white "marching ants"; the
+  // dash pattern shifts with uAntPhase (device px), animated by the view at a low rate.
   if ((uHasSel == 1 && maskEdge(local, 0)) || (uSelRect.z > 0.0 && maskEdge(local, 1))) {
-    float k = mod(floor((frag.x + frag.y) / (4.0 * uPx)), 2.0);
+    float k = mod(floor((frag.x + frag.y + uAntPhase) / (4.0 * uPx)), 2.0);
     outColor = k < 1.0 ? vec4(0.0, 0.0, 0.0, 1.0) : vec4(1.0, 1.0, 1.0, 1.0);
     return;
   }

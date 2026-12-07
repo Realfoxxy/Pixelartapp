@@ -8,7 +8,20 @@ import { useActiveToolOptions } from '../state/toolState';
 import { createTools } from '../tools/index';
 import { SELECT_METHODS, type ToolId, type ToolOptionsSchema } from '../tools/tool';
 import { SELECT_MODES } from '../core/selectionOps';
-import { SPRAY_RADIUS_MAX, type ToolOptions } from '../tools/toolOptions';
+import {
+  COLOR_SCOPES,
+  SPRAY_RADIUS_MAX,
+  type ColorScope,
+  type ToolOptions,
+} from '../tools/toolOptions';
+import { refreshPreview } from '../state/floating';
+import {
+  patchAffine,
+  setBend,
+  setWarpGrid,
+  TRANSFORM_MODES,
+  transformState,
+} from '../state/transformOps';
 import type { PerToolOptions, SharedToolOptions } from '../tools/toolSettings';
 import { ActionButton } from './ActionButton';
 import {
@@ -35,6 +48,8 @@ const HINTS: Partial<Record<ToolId, StringKey>> = {
   curve: 'curve.hint',
   polygon: 'polygon.hint',
   zoom: 'zoom.hint',
+  move: 'move.hint',
+  transform: 'transform.hint',
   selectRect: 'select.hint.rect',
   selectEllipse: 'select.hint.rect',
   selectLasso: 'select.hint.lasso',
@@ -42,6 +57,30 @@ const HINTS: Partial<Record<ToolId, StringKey>> = {
   selectWand: 'select.hint.wand',
   selectColor: 'select.hint.color',
 };
+
+const ROTATE_PRESETS = [0, 15, 30, 45, 60, 90, 120, 135, 180, 270] as const;
+const SKEW_PRESETS = [-45, -30, -15, 0, 15, 30, 45] as const;
+const BEND_PRESETS = [-100, -50, -25, 0, 25, 50, 100] as const;
+
+/** Edit scope: which cels Move / Transform / Clear change. */
+function ScopePicker({
+  value,
+  onChange,
+}: {
+  value: ColorScope;
+  onChange: (v: ColorScope) => void;
+}) {
+  const t = useT();
+  return (
+    <Group label={t('scope.title')}>
+      <Segmented
+        value={value}
+        items={COLOR_SCOPES.map((v) => ({ value: v, label: t(`scope.${v}`) }))}
+        onChange={onChange}
+      />
+    </Group>
+  );
+}
 
 const SIZE_PRESETS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32, 48, 64] as const;
 const ANGLE_PRESETS = [0, 15, 30, 45, 60, 75, 90, 120, 135, 150] as const;
@@ -115,7 +154,7 @@ function useItems(): Item[] {
       </Group>,
     );
   }
-  if (session.pendingEdit !== null) {
+  if (session.pendingEdit !== null && !schema.transform) {
     add(
       'pending',
       <Group>
@@ -309,6 +348,15 @@ function useItems(): Item[] {
       </Group>,
     );
   }
+  if (tool === 'hand' || tool === 'zoom') {
+    add(
+      'navTools',
+      <Group>
+        <ActionButton id="tool.hand" active={tool === 'hand'} />
+        <ActionButton id="tool.zoom" active={tool === 'zoom'} />
+      </Group>,
+    );
+  }
   if (schema.zoom) {
     add(
       'zoomOut',
@@ -366,6 +414,169 @@ function useItems(): Item[] {
         <ActionButton id="select.invert" />
         <ActionButton id="select.layerContent" />
       </Group>,
+    );
+  }
+  if (schema.move) {
+    add(
+      'nudge',
+      <Group>
+        <ActionButton id="edit.nudgeLeft" />
+        <ActionButton id="edit.nudgeUp" />
+        <ActionButton id="edit.nudgeDown" />
+        <ActionButton id="edit.nudgeRight" />
+      </Group>,
+    );
+    add(
+      'moveWhat',
+      <Segmented
+        value={o.moveLayer}
+        items={[
+          { value: false, label: t('move.selection') },
+          { value: true, label: t('move.layer') },
+        ]}
+        onChange={(v) => set({ moveLayer: v })}
+      />,
+    );
+  }
+  if (schema.move || schema.select) {
+    add('scope', <ScopePicker value={o.editScope} onChange={(v) => set({ editScope: v })} />);
+  }
+  if (schema.transform) {
+    const fl = session.floating;
+    const st = fl ? transformState(fl) : null;
+    const aff = fl && fl.params.kind === 'affine' ? fl.params : null;
+    const refresh = () => refreshPreview(session);
+    add(
+      'tfApply',
+      <Group>
+        <ActionButton id="transform.apply" className="btn primary big">
+          <span>{t('transform.apply')}</span>
+        </ActionButton>
+        <ActionButton id="transform.cancel" className="btn big">
+          <span>{t('transform.cancel')}</span>
+        </ActionButton>
+      </Group>,
+    );
+    add(
+      'tfMode',
+      <Group label={t('transform.title')}>
+        {TRANSFORM_MODES.map((m) => (
+          <ActionButton key={m} id={`transform.${m}`} active={st?.mode === m} />
+        ))}
+      </Group>,
+    );
+    if (fl && aff && st?.mode === 'scale') {
+      add(
+        'tfAngle',
+        <NumberPicker
+          name="angle"
+          label={t('transform.angle')}
+          unit="°"
+          value={Math.round(aff.angle)}
+          min={-360}
+          max={360}
+          presets={ROTATE_PRESETS}
+          onChange={(v) => {
+            patchAffine(fl, { angle: ((v % 360) + 360) % 360 });
+            refresh();
+          }}
+        />,
+      );
+    }
+    if (fl && aff && st?.mode === 'skew') {
+      for (const axis of ['skewX', 'skewY'] as const) {
+        add(
+          axis,
+          <NumberPicker
+            name={axis}
+            label={t(axis === 'skewX' ? 'transform.skewX' : 'transform.skewY')}
+            unit="°"
+            value={Math.round(aff[axis])}
+            min={-80}
+            max={80}
+            presets={SKEW_PRESETS}
+            onChange={(v) => {
+              patchAffine(fl, { [axis]: v });
+              refresh();
+            }}
+          />,
+        );
+      }
+    }
+    if (fl && st?.mode === 'bend') {
+      add(
+        'bend',
+        <NumberPicker
+          name="bend"
+          label={t('transform.bendAmount')}
+          unit="%"
+          value={st.bend}
+          min={-100}
+          max={100}
+          presets={BEND_PRESETS}
+          onChange={(v) => {
+            setBend(fl, v);
+            refresh();
+          }}
+        />,
+      );
+    }
+    if (fl && st?.mode === 'warp') {
+      add(
+        'grid',
+        <Group label={t('transform.grid')}>
+          <Segmented
+            value={st.grid}
+            items={[
+              { value: 3, label: '3×3' },
+              { value: 4, label: '4×4' },
+            ]}
+            onChange={(v) => {
+              setWarpGrid(fl, v);
+              set({ warpGrid: v });
+              refresh();
+            }}
+          />
+        </Group>,
+      );
+    }
+    add(
+      'tfFlip',
+      <Group>
+        <ActionButton id="edit.flipH" />
+        <ActionButton id="edit.flipV" />
+      </Group>,
+    );
+    add(
+      'rotAlgo',
+      <Segmented
+        value={o.rotateAlgo}
+        items={[
+          { value: 'rotsprite', label: t('transform.rotsprite') },
+          { value: 'nearest', label: t('transform.nearest') },
+        ]}
+        onChange={(v) => {
+          set({ rotateAlgo: v });
+          if (fl) {
+            fl.algo = v;
+            refresh();
+          }
+        }}
+      />,
+    );
+    add(
+      'cleanup',
+      <Toggle
+        on={o.transformCleanup}
+        label={t('transform.cleanup')}
+        onChange={(v) => {
+          set({ transformCleanup: v });
+          if (fl) {
+            fl.cleanup = v;
+            refresh();
+          }
+        }}
+      />,
     );
   }
   if (schema.pixelPerfect && o.pixelPerfect) {
