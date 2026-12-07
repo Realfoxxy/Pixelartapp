@@ -418,6 +418,15 @@ function useItems(): Item[] {
         <ActionButton id="select.named" />
       </Group>,
     );
+    add(
+      'clipboard',
+      <Group>
+        <ActionButton id="edit.copy" />
+        <ActionButton id="edit.cut" />
+        <ActionButton id="edit.paste" />
+        <ActionButton id="edit.clear" />
+      </Group>,
+    );
   }
   if (schema.move) {
     add(

@@ -10,6 +10,18 @@ import * as sel from '../state/selectionActions';
 import { applyFloating, liftSelection, refreshPreview, startTransform } from '../state/floating';
 import { flipFloating, setTransformMode, type TransformMode } from '../state/transformOps';
 import { nudge } from '../tools/moveTool';
+import {
+  clipboardData,
+  copyMerged,
+  copySelection,
+  pasteAsNewLayer,
+  pasteClip,
+  setClipboard,
+  type ClipData,
+} from '../state/clipboard';
+import { clearSelection } from '../state/editOps';
+import { clipFromPasteEvent, readSystemClipboard } from '../ui/systemClipboard';
+import { MAX_IMPORT_FILE_BYTES, MAX_SPRITE_SIZE } from '../core/limits';
 import { useAppUi } from '../ui/appUiStore';
 import { dialogStack } from '../ui/dialogStack';
 import {
@@ -85,6 +97,10 @@ import {
   TimerIcon,
   UnlinkIcon,
   ColorSelectIcon,
+  ClearIcon,
+  CopyIcon,
+  CutIcon,
+  PasteIcon,
   BookmarkIcon,
   ModifySelectionIcon,
   ArrowLeftIcon,
@@ -200,6 +216,13 @@ export type ActionId =
   | 'transform.perspective'
   | 'transform.warp'
   | 'transform.bend'
+  | 'edit.copy'
+  | 'edit.cut'
+  | 'edit.copyMerged'
+  | 'edit.paste'
+  | 'edit.pasteNewLayer'
+  | 'edit.pasteSystem'
+  | 'edit.clear'
   | 'edit.flipH'
   | 'edit.flipV'
   | 'edit.nudgeLeft'
@@ -454,6 +477,44 @@ function openTransform(): void {
   toastKey(block && block !== 'reference' ? `layer.block.${block}` : 'transform.nothing');
 }
 
+/** Pastes clipboard data as a floating transform (move / scale it, then Apply). */
+function pasteAndTransform(c: ClipData): void {
+  const d = doc();
+  if (d.recorder.active) return;
+  d.pendingEdit?.commit();
+  if (!pasteClip(d, c)) return;
+  openTransform();
+}
+
+/** Paste from the system clipboard (a PNG), on a user gesture only. */
+async function pasteFromSystem(): Promise<void> {
+  const res = await readSystemClipboard();
+  if (typeof res === 'string') {
+    const lang = useSettings.getState().uiLanguage;
+    showToast(
+      translate(lang, `clipboard.${res}`, {
+        max: MAX_SPRITE_SIZE,
+        mb: MAX_IMPORT_FILE_BYTES / (1024 * 1024),
+      }),
+    );
+    return;
+  }
+  setClipboard(res);
+  pasteAndTransform(res);
+}
+
+/** Paste event (browser Edit > Paste, or a key the browser did not give us): PNG images only. */
+export async function handlePasteEvent(e: ClipboardEvent): Promise<void> {
+  const res = await clipFromPasteEvent(e);
+  if (res === null) return;
+  if (typeof res === 'string') {
+    toastKey(`clipboard.${res}`);
+    return;
+  }
+  setClipboard(res);
+  pasteAndTransform(res);
+}
+
 /** Flip of the selected pixels: inside an open transform, or lifted and applied at once. */
 function flipSelection(axis: 'h' | 'v'): void {
   const d = doc();
@@ -590,6 +651,73 @@ const DEFS: Defs = {
   'transform.perspective': transformModeDef('perspective', PerspectiveIcon),
   'transform.warp': transformModeDef('warp', WarpIcon),
   'transform.bend': transformModeDef('bend', BendIcon),
+  'edit.copy': {
+    group: 'edit',
+    label: 'edit.copy',
+    icon: CopyIcon,
+    shortcuts: [k('c', { mod: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => copySelection(doc()),
+  },
+  'edit.cut': {
+    group: 'edit',
+    label: 'edit.cut',
+    icon: CutIcon,
+    shortcuts: [k('x', { mod: true })],
+    enabled: () => pixelLayerEditable() && doc().selection.mask !== null,
+    run: () => {
+      if (copySelection(doc())) clearSelection(doc(), 'cel', ed().secondary, 'Cut');
+    },
+  },
+  'edit.copyMerged': {
+    group: 'edit',
+    label: 'edit.copyMerged',
+    icon: CopyIcon,
+    shortcuts: [k('c', { mod: true, shift: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => copyMerged(doc()),
+  },
+  'edit.paste': {
+    group: 'edit',
+    label: 'edit.paste',
+    icon: PasteIcon,
+    shortcuts: [k('v', { mod: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => {
+      const c = clipboardData();
+      if (c) pasteAndTransform(c);
+      else void pasteFromSystem();
+    },
+  },
+  'edit.pasteNewLayer': {
+    group: 'edit',
+    label: 'edit.pasteNewLayer',
+    icon: PasteIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: () => {
+      const c = clipboardData();
+      if (!c) toastKey('clipboard.empty');
+      else if (!pasteAsNewLayer(doc(), c)) layerOp(() => false)();
+      else warnIfLargeMemory(doc());
+    },
+  },
+  'edit.pasteSystem': {
+    group: 'edit',
+    label: 'edit.pasteSystem',
+    icon: PasteIcon,
+    shortcuts: [k('v', { mod: true, shift: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => void pasteFromSystem(),
+  },
+  'edit.clear': {
+    group: 'edit',
+    label: 'edit.clear',
+    icon: ClearIcon,
+    shortcuts: [c('Delete'), c('Backspace')],
+    enabled: () => !doc().recorder.active && doc().selection.mask !== null,
+    run: () => clearSelection(doc(), toolOptionsOf().editScope, ed().secondary),
+  },
   'edit.flipH': {
     group: 'edit',
     label: 'edit.flipH',
