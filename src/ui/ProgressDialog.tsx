@@ -14,7 +14,8 @@ export function ProgressDialog({ label, value }: { label: string; value: number 
         <p className="dialog-text" aria-live="polite">
           {label}
         </p>
-        <progress className="progress" max={1} value={value} />
+        {/* NaN = unknown length: an indeterminate bar. */}
+        <progress className="progress" max={1} value={Number.isFinite(value) ? value : undefined} />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { domFocusKind, KeyboardController } from '../actions/keyboard';
-import { ACTIONS, isActionEnabled } from '../actions/registry';
+import { ACTIONS, handlePasteEvent, isActionEnabled } from '../actions/registry';
 import { useEditor } from '../state/editorStore';
 import { dialogStack } from './dialogStack';
 
@@ -25,6 +25,13 @@ export function useShortcuts(): void {
     const onDown = (e: KeyboardEvent) => void kb.keydown(e);
     const onUp = (e: KeyboardEvent) => kb.keyup(e);
     const onBlur = () => kb.blur();
+    // A paste the keyboard handler did not take (browser menu): PNG images only, never in a
+    // text field or dialog.
+    const onPaste = (e: ClipboardEvent) => {
+      if (dialogStack.open || domFocusKind(document.activeElement) === 'text') return;
+      void handlePasteEvent(e);
+    };
+    window.addEventListener('paste', onPaste);
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', onBlur); // e.g. Alt+Tab: the keyup goes to another window
@@ -33,6 +40,7 @@ export function useShortcuts(): void {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('paste', onPaste);
     };
   }, []);
 }

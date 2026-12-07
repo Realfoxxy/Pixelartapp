@@ -19,6 +19,7 @@ import {
   findLayer,
   hasCels,
   isLockedDeep,
+  isShown as isShownDeep,
   layerIndex,
   moveLayerTo,
   subtreeStart,
@@ -371,6 +372,7 @@ export function flattenLayers(doc: DocumentSession): boolean {
   lastError = null;
   const sp = doc.sprite;
   if (!sp.layers.some((l) => l.type !== 'reference')) return false;
+  if (doc.selection.mask) return flattenSelection(doc, doc.selection.mask);
   return doc.layerEdit(
     'Flatten',
     () => {
@@ -402,6 +404,54 @@ export function flattenLayers(doc: DocumentSession): boolean {
       const refs = sp.layers.filter((l) => l.type === 'reference');
       sp.layers = [flat, ...refs];
       doc.activeLayerId = flat.id;
+    },
+    needsPalettes(doc),
+  );
+}
+
+/**
+ * Flatten with a selection (SELECTION MASK RULE): only the selected pixels are flattened. In
+ * every frame, the visible image inside the selection goes into the lowest visible pixel layer
+ * and is cleared from every other visible pixel layer; outside the selection nothing changes
+ * and every layer stays. Hidden and reference layers are left alone. One undo step. Cels are
+ * replaced by new images (a linked cel that changes becomes its own image).
+ */
+function flattenSelection(doc: DocumentSession, mask: Uint8Array): boolean {
+  const sp = doc.sprite;
+  const visible = sp.layers.filter((l) => hasCels(l) && isShownDeep(sp.layers, l));
+  const target = visible[0];
+  if (!target) return false;
+  return doc.layerEdit(
+    'Flatten',
+    () => {
+      const ix = indexedInfo(doc);
+      if (ix === null) {
+        lastError = 'noTransparentIndex';
+        return false;
+      }
+      for (let f = 0; f < sp.frames.length; f++) {
+        const flat = compositeFrame(sp, f);
+        for (const l of visible) {
+          const cel = getCel(sp, l.id, f);
+          if (l !== target && !cel) continue;
+          let image: PixelImage;
+          if (l === target) {
+            image = cel ? cloneImage(cel.image) : blankImage(sp.width, sp.height, ix ?? undefined);
+            for (let i = 0; i < mask.length; i++) if (mask[i]) image.pixels[i] = flat.pixels[i]!;
+            if (l.type === 'background') {
+              for (let i = 0; i < mask.length; i++) {
+                if (mask[i]) image.pixels[i] = (image.pixels[i]! | 0xff000000) >>> 0;
+              }
+            }
+            if (image.indices && ix) {
+              conformIndexed(image, doc.selection.bounds, ix.colors, doc.nearest);
+            }
+          } else {
+            image = clearMasked(cel!.image, mask, ix ?? undefined);
+          }
+          sp.cels.set(celKey(l.id, f), { layerId: l.id, frame: f, x: 0, y: 0, image });
+        }
+      }
     },
     needsPalettes(doc),
   );

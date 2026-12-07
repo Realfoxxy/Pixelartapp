@@ -1,6 +1,8 @@
 import { MAX_BRUSH_SIZE } from '../core/brush';
 import { INK_MODES, MAX_RAMP, type InkMode } from '../core/ink';
 import type { Rgba } from '../core/color';
+import { SELECT_MODES, type SelectMode } from '../core/selectionOps';
+import { SELECT_METHODS, type SelectMethod } from './tool';
 
 /** Tools that can use pixel-perfect mode. */
 export const PIXEL_PERFECT_TOOLS = ['pencil', 'eraser', 'line', 'curve'] as const;
@@ -20,6 +22,12 @@ export function sanitizeColorScope(v: unknown, def: ColorScope = 'cel'): ColorSc
   if (v === 'layer') return 'cel';
   return (COLOR_SCOPES as readonly unknown[]).includes(v) ? (v as ColorScope) : def;
 }
+
+/** Select tool: which pixels the magic wand / select by color looks at. */
+export const SELECT_SAMPLES = ['layer', 'merged', 'frames'] as const;
+export type SelectSample = (typeof SELECT_SAMPLES)[number];
+export const ROTATE_ALGOS = ['rotsprite', 'nearest'] as const;
+export type RotateAlgo = (typeof ROTATE_ALGOS)[number];
 
 /** Options of every tool (persisted in settings, validated on load). */
 export const EYEDROPPER_SAMPLES = ['layer', 'merged', 'reference'] as const;
@@ -64,6 +72,26 @@ export interface ToolOptions {
   shadeUsePalette: boolean;
   shadePaletteFrom: number;
   shadePaletteTo: number;
+  /** Select tool: the method the tools-column button opens (last used). */
+  selectMethod: SelectMethod;
+  /** Select tool: how a new shape combines with the selection (shared by all methods). */
+  selectMode: SelectMode;
+  /** Magic wand / select by color: 0–255 per channel (0 = that exact color). */
+  selectTolerance: number;
+  /** Magic wand: connected area only (false = every matching pixel). */
+  selectContiguous: boolean;
+  /** Magic wand / select by color: current layer, all layers (merged) or all frames. */
+  selectSample: SelectSample;
+  /** Move / Transform / Clear: what they change (current cel, frames, layers, everything). */
+  editScope: ColorScope;
+  /** Move tool: drag the whole layer instead of the selected pixels. */
+  moveLayer: boolean;
+  /** Transform: rotation resampling. */
+  rotateAlgo: RotateAlgo;
+  /** Transform: remove stray single pixels and doubled lines after a deformation. */
+  transformCleanup: boolean;
+  /** Transform warp: control grid size (3x3 or 4x4 points). */
+  warpGrid: 3 | 4;
 }
 
 export const defaultToolOptions = (): ToolOptions => ({
@@ -89,6 +117,16 @@ export const defaultToolOptions = (): ToolOptions => ({
   shadeUsePalette: false,
   shadePaletteFrom: 0,
   shadePaletteTo: 7,
+  selectMethod: 'rect',
+  selectMode: 'replace',
+  selectTolerance: 0,
+  selectContiguous: true,
+  selectSample: 'layer',
+  editScope: 'cel',
+  moveLayer: false,
+  rotateAlgo: 'rotsprite',
+  transformCleanup: false,
+  warpGrid: 3,
 });
 
 export const DEFAULT_TOOL_OPTIONS: Readonly<ToolOptions> = defaultToolOptions();
@@ -142,5 +180,15 @@ export function sanitizeToolOptions(raw: unknown): ToolOptions {
     shadeUsePalette: bool(o.shadeUsePalette, d.shadeUsePalette),
     shadePaletteFrom: int(o.shadePaletteFrom, 0, 255, d.shadePaletteFrom),
     shadePaletteTo: int(o.shadePaletteTo, 0, 255, d.shadePaletteTo),
+    selectMethod: oneOf(o.selectMethod, SELECT_METHODS, d.selectMethod),
+    selectMode: oneOf(o.selectMode, SELECT_MODES, d.selectMode),
+    selectTolerance: int(o.selectTolerance, 0, 255, d.selectTolerance),
+    selectContiguous: bool(o.selectContiguous, d.selectContiguous),
+    selectSample: oneOf(o.selectSample, SELECT_SAMPLES, d.selectSample),
+    editScope: sanitizeColorScope(o.editScope, d.editScope),
+    moveLayer: bool(o.moveLayer, d.moveLayer),
+    rotateAlgo: oneOf(o.rotateAlgo, ROTATE_ALGOS, d.rotateAlgo),
+    transformCleanup: bool(o.transformCleanup, d.transformCleanup),
+    warpGrid: oneOf(o.warpGrid, [3, 4] as const, d.warpGrid),
   };
 }

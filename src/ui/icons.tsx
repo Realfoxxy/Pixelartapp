@@ -558,3 +558,222 @@ export const MoveRightIcon = () => (
     <path d="M13 6l6 6-6 6M19 12H5" />
   </Icon>
 );
+
+// Phase 6: selection methods, modes, move/transform, clipboard, canvas.
+export const SelectEllipseIcon = () => (
+  <Icon>
+    <ellipse cx="12" cy="12" rx="9" ry="7" strokeDasharray="3 3" />
+  </Icon>
+);
+export const LassoIcon = () => (
+  <Icon>
+    <path d="M6 15c-3-3-1-9 6-9s9 4 7 7-7 3-10 2" strokeDasharray="3 2" />
+    <path d="M6 15c-1 2 0 4 2 5" />
+  </Icon>
+);
+export const PolygonSelectIcon = () => (
+  <Icon>
+    <path d="M4 18L7 5l13 4-4 10z" strokeDasharray="3 2" />
+  </Icon>
+);
+export const WandIcon = () => (
+  <Icon>
+    <path d="M4 20L15 9" />
+    <path d="M17 3v3M17 12v-0M14 6h-0M21 6h-2M19.5 3.5l-1 1M14.5 3.5l1 1" />
+    <path d="M15 9l2-2" strokeWidth="3" />
+  </Icon>
+);
+export const ColorSelectIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="7" height="7" fill="currentColor" fillOpacity="0.5" />
+    <rect x="14" y="14" width="7" height="7" fill="currentColor" fillOpacity="0.5" />
+    <rect x="14" y="3" width="7" height="7" />
+    <rect x="3" y="14" width="7" height="7" />
+  </Icon>
+);
+export const ModeReplaceIcon = () => (
+  <Icon>
+    <rect x="5" y="5" width="14" height="14" fill="currentColor" fillOpacity="0.35" />
+  </Icon>
+);
+export const ModeAddIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="11" height="11" fill="currentColor" fillOpacity="0.35" />
+    <rect x="10" y="10" width="11" height="11" fill="currentColor" fillOpacity="0.35" />
+  </Icon>
+);
+export const ModeSubtractIcon = () => (
+  <Icon>
+    <path d="M3 3h11v7h-4v4H3z" fill="currentColor" fillOpacity="0.35" />
+    <rect x="10" y="10" width="11" height="11" strokeDasharray="2 2" />
+  </Icon>
+);
+export const ModeIntersectIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="11" height="11" strokeDasharray="2 2" />
+    <rect x="10" y="10" width="11" height="11" strokeDasharray="2 2" />
+    <rect x="10" y="10" width="4" height="4" fill="currentColor" />
+  </Icon>
+);
+export const InvertSelectionIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="18" height="18" fill="currentColor" fillOpacity="0.35" />
+    <rect x="8" y="8" width="8" height="8" fill="var(--bg)" strokeDasharray="2 2" />
+  </Icon>
+);
+export const ReselectIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="13" height="13" strokeDasharray="3 3" />
+    <path d="M21 13a6 6 0 0 1-9 8M21 13v4h-4" />
+  </Icon>
+);
+export const LayerContentIcon = () => (
+  <Icon>
+    <path d="M12 3l9 5-9 5-9-5z" strokeDasharray="3 2" />
+    <path d="M3 13l9 5 9-5" />
+  </Icon>
+);
+export const ModifySelectionIcon = () => (
+  <Icon>
+    <rect x="7" y="7" width="10" height="10" strokeDasharray="2 2" />
+    <path d="M3 3l3 3M21 3l-3 3M3 21l3-3M21 21l-3-3" />
+  </Icon>
+);
+export const QuickMaskIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <circle cx="12" cy="12" r="5" fill="currentColor" fillOpacity="0.5" />
+  </Icon>
+);
+export const BookmarkIcon = () => (
+  <Icon>
+    <path d="M6 3h12v18l-6-4-6 4z" />
+  </Icon>
+);
+export const TransformIcon = () => (
+  <Icon>
+    <rect x="5" y="5" width="14" height="14" strokeDasharray="3 2" />
+    <rect x="3" y="3" width="4" height="4" fill="currentColor" />
+    <rect x="17" y="3" width="4" height="4" fill="currentColor" />
+    <rect x="3" y="17" width="4" height="4" fill="currentColor" />
+    <rect x="17" y="17" width="4" height="4" fill="currentColor" />
+  </Icon>
+);
+export const CopyIcon = () => (
+  <Icon>
+    <rect x="8" y="8" width="12" height="12" rx="1" />
+    <path d="M16 8V4H4v12h4" />
+  </Icon>
+);
+export const CutIcon = () => (
+  <Icon>
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="18" cy="18" r="3" />
+    <path d="M8 16L19 3M16 16L5 3" />
+  </Icon>
+);
+export const PasteIcon = () => (
+  <Icon>
+    <rect x="5" y="4" width="14" height="17" rx="1" />
+    <path d="M9 4V2h6v2M9 10h6M9 14h6" />
+  </Icon>
+);
+export const ClearIcon = () => (
+  <Icon>
+    <rect x="4" y="4" width="16" height="16" strokeDasharray="3 2" />
+    <path d="M9 9l6 6M15 9l-6 6" />
+  </Icon>
+);
+export const FlipHIcon = () => (
+  <Icon>
+    <path d="M12 3v18" strokeDasharray="2 2" />
+    <path d="M9 7L3 17h6zM15 7l6 10h-6z" />
+  </Icon>
+);
+export const FlipVIcon = () => (
+  <Icon>
+    <path d="M3 12h18" strokeDasharray="2 2" />
+    <path d="M7 9L17 3v6zM7 15l10 6v-6z" />
+  </Icon>
+);
+export const RotateCwIcon = () => (
+  <Icon>
+    <path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5" />
+  </Icon>
+);
+export const RotateCcwIcon = () => (
+  <Icon>
+    <path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" />
+  </Icon>
+);
+export const CropIcon = () => (
+  <Icon>
+    <path d="M6 2v16h16M2 6h16v16" />
+  </Icon>
+);
+export const TrimIcon = () => (
+  <Icon>
+    <rect x="6" y="6" width="12" height="12" />
+    <path d="M2 2l4 4M22 2l-4 4M2 22l4-4M22 22l-4-4" strokeDasharray="2 2" />
+  </Icon>
+);
+export const ArrowLeftIcon = () => (
+  <Icon>
+    <path d="M19 12H5M11 6l-6 6 6 6" />
+  </Icon>
+);
+export const ArrowRightIcon = () => (
+  <Icon>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </Icon>
+);
+export const SkewIcon = () => (
+  <Icon>
+    <path d="M8 5h12l-4 14H4z" />
+  </Icon>
+);
+export const PerspectiveIcon = () => (
+  <Icon>
+    <path d="M8 5h8l5 14H3z" />
+  </Icon>
+);
+export const WarpIcon = () => (
+  <Icon>
+    <path d="M4 5c5 2 11 -2 16 0v14c-5 -2 -11 2 -16 0z" />
+    <path d="M12 4v16M4 12c5 2 11 -2 16 0" strokeDasharray="2 2" />
+  </Icon>
+);
+export const BendIcon = () => (
+  <Icon>
+    <path d="M3 9c5 -6 13 -6 18 0M3 16c5 -6 13 -6 18 0" />
+    <path d="M3 9v7M21 9v7" />
+  </Icon>
+);
+export const Rotate180Icon = () => (
+  <Icon>
+    <path d="M4 12a8 8 0 1 0 8-8M12 4l-3-3M12 4l-3 3" />
+    <path d="M10 15h4" />
+  </Icon>
+);
+export const CopyMergedIcon = () => (
+  <Icon>
+    <rect x="9" y="9" width="11" height="11" rx="1" />
+    <path d="M15 9V5H5v10h4" />
+    <path d="M3 3l2 2M12 14h5M12 17h5" />
+  </Icon>
+);
+export const PasteLayerIcon = () => (
+  <Icon>
+    <rect x="5" y="4" width="14" height="17" rx="1" />
+    <path d="M9 4V2h6v2" />
+    <path d="M12 9l5 3-5 3-5-3z" />
+  </Icon>
+);
+export const PasteSystemIcon = () => (
+  <Icon>
+    <rect x="5" y="4" width="14" height="17" rx="1" />
+    <path d="M9 4V2h6v2" />
+    <rect x="8" y="9" width="8" height="8" />
+    <path d="M8 15l3-3 2 2 3-3" />
+  </Icon>
+);

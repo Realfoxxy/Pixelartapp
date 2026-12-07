@@ -12,10 +12,11 @@ import {
   type LayerState,
 } from '../commands/layerCommand';
 import { findLayer, hasCels, isLockedDeep, isShown } from '../core/layers';
-import { resizeCanvas, type Anchor } from '../core/canvasSize';
+import { resizeCanvas, type Anchor, type CanvasState } from '../core/canvasSize';
 import type { PixelImage } from '../core/image';
 import type { Rect } from '../core/rect';
-import { noSelection, type Selection } from '../core/selection';
+import { noSelection, selectionFromMask, type Selection } from '../core/selection';
+import { contentMask } from '../core/selectionOps';
 import { toGray, type Rgba } from '../core/color';
 import { conformGray, conformIndexed } from '../core/colorMode';
 import { NearestColor, type Palette } from '../core/palette';
@@ -31,6 +32,7 @@ import {
   type Sprite,
 } from '../core/sprite';
 import type { Conform } from '../commands/strokeRecorder';
+import type { Floating } from './floating';
 
 /** Background layers are opaque: alpha 255 for every pixel in `rect`. */
 function forceOpaque(image: PixelImage, rect: Rect): void {
@@ -81,7 +83,20 @@ export type DrawBlock = 'locked' | 'hidden' | 'group' | 'reference' | null;
 export class DocumentSession {
   /** Stable across reloads (autosave key). */
   readonly id: string;
-  readonly history = new UndoHistory();
+  private readonly mainHistory = new UndoHistory();
+  /**
+   * Quick mask mode: brushes paint this sprite-sized image (shown as a red overlay) instead of
+   * the active cel; its own undo history holds the strokes. Leaving quick mask turns it into
+   * the selection (one undo step in the document history). Null = off. Not saved.
+   */
+  quickMask: { image: PixelImage; history: UndoHistory } | null = null;
+  /** Floating pixels of a Move / Transform / Paste in progress (null = none). */
+  floating: Floating | null = null;
+
+  /** The undo history in use (the quick mask's own while it is on). */
+  get history(): UndoHistory {
+    return this.quickMask?.history ?? this.mainHistory;
+  }
   readonly recorder = new StrokeRecorder();
   readonly view: ViewState = { zoom: 1, panX: 0, panY: 0, initialized: false };
   activeLayerId: string;
@@ -94,6 +109,8 @@ export class DocumentSession {
   playing = false;
   /** Active selection (stays when switching frames/layers). Change it only via setSelection(). */
   selection: Selection = noSelection();
+  /** The selection before the last Deselect (Reselect brings it back); null = none. */
+  lastSelection: Selection | null = null;
   /**
    * End point (sprite px) of the last committed Pencil/Eraser stroke in this document: the start
    * of a Shift+click line. Per document (multi-document rule); not saved.
@@ -170,6 +187,7 @@ export class DocumentSession {
    * every painted pixel is made opaque.
    */
   get conform(): Conform | undefined {
+    if (this.quickMask) return undefined;
     const base = this.modeConform;
     if (this.activeLayer.type !== 'background') return base;
     return (image, rect) => {
@@ -194,6 +212,12 @@ export class DocumentSession {
 
   /** Why tools may not draw on the active layer now (locked, hidden, a group or reference). */
   get drawBlock(): DrawBlock {
+    if (this.quickMask) return null; // brushes paint the mask
+    return this.celBlock;
+  }
+
+  /** Why the active layer's pixels cannot be changed (ignores quick mask). */
+  get celBlock(): DrawBlock {
     const layers = this.sprite.layers;
     const l = this.activeLayer;
     if (l.type === 'group') return 'group';
@@ -245,6 +269,31 @@ export class DocumentSession {
     // stroke that is just starting on this cel.
     for (const fn of this.layersListeners) fn();
     return created;
+  }
+
+  /** What brushes paint: the quick mask image while it is on, else the active cel. */
+  drawTarget(): PixelImage {
+    return this.quickMask?.image ?? this.ensureActiveCel().image;
+  }
+
+  /** Shows or drops floating pixels (views rebuild their scene). */
+  setFloating(fl: Floating | null): void {
+    this.floating = fl;
+    this.emitFloating();
+  }
+
+  /** Floating previews changed: views rebuild the scene and re-upload the preview images. */
+  emitFloating(): void {
+    for (const fn of this.layersListeners) fn();
+    if (this.floating) {
+      for (const p of this.floating.pieces) {
+        if (p.preview) {
+          const { width: w, height: h } = p.preview;
+          this.emitPixels(p.preview, { x: 0, y: 0, w, h });
+        }
+      }
+    }
+    this.emitChange();
   }
 
   /** The edit that needed ensureActiveCel() changed nothing: the empty cel stays empty. */
@@ -328,6 +377,7 @@ export class DocumentSession {
   }
 
   execute(cmd: Command): void {
+    this.leaveQuickMask();
     this.history.execute(cmd);
     this.markChanged();
     this.emitCommand(cmd);
@@ -335,6 +385,8 @@ export class DocumentSession {
 
   /** Records an already-applied command (pixels are already on screen). */
   pushApplied(cmd: Command): void {
+    // Only quick mask strokes go into the quick mask's history.
+    if (this.quickMask && cmd.dirty?.image !== this.quickMask.image) this.leaveQuickMask();
     const created = this.createdCel;
     if (created) {
       // The cel this edit created and its pixels are one undo step.
@@ -348,7 +400,7 @@ export class DocumentSession {
       cmd = new CompoundCommand(cmd.label, [cel, cmd]);
     }
     this.history.push(cmd);
-    this.markChanged();
+    if (!this.quickMask) this.markChanged();
     this.emitChange();
   }
 
@@ -362,6 +414,7 @@ export class DocumentSession {
    * Returns false if nothing changed.
    */
   commitLayers(label: string, before: LayerState): boolean {
+    this.leaveQuickMask();
     const after = captureLayers(this, !!before.palettes);
     if (sameLayerState(before, after)) return false;
     this.history.push(new LayerCommand(label, this, before, after));
@@ -388,6 +441,20 @@ export class DocumentSession {
     return this.commitLayers(label, before);
   }
 
+  /**
+   * Leaves quick mask: every painted pixel becomes the selection (one undo step). Called before
+   * any other document edit, so nothing else lands in the quick mask's own history.
+   */
+  leaveQuickMask(): void {
+    const q = this.quickMask;
+    if (!q || this.recorder.active) return;
+    this.quickMask = null;
+    const { width, height } = this.sprite;
+    this.setSelection(selectionFromMask(contentMask(q.image.pixels), width, height), 'Quick mask');
+    for (const fn of this.layersListeners) fn();
+    this.emitChange();
+  }
+
   setPendingEdit(p: PendingEdit | null): void {
     if (this.pendingEdit === p) return;
     this.pendingEdit = p;
@@ -398,6 +465,8 @@ export class DocumentSession {
   setSelection(next: Selection, label = 'Selection'): void {
     const prev = this.selection;
     if (prev.mask === null && next.mask === null) return;
+    // Deselect remembers the selection for Reselect (view state, not saved).
+    if (next.mask === null) this.lastSelection = prev;
     this.execute(new SetSelectionCommand(label, this, prev, next));
   }
 
@@ -408,6 +477,20 @@ export class DocumentSession {
     const before = captureCanvas(this);
     const after = resizeCanvas(this.sprite, this.selection, width, height, anchor);
     this.execute(new CanvasSizeCommand('Canvas size', this, before, after));
+  }
+
+  /**
+   * A whole-canvas operation (flip, rotate, crop, trim) as one undo step: `make` builds the new
+   * canvas state from the current one. False if nothing would change or a stroke is active.
+   */
+  applyCanvas(label: string, make: () => CanvasState | null): boolean {
+    if (this.recorder.active) return false;
+    this.pendingEdit?.commit();
+    this.leaveQuickMask();
+    const after = make();
+    if (!after) return false;
+    this.execute(new CanvasSizeCommand(label, this, captureCanvas(this), after));
+    return true;
   }
 
   /** Undo while a shape is pending discards the shape (it was never an undo step). */

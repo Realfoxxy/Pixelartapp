@@ -272,6 +272,35 @@ describe('settings format', () => {
     }
   });
 
+  it('opens a schema-10 file saved by 0.6.0: Rectangle select options move to the Select tool (10 -> 11)', () => {
+    const text = JSON.stringify({
+      version: 10,
+      tools: { shared: {}, tools: { rectSelect: { shapeSquare: true }, pencil: { brushSize: 7 } } },
+    });
+    const { tools } = parseSettings(text).settings;
+    expect(tools.tools.selectRect.shapeSquare).toBe(true);
+    expect(tools.tools.pencil.brushSize).toBe(7);
+    expect(tools.tools.selectColor.selectContiguous).toBe(false);
+    expect(tools.shared.selectMode).toBe('replace');
+    expect(tools.shared.selectMethod).toBe('rect');
+    expect(
+      JSON.parse(serializeSettings(parseSettings(text).settings)).tools.tools,
+    ).not.toHaveProperty('rectSelect');
+    // Hostile values fall back.
+    const bad = JSON.stringify({
+      version: 11,
+      tools: {
+        shared: { selectMode: 'evil', editScope: 3 },
+        tools: { selectWand: { selectTolerance: 1e9, selectSample: 'x' } },
+      },
+    });
+    const t2 = parseSettings(bad).settings.tools;
+    expect(t2.shared.selectMode).toBe('replace');
+    expect(t2.shared.editScope).toBe('cel');
+    expect(t2.tools.selectWand.selectTolerance).toBe(255);
+    expect(t2.tools.selectWand.selectSample).toBe('layer');
+  });
+
   it('schema 9 per-tool options: hostile values fall back to that tool’s defaults', () => {
     const { settings } = parseSettings(
       JSON.stringify({

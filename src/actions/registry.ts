@@ -4,8 +4,26 @@ import type { StringKey } from '../i18n';
 import { useEditor } from '../state/editorStore';
 import { useSettings } from '../state/settingsStore';
 import { setActiveToolOptions, stepActiveToolSize, toolOptionsOf } from '../state/toolState';
-import { noSelection, selectAll } from '../core/selection';
-import type { ToolId } from '../tools/tool';
+import type { SelectMode } from '../core/selectionOps';
+import { SELECT_TOOL, type SelectMethod, type ToolId } from '../tools/tool';
+import * as sel from '../state/selectionActions';
+import { applyFloating, liftSelection, refreshPreview, startTransform } from '../state/floating';
+import { flipFloating, setTransformMode, type TransformMode } from '../state/transformOps';
+import { nudge } from '../tools/moveTool';
+import { renderFloatsInWorker } from '../workers/paintClient';
+import {
+  clipboardData,
+  copyMerged,
+  copySelection,
+  pasteAsNewLayer,
+  pasteClip,
+  setClipboard,
+  type ClipData,
+} from '../state/clipboard';
+import { clearSelection, cropToSelection, trimCanvas, turnCanvasOp } from '../state/editOps';
+import type { CanvasTurn } from '../core/canvasSize';
+import { clipFromPasteEvent, readSystemClipboard } from '../ui/systemClipboard';
+import { MAX_IMPORT_FILE_BYTES, MAX_SPRITE_SIZE } from '../core/limits';
 import { useAppUi } from '../ui/appUiStore';
 import { dialogStack } from '../ui/dialogStack';
 import {
@@ -80,6 +98,43 @@ import {
   TagIcon,
   TimerIcon,
   UnlinkIcon,
+  ColorSelectIcon,
+  CropIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  Rotate180Icon,
+  TrimIcon,
+  ClearIcon,
+  CopyIcon,
+  CopyMergedIcon,
+  PasteLayerIcon,
+  PasteSystemIcon,
+  CutIcon,
+  PasteIcon,
+  BookmarkIcon,
+  ModifySelectionIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  BendIcon,
+  FlipHIcon,
+  FlipVIcon,
+  MoveIcon,
+  PerspectiveIcon,
+  QuickMaskIcon,
+  SkewIcon,
+  TransformIcon,
+  WarpIcon,
+  InvertSelectionIcon,
+  LassoIcon,
+  LayerContentIcon,
+  ModeAddIcon,
+  ModeIntersectIcon,
+  ModeReplaceIcon,
+  ModeSubtractIcon,
+  PolygonSelectIcon,
+  ReselectIcon,
+  SelectEllipseIcon,
+  WandIcon,
 } from '../ui/icons';
 import { togglePanels, useLayoutUi } from '../ui/layout/layoutStore';
 import * as pal from '../ui/palette/paletteActions';
@@ -161,7 +216,39 @@ export type ActionId =
   | 'tool.spray'
   | 'tool.hand'
   | 'tool.zoom'
-  | 'tool.rectSelect'
+  | 'tool.select'
+  | 'tool.move'
+  | 'edit.transform'
+  | 'transform.apply'
+  | 'transform.cancel'
+  | 'transform.scale'
+  | 'transform.skew'
+  | 'transform.perspective'
+  | 'transform.warp'
+  | 'transform.bend'
+  | 'canvas.flipH'
+  | 'canvas.flipV'
+  | 'canvas.rotateCw'
+  | 'canvas.rotateCcw'
+  | 'canvas.rotate180'
+  | 'canvas.crop'
+  | 'canvas.trim'
+  | 'edit.copy'
+  | 'edit.cut'
+  | 'edit.copyMerged'
+  | 'edit.paste'
+  | 'edit.pasteNewLayer'
+  | 'edit.pasteSystem'
+  | 'edit.clear'
+  | 'edit.flipH'
+  | 'edit.flipV'
+  | 'edit.nudgeLeft'
+  | 'edit.nudgeRight'
+  | 'edit.nudgeUp'
+  | 'edit.nudgeDown'
+  | 'select.quickMask'
+  | 'select.modify'
+  | 'select.named'
   | 'tool.previous'
   | 'tool.pixelPerfect'
   | 'tool.shapeFill'
@@ -177,6 +264,19 @@ export type ActionId =
   | 'brush.line'
   | 'select.all'
   | 'select.none'
+  | 'select.rect'
+  | 'select.ellipse'
+  | 'select.lasso'
+  | 'select.polygon'
+  | 'select.wand'
+  | 'select.color'
+  | 'select.replace'
+  | 'select.add'
+  | 'select.subtract'
+  | 'select.intersect'
+  | 'select.reselect'
+  | 'select.invert'
+  | 'select.layerContent'
   | 'color.swap'
   | 'color.default'
   | 'color.mode'
@@ -294,6 +394,33 @@ const toolDef = (
 
 type Defs = { [K in ActionId]: Omit<ActionDef, 'id'> };
 
+/** A Select-tool method button: switches to that method (remembered for the Select button). */
+const selectMethodDef = (
+  m: SelectMethod,
+  label: StringKey,
+  icon: () => JSX.Element,
+  shortcuts: readonly Shortcut[],
+): Omit<ActionDef, 'id'> => ({
+  group: 'select',
+  label,
+  icon,
+  shortcuts,
+  tool: SELECT_TOOL[m],
+  run: () => {
+    useSettings.getState().setSharedToolOptions({ selectMethod: m });
+    ed().setTool(SELECT_TOOL[m]);
+  },
+});
+
+/** A selection mode toggle (no modifier keys needed on touch). */
+const selectModeDef = (m: SelectMode, icon: () => JSX.Element): Omit<ActionDef, 'id'> => ({
+  group: 'select',
+  label: `select.mode.${m}`,
+  icon,
+  shortcuts: [],
+  run: () => useSettings.getState().setSharedToolOptions({ selectMode: m }),
+});
+
 const doc = () => ed().session;
 /** Runs a frame/cel operation (stops playback first); warns when memory grows large. */
 const frameOp = (fn: () => boolean) => () => {
@@ -330,6 +457,150 @@ const pixelLayerEditable = () => {
   const l = activeLayer();
   return idle() && hasCels(l) && !isLockedDeep(doc().sprite.layers, l);
 };
+
+/** A transform (or floating paste) is open in the active document. */
+const transformOpen = () => doc().floating !== null && doc().pendingEdit !== null;
+
+/** Options for lifting pixels: edit scope, whole layer (Move tool option), hole color. */
+const liftOptions = (label: string, wholeLayer = false) => ({
+  scope: toolOptionsOf().editScope,
+  wholeLayer,
+  label,
+  holeColor: doc().constrainColor((ed().secondary | 0xff000000) >>> 0),
+});
+
+function toastKey(key: StringKey): void {
+  showToast(translate(useSettings.getState().uiLanguage, key));
+}
+
+/** Edit > Transform: lifts the selection into an open transform (Transform tool active). */
+function openTransform(): void {
+  const d = doc();
+  const before = ed().tool;
+  const o = toolOptionsOf('transform');
+  // Switch first: switching tools commits a pending edit, which must not be this transform.
+  ed().setTool('transform');
+  const back = () => {
+    if (ed().tool === 'transform') ed().setTool(before === 'transform' ? 'selectRect' : before);
+  };
+  const fl = startTransform(
+    d,
+    {
+      ...liftOptions('Transform'),
+      algo: o.rotateAlgo,
+      cleanup: o.transformCleanup,
+      renderOffThread: renderFloatsInWorker,
+      busy: (on) => ui().setBusy(on),
+    },
+    back,
+  );
+  if (fl) return;
+  back();
+  const block = d.celBlock;
+  toastKey(block && block !== 'reference' ? `layer.block.${block}` : 'transform.nothing');
+}
+
+const canvasTurnDef = (
+  op: CanvasTurn,
+  label: StringKey,
+  icon: () => JSX.Element,
+): Omit<ActionDef, 'id'> => ({
+  group: 'edit',
+  label,
+  icon,
+  shortcuts: [],
+  enabled: idle,
+  run: () => turnCanvasOp(doc(), op),
+});
+
+/** Pastes clipboard data as a floating transform (move / scale it, then Apply). */
+function pasteAndTransform(c: ClipData): void {
+  const d = doc();
+  if (d.recorder.active) return;
+  d.pendingEdit?.commit();
+  if (!pasteClip(d, c)) return;
+  openTransform();
+}
+
+/** Paste from the system clipboard (a PNG), on a user gesture only. */
+async function pasteFromSystem(): Promise<void> {
+  const res = await readSystemClipboard();
+  if (typeof res === 'string') {
+    const lang = useSettings.getState().uiLanguage;
+    showToast(
+      translate(lang, `clipboard.${res}`, {
+        max: MAX_SPRITE_SIZE,
+        mb: MAX_IMPORT_FILE_BYTES / (1024 * 1024),
+      }),
+    );
+    return;
+  }
+  setClipboard(res);
+  pasteAndTransform(res);
+}
+
+/** Paste event (browser Edit > Paste, or a key the browser did not give us): PNG images only. */
+export async function handlePasteEvent(e: ClipboardEvent): Promise<void> {
+  const res = await clipFromPasteEvent(e);
+  if (res === null) return;
+  if (typeof res === 'string') {
+    toastKey(`clipboard.${res}`);
+    return;
+  }
+  setClipboard(res);
+  pasteAndTransform(res);
+}
+
+/** Flip of the selected pixels: inside an open transform, or lifted and applied at once. */
+function flipSelection(axis: 'h' | 'v'): void {
+  const d = doc();
+  if (d.floating) {
+    flipFloating(d.floating, axis);
+    refreshPreview(d);
+    return;
+  }
+  const fl = liftSelection(d, liftOptions(axis === 'h' ? 'Flip horizontal' : 'Flip vertical'));
+  if (!fl) return;
+  d.setFloating(fl);
+  flipFloating(fl, axis);
+  applyFloating(d);
+}
+
+const transformModeDef = (m: TransformMode, icon: () => JSX.Element): Omit<ActionDef, 'id'> => ({
+  group: 'edit',
+  label: `transform.${m}`,
+  icon,
+  shortcuts: [],
+  enabled: () => doc().floating !== null,
+  run: () => {
+    const fl = doc().floating;
+    if (!fl) return;
+    setTransformMode(fl, m);
+    refreshPreview(doc());
+  },
+});
+
+/** 1 px nudge (on-screen buttons, arrow keys): one undo step each (or inside a transform). */
+const nudgeDef = (
+  label: StringKey,
+  icon: () => JSX.Element,
+  code: string,
+  dx: number,
+  dy: number,
+): Omit<ActionDef, 'id'> => ({
+  group: 'edit',
+  label,
+  icon,
+  shortcuts: [c(code)],
+  repeat: true,
+  enabled: () =>
+    !doc().recorder.active &&
+    (doc().floating !== null || doc().selection.mask !== null || ed().tool === 'move'),
+  run: () =>
+    nudge(doc(), dx, dy, () =>
+      liftSelection(doc(), liftOptions('Move', toolOptionsOf('move').moveLayer)),
+    ),
+});
 
 const DEFS: Defs = {
   // Tools
@@ -376,7 +647,156 @@ const DEFS: Defs = {
   'tool.spray': toolDef('spray', 'tool.spray', SprayIcon, [k('s', { shift: true })]),
   'tool.hand': toolDef('hand', 'tool.hand', HandIcon, [k('h')]),
   'tool.zoom': toolDef('zoom', 'tool.zoom', ZoomToolIcon, [k('z')]),
-  'tool.rectSelect': toolDef('rectSelect', 'tool.rectSelect', RectSelectIcon, [k('m')]),
+  'tool.select': {
+    group: 'tools',
+    label: 'tool.select',
+    icon: RectSelectIcon,
+    shortcuts: [k('m')],
+    // The tools-column Select button opens the method used last.
+    tool: 'selectRect',
+    run: () => ed().setTool(SELECT_TOOL[toolOptionsOf().selectMethod]),
+  },
+  'tool.move': toolDef('move', 'tool.move', MoveIcon, [k('v')]),
+  'edit.transform': {
+    group: 'edit',
+    label: 'tool.transform',
+    icon: TransformIcon,
+    // Not Ctrl+T: browsers keep it for a new tab.
+    shortcuts: [k('t')],
+    enabled: () => !doc().recorder.active && !transformOpen(),
+    run: () => openTransform(),
+  },
+  'transform.apply': {
+    group: 'edit',
+    label: 'transform.apply',
+    icon: CheckIcon,
+    shortcuts: [],
+    enabled: transformOpen,
+    run: () => doc().pendingEdit?.commit(),
+  },
+  'transform.cancel': {
+    group: 'edit',
+    label: 'transform.cancel',
+    icon: CloseIcon,
+    shortcuts: [],
+    enabled: transformOpen,
+    run: () => doc().pendingEdit?.cancel(),
+  },
+  'transform.scale': transformModeDef('scale', TransformIcon),
+  'transform.skew': transformModeDef('skew', SkewIcon),
+  'transform.perspective': transformModeDef('perspective', PerspectiveIcon),
+  'transform.warp': transformModeDef('warp', WarpIcon),
+  'transform.bend': transformModeDef('bend', BendIcon),
+  'canvas.flipH': canvasTurnDef('flipH', 'canvas.flipH', FlipHIcon),
+  'canvas.flipV': canvasTurnDef('flipV', 'canvas.flipV', FlipVIcon),
+  'canvas.rotateCw': canvasTurnDef('cw', 'canvas.rotateCw', RotateCwIcon),
+  'canvas.rotateCcw': canvasTurnDef('ccw', 'canvas.rotateCcw', RotateCcwIcon),
+  'canvas.rotate180': canvasTurnDef('180', 'canvas.rotate180', Rotate180Icon),
+  'canvas.crop': {
+    group: 'edit',
+    label: 'canvas.crop',
+    icon: CropIcon,
+    shortcuts: [],
+    enabled: () => idle() && doc().selection.mask !== null,
+    run: () => cropToSelection(doc()),
+  },
+  'canvas.trim': {
+    group: 'edit',
+    label: 'canvas.trim',
+    icon: TrimIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: () => {
+      if (trimCanvas(doc()) !== 'done') toastKey('canvas.nothingToTrim');
+    },
+  },
+  'edit.copy': {
+    group: 'edit',
+    label: 'edit.copy',
+    icon: CopyIcon,
+    shortcuts: [k('c', { mod: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => copySelection(doc()),
+  },
+  'edit.cut': {
+    group: 'edit',
+    label: 'edit.cut',
+    icon: CutIcon,
+    shortcuts: [k('x', { mod: true })],
+    enabled: () => pixelLayerEditable() && doc().selection.mask !== null,
+    run: () => {
+      if (copySelection(doc())) clearSelection(doc(), 'cel', ed().secondary, 'Cut');
+    },
+  },
+  'edit.copyMerged': {
+    group: 'edit',
+    label: 'edit.copyMerged',
+    icon: CopyMergedIcon,
+    shortcuts: [k('c', { mod: true, shift: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => copyMerged(doc()),
+  },
+  'edit.paste': {
+    group: 'edit',
+    label: 'edit.paste',
+    icon: PasteIcon,
+    shortcuts: [k('v', { mod: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => {
+      const c = clipboardData();
+      if (c) pasteAndTransform(c);
+      else void pasteFromSystem();
+    },
+  },
+  'edit.pasteNewLayer': {
+    group: 'edit',
+    label: 'edit.pasteNewLayer',
+    icon: PasteLayerIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: () => {
+      const c = clipboardData();
+      if (!c) toastKey('clipboard.empty');
+      else if (!pasteAsNewLayer(doc(), c)) layerOp(() => false)();
+      else warnIfLargeMemory(doc());
+    },
+  },
+  'edit.pasteSystem': {
+    group: 'edit',
+    label: 'edit.pasteSystem',
+    icon: PasteSystemIcon,
+    shortcuts: [k('v', { mod: true, shift: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => void pasteFromSystem(),
+  },
+  'edit.clear': {
+    group: 'edit',
+    label: 'edit.clear',
+    icon: ClearIcon,
+    shortcuts: [c('Delete'), c('Backspace')],
+    enabled: () => !doc().recorder.active && doc().selection.mask !== null,
+    run: () => clearSelection(doc(), toolOptionsOf().editScope, ed().secondary),
+  },
+  'edit.flipH': {
+    group: 'edit',
+    label: 'edit.flipH',
+    icon: FlipHIcon,
+    shortcuts: [],
+    enabled: () => !doc().recorder.active,
+    run: () => flipSelection('h'),
+  },
+  'edit.flipV': {
+    group: 'edit',
+    label: 'edit.flipV',
+    icon: FlipVIcon,
+    shortcuts: [],
+    enabled: () => !doc().recorder.active,
+    run: () => flipSelection('v'),
+  },
+  'edit.nudgeLeft': nudgeDef('move.nudgeLeft', ArrowLeftIcon, 'ArrowLeft', -1, 0),
+  'edit.nudgeRight': nudgeDef('move.nudgeRight', ArrowRightIcon, 'ArrowRight', 1, 0),
+  'edit.nudgeUp': nudgeDef('move.nudgeUp', ArrowUpIcon, 'ArrowUp', 0, -1),
+  'edit.nudgeDown': nudgeDef('move.nudgeDown', ArrowDownIcon, 'ArrowDown', 0, 1),
   'tool.pixelPerfect': {
     group: 'tools',
     label: 'action.togglePixelPerfect',
@@ -472,24 +892,84 @@ const DEFS: Defs = {
     shortcuts: [],
     run: () => setActiveToolOptions({ brushShape: 'line' }),
   },
-  // Selection (basic; the full toolset comes in Phase 6)
+  // Selection (Phase 6). Every selection change is one undo step.
   'select.all': {
     group: 'select',
     label: 'select.all',
     icon: SelectAllIcon,
     shortcuts: [k('a', { mod: true })],
-    run: () => {
-      const s = ed().session;
-      s.setSelection(selectAll(s.sprite.width, s.sprite.height), 'Select all');
-    },
+    run: () => sel.selectAllOf(doc()),
   },
   'select.none': {
     group: 'select',
     label: 'select.none',
     icon: DeselectIcon,
+    // Ctrl+D (bookmark in browsers) is not a reserved key: preventDefault keeps it for us.
     shortcuts: [k('d', { mod: true })],
     enabled: () => ed().session.selection.mask !== null,
-    run: () => ed().session.setSelection(noSelection(), 'Deselect'),
+    run: () => sel.deselect(doc()),
+  },
+  'select.rect': selectMethodDef('rect', 'select.method.rect', RectSelectIcon, []),
+  'select.ellipse': selectMethodDef('ellipse', 'select.method.ellipse', SelectEllipseIcon, []),
+  'select.lasso': selectMethodDef('lasso', 'select.method.lasso', LassoIcon, []),
+  'select.polygon': selectMethodDef('polygon', 'select.method.polygon', PolygonSelectIcon, []),
+  'select.wand': selectMethodDef('wand', 'select.method.wand', WandIcon, [k('w')]),
+  'select.color': selectMethodDef('color', 'select.method.color', ColorSelectIcon, []),
+  'select.replace': selectModeDef('replace', ModeReplaceIcon),
+  'select.add': selectModeDef('add', ModeAddIcon),
+  'select.subtract': selectModeDef('subtract', ModeSubtractIcon),
+  'select.intersect': selectModeDef('intersect', ModeIntersectIcon),
+  'select.reselect': {
+    group: 'select',
+    label: 'select.reselect',
+    icon: ReselectIcon,
+    shortcuts: [k('d', { mod: true, shift: true })],
+    enabled: () => sel.canReselect(doc()),
+    run: () => sel.reselect(doc()),
+  },
+  'select.invert': {
+    group: 'select',
+    label: 'select.invert',
+    icon: InvertSelectionIcon,
+    // Not Ctrl+Shift+I: browsers keep it for the developer tools.
+    shortcuts: [k('i', { mod: true })],
+    run: () => sel.invert(doc()),
+  },
+  'select.quickMask': {
+    group: 'select',
+    label: 'select.quickMask',
+    icon: QuickMaskIcon,
+    shortcuts: [k('q', { alt: true })],
+    enabled: () => !doc().recorder.active,
+    run: () => {
+      sel.toggleQuickMask(doc());
+      if (doc().quickMask) {
+        const lang = useSettings.getState().uiLanguage;
+        showToast(translate(lang, 'select.quickMaskHint'));
+      }
+    },
+  },
+  'select.modify': {
+    group: 'select',
+    label: 'select.modify',
+    icon: ModifySelectionIcon,
+    shortcuts: [],
+    enabled: () => doc().selection.mask !== null,
+    run: () => ui().openDialog('selectModify'),
+  },
+  'select.named': {
+    group: 'select',
+    label: 'select.named',
+    icon: BookmarkIcon,
+    shortcuts: [],
+    run: () => ui().openDialog('selectNamed'),
+  },
+  'select.layerContent': {
+    group: 'select',
+    label: 'select.layerContent',
+    icon: LayerContentIcon,
+    shortcuts: [],
+    run: () => sel.selectLayerContent(doc()),
   },
   // Color
   'color.swap': {
@@ -1272,10 +1752,32 @@ const DEFS: Defs = {
 };
 
 /** All actions, in display order. */
-export const ACTIONS: readonly ActionDef[] = (Object.keys(DEFS) as ActionId[]).map((id) => ({
-  id,
-  ...DEFS[id],
-}));
+/** Actions that keep quick mask on (painting, views, undo); any other leaves it first. */
+const KEEPS_QUICK_MASK = new Set<ActionId>([
+  'color.swap',
+  'color.default',
+  'edit.undo',
+  'edit.redo',
+  'select.quickMask',
+  'dialog.close',
+  'dialog.confirm',
+]);
+const keepsQuickMask = (id: ActionId, a: Omit<ActionDef, 'id'>) =>
+  a.group === 'tools' || a.group === 'view' || KEEPS_QUICK_MASK.has(id);
+
+export const ACTIONS: readonly ActionDef[] = (Object.keys(DEFS) as ActionId[]).map((id) => {
+  const def = DEFS[id];
+  if (keepsQuickMask(id, def)) return { id, ...def };
+  const run = def.run;
+  return {
+    id,
+    ...def,
+    run: () => {
+      doc().leaveQuickMask();
+      run();
+    },
+  };
+});
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 

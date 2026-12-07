@@ -5,7 +5,7 @@ import { DocumentSession } from '../state/documentSession';
 import { C, fromAscii, toAscii } from '../test/ascii';
 import { computeFill } from './bucketTool';
 import { createTools } from './index';
-import type { Tool, ToolContext, ToolId, ViewControl } from './tool';
+import { createOverlay, type Tool, type ToolContext, type ToolId, type ViewControl } from './tool';
 import { defaultToolOptions, type ToolOptions } from './toolOptions';
 import { mulberry32 } from '../core/spray';
 
@@ -307,9 +307,9 @@ describe('Hand and Zoom', () => {
   });
 });
 
-describe('Rectangle select', () => {
-  it('drag selects (undoable), a tap deselects', () => {
-    const t = createTools().rectSelect;
+describe('Select tool methods', () => {
+  it('rectangle: drag selects (undoable), a tap deselects', () => {
+    const t = createTools().selectRect;
     const s = doc();
     drag(t, ctx(s), [2, 3], [5, 4]);
     expect(s.selection.bounds).toEqual({ x: 2, y: 3, w: 4, h: 2 });
@@ -319,6 +319,105 @@ describe('Rectangle select', () => {
     expect(s.selection.bounds).toEqual({ x: 2, y: 3, w: 4, h: 2 });
     s.undo();
     expect(s.selection.mask).toBeNull();
+  });
+
+  it('modes combine with the selection, each one undo step; a tap in Add mode keeps it', () => {
+    const tools = createTools();
+    const s = doc();
+    drag(tools.selectRect, ctx(s), [0, 0], [3, 3]);
+    drag(tools.selectEllipse, ctx(s, { selectMode: 'add' }), [8, 8], [12, 12]);
+    expect(s.selection.bounds).toEqual({ x: 0, y: 0, w: 13, h: 13 });
+    drag(tools.selectRect, ctx(s, { selectMode: 'subtract' }), [0, 0], [15, 3]);
+    expect(s.selection.bounds).toEqual({ x: 8, y: 8, w: 5, h: 5 });
+    drag(tools.selectRect, ctx(s, { selectMode: 'intersect' }), [10, 0], [15, 15]);
+    expect(s.selection.bounds).toEqual({ x: 10, y: 8, w: 3, h: 5 });
+    drag(tools.selectRect, ctx(s, { selectMode: 'add' }), [1, 1]);
+    expect(s.selection.mask).not.toBeNull();
+    expect(s.history.undoCount).toBe(4);
+  });
+
+  it('lasso closes the freehand outline; preview shows the shape while dragging', () => {
+    const t = createTools().selectLasso;
+    const s = doc();
+    t.down(ctx(s), 2, 2);
+    t.move(10, 2);
+    t.move(10, 10);
+    const o = { ...createOverlay() };
+    t.overlay!(o);
+    expect(o.selPreview![10 * W + 10]).toBe(1);
+    t.move(2, 10);
+    t.up();
+    expect(s.selection.bounds).toEqual({ x: 2, y: 2, w: 9, h: 9 });
+    expect(s.selection.mask![6 * W + 6]).toBe(1);
+  });
+
+  it('polygon stays pending until closed on the first vertex or committed', () => {
+    const t = createTools().selectPolygon;
+    const s = doc();
+    const c = ctx(s, {}, { handleRadius: 1 });
+    for (const [x, y] of [
+      [1, 1],
+      [8, 1],
+      [8, 8],
+    ] as const)
+      drag(t, c, [x, y]);
+    expect(t.pending!()).toBe(true);
+    expect(s.selection.mask).toBeNull();
+    drag(t, c, [1, 2]); // near the first vertex: closes
+    expect(t.pending!()).toBe(false);
+    expect(s.selection.bounds).toEqual({ x: 1, y: 1, w: 8, h: 8 });
+    expect(s.selection.mask![8 * W + 1]).toBe(0);
+    expect(s.history.undoCount).toBe(1);
+    drag(t, c, [0, 0]);
+    drag(t, c, [4, 0]);
+    s.undo(); // undo while pending discards the polygon
+    expect(t.pending!()).toBe(false);
+    expect(s.selection.bounds.w).toBe(8);
+  });
+
+  it('magic wand and select by color (exact and tolerance, layer / merged / frames)', () => {
+    const tools = createTools();
+    const s = doc(pad(['rr.r', 'r...']));
+    drag(tools.selectWand, ctx(s), [0, 0]);
+    expect(s.selection.bounds).toEqual({ x: 0, y: 0, w: 2, h: 2 });
+    drag(tools.selectColor, ctx(s, { selectContiguous: false }), [0, 0]);
+    expect(s.selection.bounds).toEqual({ x: 0, y: 0, w: 4, h: 2 });
+    // All frames: the same color in another frame of the layer joins the selection.
+    s.layerEdit('f', () => {
+      s.sprite.frames.push({ duration: 100 });
+      const img2 = fromAscii(blank());
+      img2.pixels[15 * W + 15] = C.r;
+      s.sprite.cels.set(`${s.activeLayerId}:1`, {
+        layerId: s.activeLayerId,
+        frame: 1,
+        x: 0,
+        y: 0,
+        image: img2,
+      });
+    });
+    drag(tools.selectColor, ctx(s, { selectSample: 'frames' }), [0, 0]);
+    expect(s.selection.bounds).toEqual({ x: 0, y: 0, w: 16, h: 16 });
+    // Async runner: the result applies when it arrives.
+  });
+
+  it('applies a worker result only if nothing changed meanwhile', async () => {
+    const t = createTools().selectWand;
+    const s = doc(pad(['rr']));
+    let resolve!: (m: Uint8Array | null) => void;
+    const runSelectMask = () => new Promise<Uint8Array | null>((r) => (resolve = r));
+    drag(t, ctx(s, {}, { runSelectMask }), [0, 0]);
+    const m = new Uint8Array(W * W);
+    m[0] = 1;
+    resolve(m);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(s.selection.bounds).toEqual({ x: 0, y: 0, w: 1, h: 1 });
+    drag(t, ctx(s, {}, { runSelectMask }), [0, 0]);
+    s.setSelection(rectSelection(W, W, { x: 5, y: 5, w: 1, h: 1 }));
+    resolve(m);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(s.selection.bounds).toEqual({ x: 5, y: 5, w: 1, h: 1 });
   });
 });
 

@@ -1,4 +1,6 @@
-import type { FillRequest, FillResult, FillRunner } from '../tools/tool';
+import type { FillRequest, FillResult, FillRunner, SelectMaskRunner } from '../tools/tool';
+import { computeSelectMask, type SelectMaskRequest } from '../core/selectionOps';
+import { renderFloat, type FloatRender, type FloatRenderJob } from '../state/floatRender';
 import { computeFill } from '../tools/bucketTool';
 import { RpcClient } from './rpc';
 import type { PaintOps, RemapRequest } from './paintOps';
@@ -43,4 +45,44 @@ export function runRemap(req: RemapRequest): RemapResult | Promise<RemapResult> 
   const transfer: Transferable[] = [pixels.buffer];
   if (mask) transfer.push(mask.buffer);
   return paintWorker.call('remap', { ...req, pixels, mask }, transfer).catch(local);
+}
+
+/**
+ * Magic wand / select by color: small jobs here, large ones (big canvas or all frames) in the
+ * paint worker, with copies of the pixels.
+ */
+export const runSelectMask: SelectMaskRunner = (req: SelectMaskRequest) => {
+  const total = req.width * req.height * req.images.length;
+  if (total <= WORKER_FILL_PIXELS || typeof Worker === 'undefined') return computeSelectMask(req);
+  const images = req.images.map((p) => p.slice());
+  return paintWorker
+    .call(
+      'selectMask',
+      { ...req, images },
+      images.map((p) => p.buffer),
+    )
+    .catch(() => computeSelectMask(req));
+};
+
+/**
+ * Renders every piece of a large transform in the paint worker (copies of the source data; the
+ * document keeps its own). Falls back to this thread if the worker fails.
+ */
+export async function renderFloatsInWorker(jobs: FloatRenderJob[]): Promise<FloatRender[]> {
+  const out: FloatRender[] = [];
+  for (const job of jobs) {
+    const src = job.src.slice();
+    const mask = job.mask.slice();
+    const srcIdx = job.srcIdx?.slice();
+    const transfer: Transferable[] = [src.buffer, mask.buffer];
+    if (srcIdx) transfer.push(srcIdx.buffer);
+    out.push(
+      typeof Worker === 'undefined'
+        ? renderFloat(job)
+        : await paintWorker
+            .call('renderFloat', { ...job, src, mask, srcIdx }, transfer)
+            .catch(() => renderFloat(job)),
+    );
+  }
+  return out;
 }

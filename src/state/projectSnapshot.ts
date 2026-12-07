@@ -97,6 +97,7 @@ export function snapshotFromSession(doc: DocumentSession): ProjectSnapshot {
     })),
     onion: { ...doc.onion },
     selection: doc.selection.mask ? doc.selection.mask.slice() : null,
+    selections: sprite.selections.map((n) => ({ name: n.name, mask: n.mask.slice() })),
     view: { zoom: doc.view.zoom, panX: doc.view.panX, panY: doc.view.panY },
     activeLayer: Math.max(0, layerIndex.get(doc.activeLayerId) ?? 0),
     activeFrame: doc.activeFrame,
@@ -151,6 +152,7 @@ export function sessionFromSnapshot(s: ProjectSnapshot, id = s.id): DocumentSess
     frames: s.frames.map((f) => ({ ...f })),
     tags: s.tags.map((t) => ({ ...t, id: newId('tag') })),
     cels,
+    selections: s.selections.map((n) => ({ id: newId('sel'), name: n.name, mask: n.mask.slice() })),
   };
   const doc = new DocumentSession(s.name, sprite, id);
   doc.activeLayerId = layers[s.activeLayer]?.id ?? layers[0]!.id;

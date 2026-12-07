@@ -29,6 +29,8 @@ export const FIXTURE_SNAPSHOT = (): ProjectSnapshot => {
     tags: [],
     onion: defaultOnionSkin(),
     selection: new Uint8Array([1, 0, 0, 0, 1, 1]),
+    // Older schemas (v1–v5) had no named selections.
+    selections: [],
     view: { zoom: 12, panX: -5, panY: 7.5 },
     activeLayer: 1,
     activeFrame: 1,
@@ -172,6 +174,7 @@ export const TIMELINE_FIXTURE = (): ProjectSnapshot => {
       limitToTag: true,
     },
     selection: null,
+    selections: [],
     activeLayer: 0,
     activeFrame: 2,
     fileStatus: { savedAt: 1796990400000, dirtySince: null },
@@ -184,3 +187,25 @@ export const TIMELINE_FIXTURE = (): ProjectSnapshot => {
  */
 export const PROJECT_V5_BASE64 =
   'UFhQRAUAAABQBwAAeJydVd+L4zYQTtuDvvb+gzBPLWgPR7Ll2E/t0afSwsIe/UHJgyyPEhHFMrKcbLqE7R/eXq6Skuzt7hXaHbD5LGm+mZG+kV99OZncwSBXuBE/oxu07aAuCIi+hxp6fYumFy0QaK0cN9h5qO9At1CD0rd+dHi1LYBAJzYINfwizHoq99IgHAgMvdMeg8NOt34FNSOwQr1ceagpAWmNdT/ZNji6ZSOAQC8Meo8D1L/fnTm/RyVG4+HkEOYgi6YUEKCUZiyPMC/onMkIOWcVm0U4VwVnTYStKmeUJ1iJjCeIKFklIlSNoiyNVhUWRQrBRYMsQVZWOccUreEVVREWNG9oyoFRJlmVoGKqPI1mPJvTtLbhiCkzzqpGnRiUbDGtlU3bqFSFOllIpxFtU6aC8hLnCfKKC55SL6qCFylEyXM6T6NCMsroqeKi5CzBsmwacdqdqsxPUHAVy1wQ2KAX4eDE6FfWhVMQu+6t090SHRAwWmInw+lcj43RwwrbabOf+hVOk8dUhcchTscBp19fBx39YHXnw8S4+QYOh0XIzustXqdDhzq7COBHK9dQK2EGJGDEHt0jSby17R4I+H0fvjrrNsIAga0edGMQau/G4GflGtsLje2F1H4PNS0KAo3Brj2J70LQCxcVfjWLYjOiHy4EB3IJf7MSrd29PIEZz16SwIKAcmJz6o52dMLHbp1nIbeH7xl9MsCyLDhLNMk1bmjc7sgX0W187+P7k91qlRrQx3mD3TIsoHmI84xt9h/YjO7WUGef9Kcv8p+9qBqa/0s5s/+Vzpkunz+iWxDwYvlIujth1qGznd1EOm8f7kKoActcMhlaVDuU6fig192yt90SCDjsUYSYH8lRtwYvlPQZJVeyKvAJpcMtugE/YswOiwMB28X5O8BONCZoL0m5QWVd2gyh/GmDHgRNw+kJY6xSUGdvCgJeBx2fO1hvtH9n34ll4gv/BjTnZLrRmNA7uAuB/7ChjBkNzdD9CvVVEdFvUJdvisP5zggrnwvnQEBpgzde+HEISwaxxfY7D/WsrHhVZXn8b8St8PsbHa+wEP5wOE4mx6+m3/45CXacHF998flnf/39/hg//7H7+/v7yYMdGbw+Tp7Ya2DHD7pKOZY=';
+
+/**
+ * Test data for schema 6: the walk cycle with two named selections (one with a non-ASCII name)
+ * and an active selection.
+ */
+export const SELECTIONS_FIXTURE = (): ProjectSnapshot => ({
+  ...TIMELINE_FIXTURE(),
+  id: 'fixture-v6',
+  name: 'Named selections',
+  selection: new Uint8Array([0, 1, 1, 0, 0, 1]),
+  selections: [
+    { name: 'character face', mask: new Uint8Array([1, 1, 0, 0, 0, 0]) },
+    { name: 'gölge', mask: new Uint8Array([0, 0, 0, 1, 1, 1]) },
+  ],
+});
+
+/**
+ * SELECTIONS_FIXTURE saved by schema v6 (PixelPad 0.7.0). NEVER regenerate this string: it
+ * proves that files written by 0.7.0 still open after later format changes.
+ */
+export const PROJECT_V6_BASE64 =
+  'UFhQRAYAAADlBwAAeJydVVGP4zQQbgGJV+4fVPMEUvaU2onT5AlOPKEDrbQnBEL74Djj1lo3jhynu2VVLW/3j+4P8LeAgu202+4eEqylRp/tmc/f2DPT959PJvfQixWu+Y9oe2VaqFgCvOuggk7doe54Awk0RgxrbB1U96AaqECqOzdYvNgwSKDla4QKfuBrbGY9ahROmbaHXQJ9Z5VD73arGreCiiawQrVcOahIAsJoY783jXe3y5pDAh3X6Bz2UP1yf2D+FiUftIPRwe9BGoaUkAAhJKVZgFlOFlQEyBgt6TzAhcwZrQNsZDEnLMKSpyxCREFLHqCsJaFxtSwxz+MRjNdII6RFmTGMp9WsJDLAnGQ1iRoooYKWEUoqi3E1ZemCRNuaIUZljJa1HBmkaDDairqpZYxCjsPLqXlTFzGgrMBFhKxknEXpeZmzPB5RsIws4ioXlFAyRpwXjEZYFHXNx9spi2yEnMkQ5nUCa3TcPxwf3MpY/wr8tn1jVbtECwloJbAV/nUuh1qrfoXNrN7O3Apn0WMm/c8izoYeZ19e+mz6zqjW+Y1h/RXsdtdenVMbvIyPDlV6TIC3RtxAJbnuMQHNt2jPUuKNabaQgNt2ftYau+YaEtioXtUaoXJ28H5G3GBzpDEdF8ptoSJ5nkCtsW3G5DsSdNyGPL+Yh2TTvOuPBLvkePzVijfm9uUC5ix9iYDrBKTl67E6msFyF2p2kXptj/M5ebJA09Q7C9TRNVxouO7AF9Bd+G7D96PVaqTs0YV9je3SG5DMn/OMbf4f2LRqb6BKP+pPXuQ/f1E0JPuXcOb/S86BLluc0V0n4PjyLHVvub7xlW3NOtA589gLoQIsMkGFL1FlYycNvbhddqZdQgIWO+T+zJN0VI3GIyV5RsmkKHN8Qmlxg7bHE8aQIif9+0SzWHHLhUM7k1x4n0O4BXkMl50oWv7+QS/PDBenhte7BEwbhNwDtrzWPsljzdQojY23zqUbX+KxcohPE661kRKq9HWegFO+YA6tQq2Ve2fe8WXk252E5A876FlkZ8Jho/DW7/9q/B3Oia/E9ieoLvKAfoaqeJ3vDg3LWz7P2l0CUmm8ctwNvTfp+QabbxxU86JkZZlm4U8rvIPbXqnQP9tB691uP5nsv5h9/dvEj/1k/9mnn0z/+POvfZj+Mx4eHh4mj2NP4dV+8mS8ArqfTsfJdDqd+Mn0bzkhZaE=';

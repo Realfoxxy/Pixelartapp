@@ -10,6 +10,8 @@ export type AppDialog =
   | 'export'
   | 'saveProject'
   | 'canvasSize'
+  | 'selectModify'
+  | 'selectNamed'
   | 'resetLayout'
   | 'shortcuts'
   | 'paletteLibrary'
@@ -54,10 +56,15 @@ interface AppUiState {
   requestClose: (doc: DocumentSession) => void;
   cancelClose: () => void;
   setFiles: (f: FilePicker | null) => void;
+  /** Long work in a worker (e.g. a large transform): input is blocked until it ends. */
+  busy: boolean;
+  setBusy: (on: boolean) => void;
 }
 
 export const useAppUi = create<AppUiState>((set) => ({
   dialog: null,
+  busy: false,
+  setBusy: (busy) => set({ busy }),
   closing: null,
   files: null,
   notice: null,
