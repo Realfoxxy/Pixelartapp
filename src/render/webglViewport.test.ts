@@ -286,18 +286,22 @@ describe('WebGLViewport', () => {
     expect(deleted).toBe(1);
   });
 
-  it('draws reference layers between composited segments (view only)', () => {
+  it('draws reference layers as overlays under / over the one composite (view only)', () => {
     const gl = createFakeGL();
     const vp = new WebGLViewport(createFakeCanvas(gl));
     const ref = { image: createImage(2, 2), x: 1, y: 1, scale: 2, smooth: true };
-    vp.setScene(8, 8, [
-      layer(createImage(8, 8)),
-      { kind: 'ref', ref, opacity: 128, layerId: 'r' },
-      layer(createImage(8, 8)),
-    ]);
+    vp.setScene(
+      8,
+      8,
+      [layer(createImage(8, 8)), layer(createImage(8, 8))],
+      [
+        { ref, opacity: 128, layerId: 'r', below: true },
+        { ref, opacity: 255, layerId: 'q', below: false },
+      ],
+    );
     gl.calls.length = 0;
     vp.draw();
-    // 2 composite passes, background, segment, reference, segment, overlay
+    // 2 composite passes, background, reference, composite, reference, overlay
     expect(gl.calls.filter((c) => c.name === 'drawArrays')).toHaveLength(7);
   });
 });

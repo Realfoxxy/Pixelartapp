@@ -14,7 +14,7 @@ import {
   zoomAt,
   zoomAtCenter,
 } from '../render/viewMath';
-import { compositePlan } from '../core/composite';
+import { compositePlan, referenceOverlays } from '../core/composite';
 import { isLockedDeep } from '../core/layers';
 import type { LayerState } from '../commands/layerCommand';
 import { WebGLViewport } from '../render/webglViewport';
@@ -99,8 +99,9 @@ export function CanvasView() {
     let shownSelection = session.selection;
     renderer.setSelection(shownSelection.mask);
     const bindLayers = () => {
-      const plan = compositePlan(sprite, session.activeFrame, { includeReference: true });
-      renderer.setScene(sprite.width, sprite.height, plan);
+      // The composite is exactly the export; reference layers are view-only overlays.
+      const plan = compositePlan(sprite, session.activeFrame);
+      renderer.setScene(sprite.width, sprite.height, plan, referenceOverlays(sprite));
     };
     bindLayers();
 

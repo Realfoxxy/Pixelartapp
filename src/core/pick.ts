@@ -1,5 +1,5 @@
 import { alpha, TRANSPARENT, type Rgba } from './color';
-import { compositeRegion } from './composite';
+import { compositeRegion, viewPixel } from './composite';
 import type { Sprite } from './sprite';
 
 /**
@@ -16,6 +16,8 @@ export function pickColor(
 ): Rgba | null {
   if (!Number.isInteger(x) || !Number.isInteger(y)) return null;
   if (x < 0 || y < 0 || x >= sprite.width || y >= sprite.height) return null;
-  const c = compositeRegion(sprite, frame, { x, y, w: 1, h: 1 }, { includeReference }).pixels[0]!;
+  const c = includeReference
+    ? viewPixel(sprite, frame, x, y)
+    : compositeRegion(sprite, frame, { x, y, w: 1, h: 1 }).pixels[0]!;
   return alpha(c) === 0 ? TRANSPARENT : c;
 }

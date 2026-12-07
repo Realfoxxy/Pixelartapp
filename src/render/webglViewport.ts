@@ -1,4 +1,4 @@
-import type { PlanItem } from '../core/composite';
+import type { PlanItem, ReferenceOverlay } from '../core/composite';
 import { bytesOf, type PixelImage } from '../core/image';
 import { emptyRect, isEmptyRect, unionInto, type Rect } from '../core/rect';
 import type { ReferenceImage } from '../core/sprite';
@@ -94,9 +94,9 @@ type ExtraUniforms = Record<
  *
  * Layers are composited on the GPU in sprite space (COMPOSITE_SHADER, integer math equal to the
  * CPU compositor in core/composite.ts) into a cached composite texture, redone only inside dirty
- * rects; pan and zoom only redraw that texture. A visible reference layer splits the stack into
- * segments: each is composited on its own and drawn over the ones below, with the reference image
- * (view only) between them.
+ * rects; pan and zoom only redraw that texture. The composite is always exactly the export:
+ * reference layers (view only) are drawn as overlays under it (a reference below every other
+ * layer) or over it, and never change how the other layers blend.
  */
 export class WebGLViewport {
   private gl: WebGL2RenderingContext;
@@ -194,7 +194,12 @@ export class WebGLViewport {
    * reference layers included). Textures are kept per image, so calling this again after a
    * layer change re-uploads nothing; images no longer used are freed. Recomposites everything.
    */
-  setScene(spriteW: number, spriteH: number, plan: readonly PlanItem[]): void {
+  setScene(
+    spriteW: number,
+    spriteH: number,
+    plan: readonly PlanItem[],
+    refs: readonly ReferenceOverlay[] = [],
+  ): void {
     if (spriteW !== this.spriteW || spriteH !== this.spriteH) {
       this.freeTargets();
       this.spriteW = spriteW;
@@ -215,24 +220,23 @@ export class WebGLViewport {
     const walk = (items: readonly PlanItem[]) => {
       for (const it of items) {
         if (it.kind === 'image') keep(it.image, false, it.x, it.y);
-        else if (it.kind === 'group') walk(it.items);
-        else keep(it.ref.image, true, 0, 0);
+        else walk(it.items);
       }
     };
     walk(plan);
+    for (const r of refs) keep(r.ref.image, true, 0, 0);
     for (const [img, t] of this.images) {
       if (t.used) continue;
       if (t.texture && !this.lost) this.gl.deleteTexture(t.texture);
       this.images.delete(img);
     }
-    // Segments: runs of layers split by reference images.
-    const segs: Segment[] = [{ items: [] }];
-    for (const it of plan) {
-      if (it.kind === 'ref') {
-        segs.push({ ref: it.ref, opacity: it.opacity }, { items: [] });
-      } else (segs[segs.length - 1] as { items: PlanItem[] }).items.push(it);
-    }
-    this.segments = segs;
+    // References under the image, the image (one composite = the export), references over it.
+    const ref = (r: ReferenceOverlay): Segment => ({ ref: r.ref, opacity: r.opacity });
+    this.segments = [
+      ...refs.filter((r) => r.below).map(ref),
+      { items: plan.slice() },
+      ...refs.filter((r) => !r.below).map(ref),
+    ];
     this.markAllDirty();
   }
 
@@ -693,7 +697,6 @@ export class WebGLViewport {
     gl.bindFramebuffer(gl.FRAMEBUFFER, pair[0].fbo);
     gl.clearBufferuiv(gl.COLOR, 0, ZERO4);
     for (const it of items) {
-      if (it.kind === 'ref') continue;
       let src: WebGLTexture | null;
       if (it.kind === 'group') {
         const sub = this.chain(it.items, depth + 1);

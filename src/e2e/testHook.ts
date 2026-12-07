@@ -1,6 +1,6 @@
 import { ACTIONS } from '../actions/registry';
 import { BLEND_MODES, blendModeCode } from '../core/blend';
-import { runPlan, type PlanItem } from '../core/composite';
+import { runPlan, type PlanItem, type ReferenceOverlay } from '../core/composite';
 import { flattenFrame } from '../core/flatten';
 import { createImage, type PixelImage } from '../core/image';
 import { getCel } from '../core/sprite';
@@ -126,13 +126,24 @@ function compareCompositors(): Record<string, number> {
     ];
     // Semi-transparent backdrop variant: starts from `base` instead of an opaque layer.
     const plans = [plan, [item(base, 0, 255, true), ...plan.slice(1)]];
+    // A reference layer in the middle of the stack (drawn over the image, view only) must never
+    // change the composite: the GPU result still equals the CPU export.
+    const mid: ReferenceOverlay = {
+      ref: { image: small, x: 3, y: 5, scale: 2, smooth: false },
+      opacity: 200,
+      layerId: 'ref',
+      below: false,
+    };
     let diff = 0;
-    for (const p of plans) {
-      vp.setScene(W, H, p);
+    for (const p of [
+      ...plans.map((q) => [q, []] as const),
+      ...plans.map((q) => [q, [mid]] as const),
+    ]) {
+      vp.setScene(W, H, p[0], p[1]);
       const gpu = vp.readComposite();
       if (!gpu) return { all: -1 };
       const cpu = new Uint8Array(W * H * 4);
-      runPlan(p, { x: 0, y: 0, w: W, h: H }, cpu);
+      runPlan(p[0], { x: 0, y: 0, w: W, h: H }, cpu);
       for (let i = 0; i < cpu.length; i += 4) {
         if (
           cpu[i] !== gpu[i] ||
