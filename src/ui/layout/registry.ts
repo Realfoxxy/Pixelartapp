@@ -5,7 +5,7 @@ import type { StringKey } from '../../i18n';
  * system places it. Later phases add their panels here instead of adding fixed DOM.
  * Components and icons are mapped in panels.tsx.
  */
-export const PANEL_IDS = ['tools', 'toolOptions', 'palette', 'color', 'layers'] as const;
+export const PANEL_IDS = ['tools', 'toolOptions', 'palette', 'color', 'layers', 'preview'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 export const ZONE_IDS = ['left', 'right', 'bottom', 'top'] as const;
@@ -104,6 +104,20 @@ export const PANELS: Readonly<Record<PanelId, PanelSpec>> = {
     priority: 60,
     defaultZone: { landscape: 'bottom', portrait: 'bottom' },
     defaultHShare: { landscape: 0.3, portrait: 0.35 },
+  },
+  preview: {
+    id: 'preview',
+    titleKey: 'panel.preview',
+    // The animation at an integer zoom; starts as an icon (open it, or float it anywhere).
+    minW: 120,
+    maxW: 420,
+    minH: 120,
+    maxH: 480,
+    defaultW: 240,
+    defaultH: 240,
+    priority: 30,
+    defaultZone: { landscape: 'bottom', portrait: 'bottom' },
+    defaultCollapsed: ['landscape', 'portrait'],
   },
 };
 

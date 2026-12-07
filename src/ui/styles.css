@@ -2009,6 +2009,10 @@ select {
   margin: 1px 0;
   overflow: hidden;
 }
+.tl-row .layer-thumb {
+  /* The cel strip shows every frame's thumbnail. */
+  display: none;
+}
 .tl-cells {
   width: 100%;
   height: 100%;
@@ -2019,6 +2023,37 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.preview-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.panel-body:has(> .preview-panel) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.preview-box {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+}
+.preview-canvas {
+  image-rendering: pixelated;
+  background-image: repeating-conic-gradient(#a8a8a8 0 25%, #d6d6d6 0 50%);
+  background-size: 16px 16px;
+}
+.preview-panel .tl-group {
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 2px;
 }
 
 /* ===== Classic theme (Settings → Theme): grey and beige, bevelled, no blue anywhere.

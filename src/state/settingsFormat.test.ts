@@ -93,7 +93,7 @@ describe('settings format', () => {
     expect(settings.layoutOffer).toBe(true);
     // Left zone size is clamped to what its widest panel needs.
     expect(settings.layouts.landscape.zones.left.size).toBe(200);
-    expect(settings.layouts.landscape.collapsed).toEqual(['tools']);
+    expect(settings.layouts.landscape.collapsed).toEqual(['tools', 'preview']);
     expect(settings.layouts.portrait.floating).toEqual([
       { id: 'color', x: 10, y: 20, w: 240, h: 300 },
     ]);

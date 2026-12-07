@@ -47,7 +47,7 @@ describe('layout migration 0.5.0 -> 0.5.1', () => {
     expect(l.zones.left.panels).toEqual(['tools', 'palette', 'color']);
     expect(l.zones.left.size).toBe(260);
     expect(l.zones.right.panels).toEqual(['layers']);
-    expect(l.zones.bottom.panels).toEqual(['toolOptions']); // kept where the user had it
+    expect(l.zones.bottom.panels).toEqual(['toolOptions', 'preview']); // kept where the user had it
     expect(l.zones.top.panels).toEqual([]);
     expect(settings.layoutOffer).toBe(true);
     // The untouched portrait layout still gets the new default.
