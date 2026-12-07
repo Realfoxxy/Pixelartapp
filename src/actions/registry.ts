@@ -10,6 +10,7 @@ import * as sel from '../state/selectionActions';
 import { applyFloating, liftSelection, refreshPreview, startTransform } from '../state/floating';
 import { flipFloating, setTransformMode, type TransformMode } from '../state/transformOps';
 import { nudge } from '../tools/moveTool';
+import { renderFloatsInWorker } from '../workers/paintClient';
 import {
   clipboardData,
   copyMerged,
@@ -481,7 +482,13 @@ function openTransform(): void {
   };
   const fl = startTransform(
     d,
-    { ...liftOptions('Transform'), algo: o.rotateAlgo, cleanup: o.transformCleanup },
+    {
+      ...liftOptions('Transform'),
+      algo: o.rotateAlgo,
+      cleanup: o.transformCleanup,
+      renderOffThread: renderFloatsInWorker,
+      busy: (on) => ui().setBusy(on),
+    },
     back,
   );
   if (fl) return;

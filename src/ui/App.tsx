@@ -3,6 +3,7 @@ import { MEMORY_WARNING_BYTES } from '../core/limits';
 import { CanvasView } from './CanvasView';
 import { CanvasSizeDialog } from './CanvasSizeDialog';
 import { ModifySelectionDialog, NamedSelectionsDialog } from './SelectionDialogs';
+import { BusyOverlay } from './BusyOverlay';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExportDialog } from './ExportDialog';
 import { FileReminderBanner } from './FileReminderBanner';
@@ -42,6 +43,7 @@ import { useStorageStatus } from '../state/storageStatus';
 
 export function App() {
   const dialog = useAppUi((s) => s.dialog);
+  const busy = useAppUi((s) => s.busy);
   const closeDialog = useAppUi((s) => s.closeDialog);
   const openDialog = useAppUi((s) => s.openDialog);
   const t = useT();
@@ -85,6 +87,7 @@ export function App() {
       )}
       {dialog === 'new' && <NewSpriteDialog onClose={closeDialog} />}
       {dialog === 'canvasSize' && <CanvasSizeDialog onClose={closeDialog} />}
+      {busy && <BusyOverlay />}
       {dialog === 'selectModify' && <ModifySelectionDialog onClose={closeDialog} />}
       {dialog === 'selectNamed' && <NamedSelectionsDialog onClose={closeDialog} />}
       {dialog === 'export' && <ExportDialog onClose={closeDialog} />}

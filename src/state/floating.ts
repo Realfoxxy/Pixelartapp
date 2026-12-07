@@ -12,16 +12,18 @@ import { readMaskRect, selectionFromMask, writeMaskRect } from '../core/selectio
 import { contentMask } from '../core/selectionOps';
 import { getCel, type Layer } from '../core/sprite';
 import {
-  applyMap,
-  cleanupTransformed,
   identityParams,
-  needsRotsprite,
   ROTSPRITE_MAX_AREA,
-  rotspriteUpscale,
   transformMap,
   type TransformMap,
   type TransformParams,
 } from '../core/transform';
+import { deforms, renderFloat, type FloatRender, type FloatRenderJob } from './floatRender';
+
+/** Largest source area whose live preview uses RotSprite (bigger: nearest while dragging). */
+export const PREVIEW_ROTSPRITE_AREA = 256 * 256;
+/** Above this total source area, Apply renders in the paint worker. */
+export const WORKER_TRANSFORM_AREA = 256 * 256;
 import type { ColorScope, RotateAlgo } from '../tools/toolOptions';
 import type { DocumentSession } from './documentSession';
 
@@ -83,39 +85,37 @@ export class Floating {
     return this.bounds.h;
   }
 
-  /** Destination map of one piece (RotSprite needs the piece's own colors). */
-  mapFor(piece: FloatPiece): TransformMap {
-    const p = this.params;
-    const area = this.w * this.h;
-    const rot = this.algo === 'rotsprite' && needsRotsprite(p);
-    let up8: Int32Array | undefined;
-    if (rot && area <= ROTSPRITE_MAX_AREA) {
-      piece.up8 ??= rotspriteUpscale(piece.src, this.mask, this.w, this.h);
-      up8 = piece.up8;
-    } else if (rot) this.rotspriteFallback = true;
-    return transformMap(p, { w: this.w, h: this.h, mask: this.mask, up8 });
+  /** The render job of a piece with the current params (also what the worker runs). */
+  job(piece: FloatPiece, preview = false): FloatRenderJob {
+    return {
+      params: this.params,
+      w: this.w,
+      h: this.h,
+      mask: this.mask,
+      src: piece.src,
+      srcIdx: piece.srcIdx,
+      rotsprite: this.algo === 'rotsprite',
+      // Live previews of big selections rotate with nearest (fast); Apply does RotSprite.
+      rotspriteMax: preview ? PREVIEW_ROTSPRITE_AREA : ROTSPRITE_MAX_AREA,
+      cleanup: this.cleanup,
+    };
   }
 
   /** True when the result is not a plain move / flip / quarter turn (cleanup applies). */
   get deforms(): boolean {
-    const p = this.params;
-    if (p.kind !== 'affine') return true;
-    const quarter = ((p.angle % 90) + 90) % 90 === 0;
-    const whole = (v: number) => Number.isInteger(Math.abs(v));
-    return !quarter || p.skewX !== 0 || p.skewY !== 0 || !whole(p.sx) || !whole(p.sy);
+    return deforms(this.params);
   }
 
-  /** Renders a piece: dest rect, RGBA values, indices (Indexed) and the map (-1 = empty). */
-  render(piece: FloatPiece): { map: TransformMap; px: Uint32Array; idx?: Uint8Array } {
-    const map = this.mapFor(piece);
-    const px = applyMap(map, piece.src, new Uint32Array(map.pos.length));
-    if (this.cleanup && this.deforms) {
-      cleanupTransformed(px, map.pos, map.rect.w, map.rect.h, piece.src, this.w, this.h);
-    }
-    const idx = piece.srcIdx
-      ? applyMap(map, piece.srcIdx, new Uint8Array(map.pos.length))
-      : undefined;
-    return { map, px, idx };
+  /** Renders a piece on this thread: dest rect, RGBA values, indices and the map (-1 = empty). */
+  render(piece: FloatPiece, preview = false): FloatRender {
+    const r = renderFloat(this.job(piece, preview), piece);
+    if (r.fallback) this.rotspriteFallback = true;
+    return r;
+  }
+
+  /** Source area of all pieces: above WORKER_TRANSFORM_AREA, Apply renders in the worker. */
+  get workArea(): number {
+    return this.w * this.h * this.pieces.length;
   }
 
   /** Mask coverage of the current params (nearest; shape of the new selection). */
@@ -284,7 +284,7 @@ export function refreshPreview(d: DocumentSession): void {
       p.preview = null;
       continue;
     }
-    const { map, px } = fl.render(p);
+    const { map, px } = fl.render(p, true);
     const r = { ...map.rect };
     clipInto(r, width, height);
     if (isEmptyRect(r)) {
@@ -338,7 +338,7 @@ export function cancelFloating(d: DocumentSession): void {
  * what is below) and records ONE undo step with the new selection. Pixels outside the canvas
  * are dropped.
  */
-export function applyFloating(d: DocumentSession): boolean {
+export function applyFloating(d: DocumentSession, renders?: Map<FloatPiece, FloatRender>): boolean {
   const fl = d.floating;
   if (!fl) return false;
   const sp = d.sprite;
@@ -353,7 +353,7 @@ export function applyFloating(d: DocumentSession): boolean {
       if (d.activeLayerId !== p.layer.id || d.activeFrame !== p.frame) continue;
       img = d.ensureActiveCel().image;
     }
-    const { map, px, idx } = fl.render(p);
+    const { map, px, idx } = renders?.get(p) ?? fl.render(p);
     const dest = { ...map.rect };
     clipInto(dest, W, H);
     const rect = emptyRect();
@@ -446,6 +446,12 @@ function forceOpaque(img: PixelImage, r: Rect): void {
 export interface TransformStart extends LiftOptions {
   algo: RotateAlgo;
   cleanup: boolean;
+  /**
+   * Renders the pieces of a large transform off the UI thread (paint worker). `busy` is told
+   * when such work starts and ends (the UI blocks input meanwhile).
+   */
+  renderOffThread?: (jobs: FloatRenderJob[]) => Promise<FloatRender[]>;
+  busy?: (on: boolean) => void;
 }
 
 /**
@@ -468,11 +474,33 @@ export function startTransform(
   refreshPreview(d);
   const finish = (apply: boolean) => {
     if (d.pendingEdit === pending) d.setPendingEdit(null);
-    if (d.floating === fl) {
-      if (apply) applyFloating(d);
-      else cancelFloating(d);
+    if (d.floating !== fl) return onDone();
+    if (!apply) {
+      cancelFloating(d);
+      return onDone();
     }
-    onDone();
+    const off = o.renderOffThread;
+    if (!off || fl.workArea <= WORKER_TRANSFORM_AREA) {
+      applyFloating(d);
+      return onDone();
+    }
+    // Large: render in the worker, then write the result (the floating stays shown meanwhile).
+    const pieces = fl.pieces.filter((p) => p.image || p.frame === d.activeFrame);
+    o.busy?.(true);
+    void off(pieces.map((p) => fl.job(p)))
+      .then(
+        (renders) => {
+          if (renders.some((r) => r.fallback)) fl.rotspriteFallback = true;
+          if (d.floating === fl) applyFloating(d, new Map(pieces.map((p, i) => [p, renders[i]!])));
+        },
+        () => {
+          if (d.floating === fl) applyFloating(d);
+        },
+      )
+      .finally(() => {
+        o.busy?.(false);
+        onDone();
+      });
   };
   const pending = { commit: () => finish(true), cancel: () => finish(false) };
   d.setPendingEdit(pending);

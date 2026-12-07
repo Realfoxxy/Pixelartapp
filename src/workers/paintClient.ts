@@ -1,5 +1,6 @@
 import type { FillRequest, FillResult, FillRunner, SelectMaskRunner } from '../tools/tool';
 import { computeSelectMask, type SelectMaskRequest } from '../core/selectionOps';
+import { renderFloat, type FloatRender, type FloatRenderJob } from '../state/floatRender';
 import { computeFill } from '../tools/bucketTool';
 import { RpcClient } from './rpc';
 import type { PaintOps, RemapRequest } from './paintOps';
@@ -62,3 +63,26 @@ export const runSelectMask: SelectMaskRunner = (req: SelectMaskRequest) => {
     )
     .catch(() => computeSelectMask(req));
 };
+
+/**
+ * Renders every piece of a large transform in the paint worker (copies of the source data; the
+ * document keeps its own). Falls back to this thread if the worker fails.
+ */
+export async function renderFloatsInWorker(jobs: FloatRenderJob[]): Promise<FloatRender[]> {
+  const out: FloatRender[] = [];
+  for (const job of jobs) {
+    const src = job.src.slice();
+    const mask = job.mask.slice();
+    const srcIdx = job.srcIdx?.slice();
+    const transfer: Transferable[] = [src.buffer, mask.buffer];
+    if (srcIdx) transfer.push(srcIdx.buffer);
+    out.push(
+      typeof Worker === 'undefined'
+        ? renderFloat(job)
+        : await paintWorker
+            .call('renderFloat', { ...job, src, mask, srcIdx }, transfer)
+            .catch(() => renderFloat(job)),
+    );
+  }
+  return out;
+}
