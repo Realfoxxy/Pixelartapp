@@ -37,7 +37,7 @@ import {
   type ToolId,
   type ViewControl,
 } from '../tools/tool';
-import { runFill } from '../workers/paintClient';
+import { runFill, runSelectMask } from '../workers/paintClient';
 import { showToast } from './toastStore';
 
 /** Duration of the highlight shown when hold-to-straighten snaps. */
@@ -100,7 +100,9 @@ export function CanvasView() {
       return null;
     };
     let shownSelection = session.selection;
-    renderer.setSelection(shownSelection.mask);
+    /** Mask the renderer shows: a tool's live selection shape, or the selection. */
+    let shownMask: Uint8Array | null = null;
+    let shownSerial = -1;
     const bindLayers = () => {
       // The composite is exactly the export; reference layers are view-only overlays. Onion
       // skin: neighbouring frames composited on their own, drawn faded under the current one.
@@ -167,6 +169,13 @@ export function CanvasView() {
       clearOverlay(overlay);
       (activeTool ?? pendingTool())?.overlay?.(overlay);
       renderer.overlay = overlay;
+      const wantMask = overlay.selPreview ?? shownSelection.mask;
+      const serial = overlay.selPreview ? overlay.selPreviewSerial : -1;
+      if (wantMask !== shownMask || serial !== shownSerial) {
+        shownMask = wantMask;
+        shownSerial = serial;
+        renderer.setSelection(wantMask);
+      }
       renderer.px = dpr;
       const scale = deviceScale(view.zoom, dpr);
       renderer.scale = scale;
@@ -320,6 +329,7 @@ export function CanvasView() {
           handleRadius: (HANDLE_GRAB_CSS_PX * dpr) / deviceScale(view.zoom, dpr),
           view: viewControl,
           runFill,
+          runSelectMask,
           batchMoves: true,
         };
         tool.down(ctx, sp.x, sp.y, devX, devY);
@@ -446,7 +456,8 @@ export function CanvasView() {
       bindLayers();
       renderer.invalidateAll();
       shownSelection = session.selection;
-      renderer.setSelection(shownSelection.mask);
+      shownMask = null;
+      shownSerial = -2; // re-upload (the sprite size may have changed)
       if (sprite.width !== shownW || sprite.height !== shownH) {
         shownW = sprite.width;
         shownH = sprite.height;
@@ -460,10 +471,7 @@ export function CanvasView() {
     });
     // Selection changes (select tool, undo/redo, select all) update the outline.
     const offChange = session.onChange(() => {
-      if (session.selection !== shownSelection) {
-        shownSelection = session.selection;
-        renderer.setSelection(shownSelection.mask);
-      }
+      shownSelection = session.selection;
       requestDraw(); // pending shapes committed or cancelled: handles change
     });
     const offPixels = session.onPixels((image, rect) => {

@@ -6,7 +6,8 @@ import { useEditor, useSessionRevision } from '../state/editorStore';
 import { useSettings, useT } from '../state/settingsStore';
 import { useActiveToolOptions } from '../state/toolState';
 import { createTools } from '../tools/index';
-import type { ToolId, ToolOptionsSchema } from '../tools/tool';
+import { SELECT_METHODS, type ToolId, type ToolOptionsSchema } from '../tools/tool';
+import { SELECT_MODES } from '../core/selectionOps';
 import { SPRAY_RADIUS_MAX, type ToolOptions } from '../tools/toolOptions';
 import type { PerToolOptions, SharedToolOptions } from '../tools/toolSettings';
 import { ActionButton } from './ActionButton';
@@ -34,7 +35,12 @@ const HINTS: Partial<Record<ToolId, StringKey>> = {
   curve: 'curve.hint',
   polygon: 'polygon.hint',
   zoom: 'zoom.hint',
-  rectSelect: 'select.hint',
+  selectRect: 'select.hint.rect',
+  selectEllipse: 'select.hint.rect',
+  selectLasso: 'select.hint.lasso',
+  selectPolygon: 'select.hint.polygon',
+  selectWand: 'select.hint.wand',
+  selectColor: 'select.hint.color',
 };
 
 const SIZE_PRESETS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32, 48, 64] as const;
@@ -51,6 +57,9 @@ const INK_ICONS: Record<InkMode, ComponentType> = {
 
 const SHARED_KEYS = new Set<string>([
   'colorScope',
+  'editScope',
+  'selectMethod',
+  'selectMode',
   'shadeRamp',
   'shadeUsePalette',
   'shadePaletteFrom',
@@ -88,6 +97,24 @@ function useItems(): Item[] {
   const add = (key: string, node: ReactNode) => items.push({ key, node });
   const setSize = (v: number) => useSettings.getState().setToolSize(tool, v);
 
+  if (schema.select) {
+    add(
+      'selMethod',
+      <Group label={t('tool.select')}>
+        {SELECT_METHODS.map((m) => (
+          <ActionButton key={m} id={`select.${m}`} active={schema.select === m} />
+        ))}
+      </Group>,
+    );
+    add(
+      'selMode',
+      <Group>
+        {SELECT_MODES.map((m) => (
+          <ActionButton key={m} id={`select.${m}`} active={o.selectMode === m} />
+        ))}
+      </Group>,
+    );
+  }
   if (session.pendingEdit !== null) {
     add(
       'pending',
@@ -288,12 +315,56 @@ function useItems(): Item[] {
       <Toggle on={o.zoomOut} label={t('zoom.out')} onChange={(v) => set({ zoomOut: v })} />,
     );
   }
-  if (tool === 'rectSelect') {
+  if (schema.select) {
+    const m = schema.select;
+    if (m === 'wand' || m === 'color') {
+      add(
+        'selTolerance',
+        <NumberPicker
+          label={t('select.tolerance')}
+          value={o.selectTolerance}
+          min={0}
+          max={255}
+          presets={TOLERANCE_PRESETS}
+          onChange={(v) => set({ selectTolerance: v })}
+        />,
+      );
+      if (m === 'wand') {
+        add(
+          'selContiguous',
+          <Segmented
+            value={o.selectContiguous}
+            items={[
+              { value: true, label: t('select.contiguous') },
+              { value: false, label: t('select.global') },
+            ]}
+            onChange={(v) => set({ selectContiguous: v })}
+          />,
+        );
+      }
+      add(
+        'selSample',
+        <Group label={t('select.sample')}>
+          <Segmented
+            value={o.selectSample}
+            items={[
+              { value: 'layer', label: t('select.sample.layer') },
+              { value: 'merged', label: t('select.sample.merged') },
+              { value: 'frames', label: t('select.sample.frames') },
+            ]}
+            onChange={(v) => set({ selectSample: v })}
+          />
+        </Group>,
+      );
+    }
     add(
-      'select',
+      'selCommands',
       <Group>
         <ActionButton id="select.all" />
         <ActionButton id="select.none" />
+        <ActionButton id="select.reselect" />
+        <ActionButton id="select.invert" />
+        <ActionButton id="select.layerContent" />
       </Group>,
     );
   }

@@ -86,7 +86,7 @@ test.describe('Phase 2 drawing tools (touch)', () => {
 
   test('rectangle select + bucket: the fill stops at the selection border', async ({ page }) => {
     await openApp(page);
-    await tool(page, 'Rectangle select');
+    await tool(page, 'Select');
     const ts = await Touchscreen.create(page);
     await touchDrag(page, ts, [4, 4], [13, 9]);
     expect(await hook(page, (h) => h.selectionBounds())).toEqual({ x: 4, y: 4, w: 10, h: 6 });
@@ -103,7 +103,7 @@ test.describe('Phase 2 drawing tools (touch)', () => {
     });
     expect(await hook(page, (h) => h.undoCount())).toBe(2);
     // Tap with the select tool clears the selection (one more undo step).
-    await tool(page, 'Rectangle select');
+    await tool(page, 'Select');
     await ts.start(await spriteToClient(page, 25, 25));
     await ts.end();
     expect(await hook(page, (h) => h.selectionBounds())).toBeNull();

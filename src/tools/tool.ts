@@ -2,6 +2,7 @@ import type { BrushShape } from '../core/brush';
 import type { Rgba } from '../core/color';
 import type { FillOptions } from '../core/floodFill';
 import type { Rect } from '../core/rect';
+import type { SelectMaskRequest } from '../core/selectionOps';
 import type { DocumentSession } from '../state/documentSession';
 import type { ToolOptions } from './toolOptions';
 
@@ -19,9 +20,29 @@ export const TOOL_IDS = [
   'eyedropper',
   'hand',
   'zoom',
-  'rectSelect',
+  'selectRect',
+  'selectEllipse',
+  'selectLasso',
+  'selectPolygon',
+  'selectWand',
+  'selectColor',
+  'move',
+  'transform',
 ] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
+
+/** The Select tool's methods: one tools-column button, one tool (with its own options) each. */
+export const SELECT_METHODS = ['rect', 'ellipse', 'lasso', 'polygon', 'wand', 'color'] as const;
+export type SelectMethod = (typeof SELECT_METHODS)[number];
+export const SELECT_TOOL: Record<SelectMethod, ToolId> = {
+  rect: 'selectRect',
+  ellipse: 'selectEllipse',
+  lasso: 'selectLasso',
+  polygon: 'selectPolygon',
+  wand: 'selectWand',
+  color: 'selectColor',
+};
+export const isSelectTool = (id: ToolId): boolean => id.startsWith('select');
 
 /** Which color a pointer stroke uses (mouse right button / pen barrel button = secondary). */
 export type StrokeColor = 'primary' | 'secondary';
@@ -51,6 +72,11 @@ export interface FillResult {
 /** Computes a bucket fill region; may run in a worker (then it returns a promise). */
 export type FillRunner = (req: FillRequest) => FillResult | Promise<FillResult>;
 
+/** Magic wand / select by color mask; may run in a worker (then it returns a promise). */
+export type SelectMaskRunner = (
+  req: SelectMaskRequest,
+) => Uint8Array | null | Promise<Uint8Array | null>;
+
 /** Everything a tool needs for one stroke; filled in at pointerdown. */
 export interface ToolContext {
   session: DocumentSession;
@@ -75,6 +101,8 @@ export interface ToolContext {
   view?: ViewControl;
   /** Bucket fill region computation (default: synchronous, on this thread). */
   runFill?: FillRunner;
+  /** Magic wand / select by color computation (default: synchronous, on this thread). */
+  runSelectMask?: SelectMaskRunner;
   /** Random source in [0, 1) (Spray; tests pass a seeded one). */
   random?: () => number;
   /** Shape tools redraw on flush() instead of on every move() (one redraw per pointer event). */
@@ -101,6 +129,8 @@ export interface ToolOptionsSchema {
   spray?: boolean;
   sample?: boolean;
   zoom?: boolean;
+  /** Select tool: mode toggles plus the method's own options. */
+  select?: SelectMethod;
 }
 
 /** On-canvas helpers drawn by the renderer (sprite px; handles at pixel centres). */
@@ -113,6 +143,10 @@ export interface ToolOverlay {
   guideCount: number;
   /** Dashed rectangle (selection preview); w = 0 = none. */
   readonly rect: Rect;
+  /** Live selection shape (sprite-sized mask) shown instead of the selection; null = none. */
+  selPreview: Uint8Array | null;
+  /** Bumped whenever selPreview's contents change (the view re-uploads it). */
+  selPreviewSerial: number;
 }
 
 export const MAX_HANDLES = 8;
@@ -124,12 +158,15 @@ export const createOverlay = (): ToolOverlay => ({
   guides: new Float32Array(MAX_GUIDES * 4),
   guideCount: 0,
   rect: { x: 0, y: 0, w: 0, h: 0 },
+  selPreview: null,
+  selPreviewSerial: 0,
 });
 
 export function clearOverlay(o: ToolOverlay): void {
   o.handleCount = 0;
   o.guideCount = 0;
   o.rect.w = o.rect.h = 0;
+  o.selPreview = null;
 }
 
 export function addHandle(o: ToolOverlay, x: number, y: number): void {

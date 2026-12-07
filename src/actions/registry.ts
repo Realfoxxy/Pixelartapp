@@ -4,8 +4,9 @@ import type { StringKey } from '../i18n';
 import { useEditor } from '../state/editorStore';
 import { useSettings } from '../state/settingsStore';
 import { setActiveToolOptions, stepActiveToolSize, toolOptionsOf } from '../state/toolState';
-import { noSelection, selectAll } from '../core/selection';
-import type { ToolId } from '../tools/tool';
+import type { SelectMode } from '../core/selectionOps';
+import { SELECT_TOOL, type SelectMethod, type ToolId } from '../tools/tool';
+import * as sel from '../state/selectionActions';
 import { useAppUi } from '../ui/appUiStore';
 import { dialogStack } from '../ui/dialogStack';
 import {
@@ -80,6 +81,18 @@ import {
   TagIcon,
   TimerIcon,
   UnlinkIcon,
+  ColorSelectIcon,
+  InvertSelectionIcon,
+  LassoIcon,
+  LayerContentIcon,
+  ModeAddIcon,
+  ModeIntersectIcon,
+  ModeReplaceIcon,
+  ModeSubtractIcon,
+  PolygonSelectIcon,
+  ReselectIcon,
+  SelectEllipseIcon,
+  WandIcon,
 } from '../ui/icons';
 import { togglePanels, useLayoutUi } from '../ui/layout/layoutStore';
 import * as pal from '../ui/palette/paletteActions';
@@ -161,7 +174,7 @@ export type ActionId =
   | 'tool.spray'
   | 'tool.hand'
   | 'tool.zoom'
-  | 'tool.rectSelect'
+  | 'tool.select'
   | 'tool.previous'
   | 'tool.pixelPerfect'
   | 'tool.shapeFill'
@@ -177,6 +190,19 @@ export type ActionId =
   | 'brush.line'
   | 'select.all'
   | 'select.none'
+  | 'select.rect'
+  | 'select.ellipse'
+  | 'select.lasso'
+  | 'select.polygon'
+  | 'select.wand'
+  | 'select.color'
+  | 'select.replace'
+  | 'select.add'
+  | 'select.subtract'
+  | 'select.intersect'
+  | 'select.reselect'
+  | 'select.invert'
+  | 'select.layerContent'
   | 'color.swap'
   | 'color.default'
   | 'color.mode'
@@ -294,6 +320,33 @@ const toolDef = (
 
 type Defs = { [K in ActionId]: Omit<ActionDef, 'id'> };
 
+/** A Select-tool method button: switches to that method (remembered for the Select button). */
+const selectMethodDef = (
+  m: SelectMethod,
+  label: StringKey,
+  icon: () => JSX.Element,
+  shortcuts: readonly Shortcut[],
+): Omit<ActionDef, 'id'> => ({
+  group: 'select',
+  label,
+  icon,
+  shortcuts,
+  tool: SELECT_TOOL[m],
+  run: () => {
+    useSettings.getState().setSharedToolOptions({ selectMethod: m });
+    ed().setTool(SELECT_TOOL[m]);
+  },
+});
+
+/** A selection mode toggle (no modifier keys needed on touch). */
+const selectModeDef = (m: SelectMode, icon: () => JSX.Element): Omit<ActionDef, 'id'> => ({
+  group: 'select',
+  label: `select.mode.${m}`,
+  icon,
+  shortcuts: [],
+  run: () => useSettings.getState().setSharedToolOptions({ selectMode: m }),
+});
+
 const doc = () => ed().session;
 /** Runs a frame/cel operation (stops playback first); warns when memory grows large. */
 const frameOp = (fn: () => boolean) => () => {
@@ -376,7 +429,15 @@ const DEFS: Defs = {
   'tool.spray': toolDef('spray', 'tool.spray', SprayIcon, [k('s', { shift: true })]),
   'tool.hand': toolDef('hand', 'tool.hand', HandIcon, [k('h')]),
   'tool.zoom': toolDef('zoom', 'tool.zoom', ZoomToolIcon, [k('z')]),
-  'tool.rectSelect': toolDef('rectSelect', 'tool.rectSelect', RectSelectIcon, [k('m')]),
+  'tool.select': {
+    group: 'tools',
+    label: 'tool.select',
+    icon: RectSelectIcon,
+    shortcuts: [k('m')],
+    // The tools-column Select button opens the method used last.
+    tool: 'selectRect',
+    run: () => ed().setTool(SELECT_TOOL[toolOptionsOf().selectMethod]),
+  },
   'tool.pixelPerfect': {
     group: 'tools',
     label: 'action.togglePixelPerfect',
@@ -472,24 +533,55 @@ const DEFS: Defs = {
     shortcuts: [],
     run: () => setActiveToolOptions({ brushShape: 'line' }),
   },
-  // Selection (basic; the full toolset comes in Phase 6)
+  // Selection (Phase 6). Every selection change is one undo step.
   'select.all': {
     group: 'select',
     label: 'select.all',
     icon: SelectAllIcon,
     shortcuts: [k('a', { mod: true })],
-    run: () => {
-      const s = ed().session;
-      s.setSelection(selectAll(s.sprite.width, s.sprite.height), 'Select all');
-    },
+    run: () => sel.selectAllOf(doc()),
   },
   'select.none': {
     group: 'select',
     label: 'select.none',
     icon: DeselectIcon,
+    // Ctrl+D (bookmark in browsers) is not a reserved key: preventDefault keeps it for us.
     shortcuts: [k('d', { mod: true })],
     enabled: () => ed().session.selection.mask !== null,
-    run: () => ed().session.setSelection(noSelection(), 'Deselect'),
+    run: () => sel.deselect(doc()),
+  },
+  'select.rect': selectMethodDef('rect', 'select.method.rect', RectSelectIcon, []),
+  'select.ellipse': selectMethodDef('ellipse', 'select.method.ellipse', SelectEllipseIcon, []),
+  'select.lasso': selectMethodDef('lasso', 'select.method.lasso', LassoIcon, []),
+  'select.polygon': selectMethodDef('polygon', 'select.method.polygon', PolygonSelectIcon, []),
+  'select.wand': selectMethodDef('wand', 'select.method.wand', WandIcon, [k('w')]),
+  'select.color': selectMethodDef('color', 'select.method.color', ColorSelectIcon, []),
+  'select.replace': selectModeDef('replace', ModeReplaceIcon),
+  'select.add': selectModeDef('add', ModeAddIcon),
+  'select.subtract': selectModeDef('subtract', ModeSubtractIcon),
+  'select.intersect': selectModeDef('intersect', ModeIntersectIcon),
+  'select.reselect': {
+    group: 'select',
+    label: 'select.reselect',
+    icon: ReselectIcon,
+    shortcuts: [k('d', { mod: true, shift: true })],
+    enabled: () => sel.canReselect(doc()),
+    run: () => sel.reselect(doc()),
+  },
+  'select.invert': {
+    group: 'select',
+    label: 'select.invert',
+    icon: InvertSelectionIcon,
+    // Not Ctrl+Shift+I: browsers keep it for the developer tools.
+    shortcuts: [k('i', { mod: true })],
+    run: () => sel.invert(doc()),
+  },
+  'select.layerContent': {
+    group: 'select',
+    label: 'select.layerContent',
+    icon: LayerContentIcon,
+    shortcuts: [],
+    run: () => sel.selectLayerContent(doc()),
   },
   // Color
   'color.swap': {

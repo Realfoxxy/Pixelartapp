@@ -5,7 +5,8 @@ import { createEyedropperTool } from './eyedropperTool';
 import { createLineTool } from './lineTool';
 import { createHandTool, createZoomTool } from './navTools';
 import { createContourTool, createPolygonTool } from './polygonTools';
-import { createRectSelectTool } from './selectTool';
+import { createSelectTool } from './selectTool';
+import { createPlaceholderTool } from './moveTool';
 import { createShapeTool } from './shapeTool';
 import { createSprayTool } from './sprayTool';
 import type { Tool, ToolId } from './tool';
@@ -26,6 +27,13 @@ export function createTools(): Record<ToolId, Tool> {
     eyedropper: createEyedropperTool(),
     hand: createHandTool(),
     zoom: createZoomTool(),
-    rectSelect: createRectSelectTool(),
+    selectRect: createSelectTool('rect'),
+    selectEllipse: createSelectTool('ellipse'),
+    selectLasso: createSelectTool('lasso'),
+    selectPolygon: createSelectTool('polygon'),
+    selectWand: createSelectTool('wand'),
+    selectColor: createSelectTool('color'),
+    move: createPlaceholderTool('move'),
+    transform: createPlaceholderTool('transform'),
   };
 }

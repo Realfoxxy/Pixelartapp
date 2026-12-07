@@ -6,7 +6,8 @@ import {
   type BrushShape,
 } from '../core/brush';
 import { INK_MODES, MAX_RAMP } from '../core/ink';
-import { TOOL_IDS, type ToolId } from './tool';
+import { SELECT_MODES } from '../core/selectionOps';
+import { SELECT_METHODS, TOOL_IDS, type ToolId } from './tool';
 import {
   bool,
   defaultToolOptions,
@@ -14,7 +15,9 @@ import {
   int,
   oneOf,
   PIXEL_PERFECT_TOOLS,
+  ROTATE_ALGOS,
   sanitizeColorScope,
+  SELECT_SAMPLES,
   SPRAY_RADIUS_MAX,
   type PixelPerfectTool,
   type ToolOptions,
@@ -47,10 +50,20 @@ export interface PerToolOptions {
   sprayDensity: number;
   eyedropperSample: ToolOptions['eyedropperSample'];
   zoomOut: boolean;
+  selectTolerance: number;
+  selectContiguous: boolean;
+  selectSample: ToolOptions['selectSample'];
+  moveLayer: boolean;
+  rotateAlgo: ToolOptions['rotateAlgo'];
+  transformCleanup: boolean;
+  warpGrid: 3 | 4;
 }
 
 export interface SharedToolOptions {
   colorScope: ToolOptions['colorScope'];
+  editScope: ToolOptions['editScope'];
+  selectMethod: ToolOptions['selectMethod'];
+  selectMode: ToolOptions['selectMode'];
   shadeRamp: ToolOptions['shadeRamp'];
   shadeUsePalette: boolean;
   shadePaletteFrom: number;
@@ -81,6 +94,13 @@ export const PER_TOOL_KEYS = [
   'sprayDensity',
   'eyedropperSample',
   'zoomOut',
+  'selectTolerance',
+  'selectContiguous',
+  'selectSample',
+  'moveLayer',
+  'rotateAlgo',
+  'transformCleanup',
+  'warpGrid',
 ] as const satisfies readonly (keyof PerToolOptions)[];
 
 /** Tools with a brush size (their schema has `brushSize`; a unit test keeps this in sync). */
@@ -123,6 +143,13 @@ function basePerTool(): PerToolOptions {
     sprayDensity: d.sprayDensity,
     eyedropperSample: d.eyedropperSample,
     zoomOut: d.zoomOut,
+    selectTolerance: d.selectTolerance,
+    selectContiguous: d.selectContiguous,
+    selectSample: d.selectSample,
+    moveLayer: d.moveLayer,
+    rotateAlgo: d.rotateAlgo,
+    transformCleanup: d.transformCleanup,
+    warpGrid: d.warpGrid,
   };
 }
 
@@ -131,6 +158,8 @@ export function defaultPerTool(tool: ToolId): PerToolOptions {
   const o = basePerTool();
   // The eraser starts bigger and round: it clears areas, the pencil draws single pixels.
   if (tool === 'eraser') return { ...o, brushSize: 4, brushShape: 'circle' };
+  // Select by color selects every pixel of the color (never only the connected area).
+  if (tool === 'selectColor') return { ...o, selectContiguous: false };
   return o;
 }
 
@@ -138,6 +167,9 @@ export function defaultSharedOptions(): SharedToolOptions {
   const d = defaultToolOptions();
   return {
     colorScope: d.colorScope,
+    editScope: d.editScope,
+    selectMethod: d.selectMethod,
+    selectMode: d.selectMode,
     shadeRamp: [],
     shadeUsePalette: d.shadeUsePalette,
     shadePaletteFrom: d.shadePaletteFrom,
@@ -180,6 +212,13 @@ export function sanitizePerTool(raw: unknown, def: PerToolOptions): PerToolOptio
     sprayDensity: int(raw.sprayDensity, 1, 100, def.sprayDensity),
     eyedropperSample: oneOf(raw.eyedropperSample, EYEDROPPER_SAMPLES, def.eyedropperSample),
     zoomOut: bool(raw.zoomOut, def.zoomOut),
+    selectTolerance: int(raw.selectTolerance, 0, 255, def.selectTolerance),
+    selectContiguous: bool(raw.selectContiguous, def.selectContiguous),
+    selectSample: oneOf(raw.selectSample, SELECT_SAMPLES, def.selectSample),
+    moveLayer: bool(raw.moveLayer, def.moveLayer),
+    rotateAlgo: oneOf(raw.rotateAlgo, ROTATE_ALGOS, def.rotateAlgo),
+    transformCleanup: bool(raw.transformCleanup, def.transformCleanup),
+    warpGrid: oneOf(raw.warpGrid, [3, 4] as const, def.warpGrid),
   };
 }
 
@@ -189,6 +228,9 @@ export function sanitizeShared(raw: unknown): SharedToolOptions {
   const ramp = Array.isArray(raw.shadeRamp) ? raw.shadeRamp : [];
   return {
     colorScope: sanitizeColorScope(raw.colorScope, d.colorScope),
+    editScope: sanitizeColorScope(raw.editScope, d.editScope),
+    selectMethod: oneOf(raw.selectMethod, SELECT_METHODS, d.selectMethod),
+    selectMode: oneOf(raw.selectMode, SELECT_MODES, d.selectMode),
     shadeRamp: ramp
       .filter((c): c is number => typeof c === 'number' && Number.isInteger(c))
       .map((c) => c >>> 0)
@@ -225,6 +267,10 @@ export function migrateSharedToolOptions(old: ToolOptions): ToolSettings {
         ...old,
         brushSize: def.brushSize,
         brushShape: def.brushShape,
+        // Options added after schema 9 start at the tool's factory values.
+        selectTolerance: def.selectTolerance,
+        selectContiguous: def.selectContiguous,
+        selectSample: def.selectSample,
         pixelPerfect:
           old.pixelPerfect && (!ppTool || old.pixelPerfectTools[id as PixelPerfectTool]),
       },

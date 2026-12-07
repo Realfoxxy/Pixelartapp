@@ -1,6 +1,6 @@
 import type { ActionId } from '../actions/registry';
 import { useEditor } from '../state/editorStore';
-import type { ToolId } from '../tools/tool';
+import { isSelectTool, type ToolId } from '../tools/tool';
 import { ActionButton } from './ActionButton';
 
 /** Toolbar order (grouped: draw, shapes, fill, pick/navigate, select). */
@@ -16,7 +16,7 @@ const TOOL_ACTIONS: { id: ToolId; action: ActionId }[] = [
   { id: 'bucket', action: 'tool.bucket' },
   { id: 'spray', action: 'tool.spray' },
   { id: 'eyedropper', action: 'tool.eyedropper' },
-  { id: 'rectSelect', action: 'tool.rectSelect' },
+  { id: 'selectRect', action: 'tool.select' },
   { id: 'hand', action: 'tool.hand' },
   { id: 'zoom', action: 'tool.zoom' },
 ];
@@ -27,7 +27,11 @@ export function ToolPanel() {
   return (
     <div className="toolgrid">
       {TOOL_ACTIONS.map(({ id, action }) => (
-        <ActionButton key={id} id={action} active={tool === id} />
+        <ActionButton
+          key={id}
+          id={action}
+          active={id === 'selectRect' ? isSelectTool(tool) : tool === id}
+        />
       ))}
     </div>
   );

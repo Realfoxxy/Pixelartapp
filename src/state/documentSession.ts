@@ -94,6 +94,8 @@ export class DocumentSession {
   playing = false;
   /** Active selection (stays when switching frames/layers). Change it only via setSelection(). */
   selection: Selection = noSelection();
+  /** The selection before the last Deselect (Reselect brings it back); null = none. */
+  lastSelection: Selection | null = null;
   /**
    * End point (sprite px) of the last committed Pencil/Eraser stroke in this document: the start
    * of a Shift+click line. Per document (multi-document rule); not saved.
@@ -398,6 +400,8 @@ export class DocumentSession {
   setSelection(next: Selection, label = 'Selection'): void {
     const prev = this.selection;
     if (prev.mask === null && next.mask === null) return;
+    // Deselect remembers the selection for Reselect (view state, not saved).
+    if (next.mask === null) this.lastSelection = prev;
     this.execute(new SetSelectionCommand(label, this, prev, next));
   }
 

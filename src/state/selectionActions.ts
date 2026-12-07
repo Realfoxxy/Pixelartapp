@@ -1,0 +1,83 @@
+import { flattenFrame } from '../core/flatten';
+import { selectAll, selectionFromMask, noSelection } from '../core/selection';
+import {
+  borderSelection,
+  contentMask,
+  contractSelection,
+  expandSelection,
+  invertSelection,
+  type ModifyShape,
+} from '../core/selectionOps';
+import { getCel } from '../core/sprite';
+import type { DocumentSession } from './documentSession';
+
+/**
+ * Selection commands of a document (each one undo step, via DocumentSession.setSelection).
+ * Pure document logic; the action registry and the on-canvas bar call these.
+ */
+
+export function selectAllOf(d: DocumentSession): void {
+  d.setSelection(selectAll(d.sprite.width, d.sprite.height), 'Select all');
+}
+
+export function deselect(d: DocumentSession): void {
+  d.setSelection(noSelection(), 'Deselect');
+}
+
+/** Brings back the selection before the last Deselect (if it still fits the canvas). */
+export function canReselect(d: DocumentSession): boolean {
+  const l = d.lastSelection;
+  return (
+    !!l?.mask && l.mask.length === d.sprite.width * d.sprite.height && d.selection.mask === null
+  );
+}
+
+export function reselect(d: DocumentSession): void {
+  if (!canReselect(d)) return;
+  const l = d.lastSelection!;
+  d.setSelection({ mask: l.mask!.slice(), bounds: { ...l.bounds } }, 'Reselect');
+}
+
+export function invert(d: DocumentSession): void {
+  d.setSelection(invertSelection(d.selection, d.sprite.width, d.sprite.height), 'Invert selection');
+}
+
+/**
+ * Select layer content: the non-transparent pixels of the active cel (a group / reference layer:
+ * the merged visible image of the frame).
+ */
+export function selectLayerContent(d: DocumentSession): void {
+  const sp = d.sprite;
+  const cel = getCel(sp, d.activeLayerId, d.activeFrame);
+  const l = d.activeLayer;
+  const pixels =
+    l.type === 'normal' || l.type === 'background'
+      ? (cel?.image.pixels ?? new Uint32Array(sp.width * sp.height))
+      : flattenFrame(sp, d.activeFrame).pixels;
+  d.setSelection(
+    selectionFromMask(contentMask(pixels), sp.width, sp.height),
+    'Select layer content',
+  );
+}
+
+export type ModifyKind = 'expand' | 'contract' | 'border';
+
+export function modifySelection(
+  d: DocumentSession,
+  kind: ModifyKind,
+  n: number,
+  shape: ModifyShape,
+): void {
+  const { width, height } = d.sprite;
+  const fn =
+    kind === 'expand' ? expandSelection : kind === 'contract' ? contractSelection : borderSelection;
+  const next = fn(d.selection, width, height, n, shape);
+  if (next === d.selection) return;
+  const label =
+    kind === 'expand'
+      ? 'Expand selection'
+      : kind === 'contract'
+        ? 'Contract selection'
+        : 'Border selection';
+  d.setSelection(next, label);
+}

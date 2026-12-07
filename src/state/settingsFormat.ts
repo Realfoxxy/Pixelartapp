@@ -35,9 +35,12 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  *     Section color.palette is gone (Palette is a panel now).
  * 10 = color-operation scope gets frames: 'layer' -> 'cel' (current cel), 'all' (all layers of
  *      the one frame) -> 'frameLayers'; new values 'layerFrames' and 'all' (everything) (0.6.0).
+ * 11 = Select tool with six methods: tools.rectSelect -> tools.selectRect; new per-tool options
+ *      (select tolerance / contiguous / sample, move, transform) and shared select mode/method
+ *      and edit scope (0.7.0).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 10;
+export const SETTINGS_SCHEMA_VERSION = 11;
 
 export const MAX_FAVORITES = 100;
 export const MAX_RECENT_COLORS = 16;
@@ -179,6 +182,18 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
     const old = shared.colorScope;
     const colorScope = old === 'all' ? 'frameLayers' : old === 'layer' ? 'cel' : old;
     return { ...o, tools: { ...t, shared: { ...shared, colorScope } } };
+  },
+  // 10 -> 11: Rectangle select becomes the Select tool's rectangle method (its options move).
+  10: (o) => {
+    const tools = o.tools;
+    if (typeof tools !== 'object' || tools === null || Array.isArray(tools)) return o;
+    const t = tools as Raw;
+    const per = typeof t.tools === 'object' && t.tools !== null ? (t.tools as Raw) : {};
+    const { rectSelect, ...rest } = per;
+    return {
+      ...o,
+      tools: { ...t, tools: rectSelect === undefined ? rest : { ...rest, selectRect: rectSelect } },
+    };
   },
 };
 

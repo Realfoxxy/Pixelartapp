@@ -1,4 +1,5 @@
-import type { FillRequest, FillResult, FillRunner } from '../tools/tool';
+import type { FillRequest, FillResult, FillRunner, SelectMaskRunner } from '../tools/tool';
+import { computeSelectMask, type SelectMaskRequest } from '../core/selectionOps';
 import { computeFill } from '../tools/bucketTool';
 import { RpcClient } from './rpc';
 import type { PaintOps, RemapRequest } from './paintOps';
@@ -44,3 +45,16 @@ export function runRemap(req: RemapRequest): RemapResult | Promise<RemapResult> 
   if (mask) transfer.push(mask.buffer);
   return paintWorker.call('remap', { ...req, pixels, mask }, transfer).catch(local);
 }
+
+/**
+ * Magic wand / select by color: small jobs here, large ones (big canvas or all frames) in the
+ * paint worker, with copies of the pixels.
+ */
+export const runSelectMask: SelectMaskRunner = (req: SelectMaskRequest) => {
+  const total = req.width * req.height * req.images.length;
+  if (total <= WORKER_FILL_PIXELS || typeof Worker === 'undefined') return computeSelectMask(req);
+  const images = req.images.map((p) => p.slice());
+  return paintWorker
+    .call('selectMask', { ...req, images }, images.map((p) => p.buffer))
+    .catch(() => computeSelectMask(req));
+};

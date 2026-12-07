@@ -163,6 +163,8 @@ export class WebGLViewport {
   /** Selection mask (sprite-sized, 0/1) shown as a dashed outline; null = no selection. */
   private selMask: Uint8Array | null = null;
   private selTexture: WebGLTexture | null = null;
+  private selTexW = 0;
+  private selTexH = 0;
   private selDirty = false;
 
   /** Called after the context is restored, so the owner can schedule a redraw. */
@@ -545,36 +547,41 @@ export class WebGLViewport {
     };
   }
 
-  /** Uploads the selection mask as an R8 texture (sprite-sized; rebuilt from the typed array). */
+  /**
+   * Uploads the selection mask as an R8 texture (sprite-sized; rebuilt from the typed array).
+   * The texture is kept while the sprite size stays (live selection previews only re-upload).
+   */
   private uploadSelection(): void {
     const gl = this.gl;
     this.selDirty = false;
-    if (this.selTexture) gl.deleteTexture(this.selTexture);
-    this.selTexture = null;
     const mask = this.selMask;
-    if (!mask || mask.length !== this.spriteW * this.spriteH) return;
-    const tex = gl.createTexture();
+    const w = this.spriteW;
+    const h = this.spriteH;
+    if (!mask || mask.length !== w * h) {
+      if (this.selTexture) gl.deleteTexture(this.selTexture);
+      this.selTexture = null;
+      return;
+    }
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.R8,
-      this.spriteW,
-      this.spriteH,
-      0,
-      gl.RED,
-      gl.UNSIGNED_BYTE,
-      mask,
-    );
+    if (this.selTexture && this.selTexW === w && this.selTexH === h) {
+      gl.bindTexture(gl.TEXTURE_2D, this.selTexture);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, mask);
+    } else {
+      if (this.selTexture) gl.deleteTexture(this.selTexture);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, mask);
+      this.selTexture = tex;
+      this.selTexW = w;
+      this.selTexH = h;
+    }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.activeTexture(gl.TEXTURE0);
-    this.selTexture = tex;
   }
 
   private packMask(mask: Uint8Array): void {
