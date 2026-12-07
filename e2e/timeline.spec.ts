@@ -63,8 +63,11 @@ test('8-frame walk cycle, ping-pong tag, onion skin; plays with exact timing (fa
   expect(await hook(page, (h) => h.gpuPixels())).toEqual(await hook(page, (h) => h.flatPixels()));
   expect(await hook(page, (h) => h.durations())).toEqual(Array(8).fill(100));
 
-  // Exact timing: a fake clock drives requestAnimationFrame and performance.now.
-  await page.clock.install();
+  // Exact timing: a fake clock drives requestAnimationFrame and performance.now. It is paused,
+  // so only runFor() moves time (an installed clock otherwise keeps ticking with real time, and a
+  // slow machine would skip frames between the samples).
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.mouse.click(a.x, a.y); // back to frame 1
   await page.keyboard.press('p');
   expect(await hook(page, (h) => h.playing())).toBe(true);
