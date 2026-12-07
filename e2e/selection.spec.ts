@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
 import { collectErrors, expect, hook, openApp, spriteToClient, Touchscreen } from './helpers';
 
@@ -180,5 +181,77 @@ test.describe('Phase 6 selection and transform (touch)', () => {
     expect(await hook(page, (h) => h.tool())).toBe('transform');
     await page.keyboard.press('Escape');
     expect(await hook(page, (h) => h.tool())).toBe('move');
+  });
+
+  test('walk cycle: the same selection moves the pixels in every frame of the layer', async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await openApp(page);
+    const ts = await Touchscreen.create(page);
+    const { width: W } = await hook(page, (h) => h.size());
+    await tool(page, 'Pencil');
+    await drag(page, ts, [4, 4], [6, 4]);
+    // Two more frames (copies), each gets its own extra pixel.
+    for (let f = 1; f < 3; f++) {
+      await page.keyboard.press('Alt+Shift+D');
+      await tap(page, ts, 4, 6 + f);
+    }
+    expect(await hook(page, (h) => h.frameCount())).toBe(3);
+    await tool(page, 'Select');
+    await option(page, 'Rectangle selection');
+    await drag(page, ts, [3, 3], [8, 10]);
+    await option(page, 'All frames of this layer');
+    await mini(page, 'Move');
+    const undo0 = await hook(page, (h) => h.undoCount());
+    await drag(page, ts, [5, 5], [15, 5]);
+    expect(await hook(page, (h) => h.undoCount())).toBe(undo0 + 1);
+    for (let f = 0; f < 3; f++) {
+      const px = painted(await page.evaluate((k) => window.__pixelpad.celPixels(k), f), W);
+      expect(
+        px.every(([x]) => x! >= 14 && x! <= 16),
+        `frame ${f}`,
+      ).toBe(true);
+    }
+    // Select by color across all frames finds the color in every frame.
+    await tool(page, 'Select');
+    await option(page, 'Select by color');
+    await option(page, 'All frames');
+    await tap(page, ts, 14, 4);
+    const b = (await hook(page, (h) => h.selectionBounds()))!;
+    expect(b.y + b.h).toBeGreaterThanOrEqual(9); // includes the frame-3 pixel at y 8
+    expect(errors).toEqual([]);
+  });
+
+  test('paste a PNG from the system clipboard; a too large one is refused with a message', async ({
+    page,
+    context,
+  }) => {
+    const errors = collectErrors(page);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openApp(page);
+    const put = (file: string) =>
+      page.evaluate(
+        async (b64) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const blob = new Blob([bytes], { type: 'image/png' });
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        },
+        readFileSync(`e2e/fixtures/${file}`).toString('base64'),
+      );
+    await put('semi.png');
+    await tool(page, 'Select');
+    const n = await hook(page, (h) => h.undoCount());
+    await option(page, 'Paste image from system clipboard');
+    await expect.poll(() => hook(page, (h) => h.tool())).toBe('transform');
+    await mini(page, 'Apply');
+    expect(await hook(page, (h) => h.undoCount())).toBe(n + 1);
+    const b = (await hook(page, (h) => h.selectionBounds()))!;
+    expect([b.w, b.h]).toEqual([4, 3]);
+    await put('too-wide.png');
+    await option(page, 'Paste image from system clipboard');
+    await expect(page.getByText('too large to paste')).toBeVisible();
+    expect(await hook(page, (h) => h.undoCount())).toBe(n + 1);
+    expect(errors).toEqual([]);
   });
 });

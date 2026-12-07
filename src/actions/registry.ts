@@ -106,6 +106,9 @@ import {
   TrimIcon,
   ClearIcon,
   CopyIcon,
+  CopyMergedIcon,
+  PasteLayerIcon,
+  PasteSystemIcon,
   CutIcon,
   PasteIcon,
   BookmarkIcon,
@@ -728,7 +731,7 @@ const DEFS: Defs = {
   'edit.copyMerged': {
     group: 'edit',
     label: 'edit.copyMerged',
-    icon: CopyIcon,
+    icon: CopyMergedIcon,
     shortcuts: [k('c', { mod: true, shift: true })],
     enabled: () => !doc().recorder.active,
     run: () => copyMerged(doc()),
@@ -748,7 +751,7 @@ const DEFS: Defs = {
   'edit.pasteNewLayer': {
     group: 'edit',
     label: 'edit.pasteNewLayer',
-    icon: PasteIcon,
+    icon: PasteLayerIcon,
     shortcuts: [],
     enabled: idle,
     run: () => {
@@ -761,7 +764,7 @@ const DEFS: Defs = {
   'edit.pasteSystem': {
     group: 'edit',
     label: 'edit.pasteSystem',
-    icon: PasteIcon,
+    icon: PasteSystemIcon,
     shortcuts: [k('v', { mod: true, shift: true })],
     enabled: () => !doc().recorder.active,
     run: () => void pasteFromSystem(),

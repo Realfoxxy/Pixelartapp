@@ -755,3 +755,25 @@ export const Rotate180Icon = () => (
     <path d="M10 15h4" />
   </Icon>
 );
+export const CopyMergedIcon = () => (
+  <Icon>
+    <rect x="9" y="9" width="11" height="11" rx="1" />
+    <path d="M15 9V5H5v10h4" />
+    <path d="M3 3l2 2M12 14h5M12 17h5" />
+  </Icon>
+);
+export const PasteLayerIcon = () => (
+  <Icon>
+    <rect x="5" y="4" width="14" height="17" rx="1" />
+    <path d="M9 4V2h6v2" />
+    <path d="M12 9l5 3-5 3-5-3z" />
+  </Icon>
+);
+export const PasteSystemIcon = () => (
+  <Icon>
+    <rect x="5" y="4" width="14" height="17" rx="1" />
+    <path d="M9 4V2h6v2" />
+    <rect x="8" y="9" width="8" height="8" />
+    <path d="M8 15l3-3 2 2 3-3" />
+  </Icon>
+);

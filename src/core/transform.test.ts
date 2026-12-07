@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fromAscii, toAscii } from '../test/ascii';
 import rotsprite30 from './fixtures/rotsprite-32x32-30deg.txt?raw';
+import perspectiveFixture from './fixtures/perspective-32x32.txt?raw';
+import meshFixture from './fixtures/meshwarp-32x32.txt?raw';
 import {
   affineMatrix,
   applyAffine,
@@ -199,6 +201,30 @@ describe('perspective, mesh warp and bend', () => {
     );
     expect(t[0]).toBe('..rrrr..');
     expect(t[7]).toBe('rrrrrrrr');
+  });
+
+  it('perspective and mesh warp of the 32x32 test sprite match their stored fixtures', () => {
+    const s = source(SPRITE_32);
+    const persp = render(
+      {
+        kind: 'perspective',
+        corners: [
+          { x: 8, y: 2 },
+          { x: 24, y: 2 },
+          { x: 31, y: 30 },
+          { x: 1, y: 30 },
+        ],
+      },
+      s,
+      32,
+      32,
+    );
+    expect(persp.join('\n')).toBe(perspectiveFixture.trim());
+    const m = regularMesh({ x: 0, y: 0, w: 32, h: 32 }, 3, 3);
+    m.pts[1] = { x: 16, y: 6 };
+    m.pts[4] = { x: 20, y: 14 };
+    m.pts[7] = { x: 14, y: 30 };
+    expect(render(m, s, 32, 32).join('\n')).toBe(meshFixture.trim());
   });
 
   it('inverse bilinear round-trips', () => {

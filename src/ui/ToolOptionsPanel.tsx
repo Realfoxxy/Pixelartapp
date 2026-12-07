@@ -423,7 +423,10 @@ function useItems(): Item[] {
       <Group>
         <ActionButton id="edit.copy" />
         <ActionButton id="edit.cut" />
+        <ActionButton id="edit.copyMerged" />
         <ActionButton id="edit.paste" />
+        <ActionButton id="edit.pasteNewLayer" />
+        <ActionButton id="edit.pasteSystem" />
         <ActionButton id="edit.clear" />
         <ActionButton id="canvas.crop" />
       </Group>,
