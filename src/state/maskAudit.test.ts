@@ -192,8 +192,10 @@ describe('SELECTION MASK RULE audit (nothing outside the selection changes)', ()
       [0, 0],
       [23, 0],
       [12, 23],
-    ])
-      (tools.polygon.down(c, x!, y!), tools.polygon.up());
+    ]) {
+      tools.polygon.down(c, x!, y!);
+      tools.polygon.up();
+    }
     tools.polygon.commit!();
     for (const contiguous of [true, false]) {
       const b = ctx(d, { bucketContiguous: contiguous, bucketTolerance: 255 });
