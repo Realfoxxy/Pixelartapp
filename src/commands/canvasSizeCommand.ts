@@ -37,6 +37,7 @@ export class CanvasSizeCommand implements Command {
     sp.width = s.width;
     sp.height = s.height;
     sp.cels = new Map(s.cels);
+    sp.selections = s.selections.slice();
     this.host.selection = s.selection;
   }
 
@@ -58,4 +59,5 @@ export const captureCanvas = (host: CanvasHost): CanvasState => ({
   height: host.sprite.height,
   cels: new Map(host.sprite.cels),
   selection: host.selection,
+  selections: host.sprite.selections.slice(),
 });

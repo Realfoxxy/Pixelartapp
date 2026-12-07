@@ -8,10 +8,13 @@ import {
   contentMask,
   contractSelection,
   expandSelection,
+  combineSelection,
   invertSelection,
   type ModifyShape,
+  type SelectMode,
 } from '../core/selectionOps';
-import { getCel } from '../core/sprite';
+import { cleanSelectionName, getCel, MAX_NAMED_SELECTIONS, newId } from '../core/sprite';
+import { NamedSelectionsCommand } from '../commands/namedSelectionsCommand';
 import type { DocumentSession } from './documentSession';
 
 /**
@@ -105,4 +108,42 @@ export function exitQuickMask(d: DocumentSession): void {
 export function toggleQuickMask(d: DocumentSession): void {
   if (d.quickMask) exitQuickMask(d);
   else enterQuickMask(d);
+}
+
+/** Saves the current selection under `name` (one undo step). False if none / at the limit. */
+export function saveNamedSelection(d: DocumentSession, name: string): boolean {
+  const sp = d.sprite;
+  const m = d.selection.mask;
+  if (!m || sp.selections.length >= MAX_NAMED_SELECTIONS) return false;
+  const entry = { id: newId('sel'), name: cleanSelectionName(name), mask: m.slice() };
+  d.execute(
+    new NamedSelectionsCommand('Save selection', sp, sp.selections, [...sp.selections, entry]),
+  );
+  return true;
+}
+
+/** Selects a saved selection again (with the current Select mode: replace / add / ...). */
+export function loadNamedSelection(d: DocumentSession, id: string, mode: SelectMode = 'replace') {
+  const n = d.sprite.selections.find((s) => s.id === id);
+  if (!n || n.mask.length !== d.sprite.width * d.sprite.height) return;
+  const { width, height } = d.sprite;
+  d.setSelection(combineSelection(d.selection, n.mask.slice(), width, height, mode), n.name);
+}
+
+export function renameNamedSelection(d: DocumentSession, id: string, name: string): void {
+  const sp = d.sprite;
+  const i = sp.selections.findIndex((s) => s.id === id);
+  if (i < 0) return;
+  const clean = cleanSelectionName(name, sp.selections[i]!.name);
+  if (clean === sp.selections[i]!.name) return;
+  const after = sp.selections.slice();
+  after[i] = { ...after[i]!, name: clean };
+  d.execute(new NamedSelectionsCommand('Rename selection', sp, sp.selections, after));
+}
+
+export function deleteNamedSelection(d: DocumentSession, id: string): void {
+  const sp = d.sprite;
+  if (!sp.selections.some((s) => s.id === id)) return;
+  const after = sp.selections.filter((s) => s.id !== id);
+  d.execute(new NamedSelectionsCommand('Delete saved selection', sp, sp.selections, after));
 }

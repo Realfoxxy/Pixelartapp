@@ -13,11 +13,13 @@ import { isBlendMode, type BlendMode } from '../core/blend';
 import { layersValid } from '../core/layers';
 import {
   cleanLayerName,
+  cleanSelectionName,
   cleanTagName,
   COLOR_MODES,
   LAYER_TYPES,
   MAX_FRAME_MS,
   MAX_TAG_REPEAT,
+  MAX_NAMED_SELECTIONS,
   MAX_TAGS,
   TAG_DIRECTIONS,
   type ColorMode,
@@ -39,10 +41,11 @@ import { zlibCompress, zlibInflateCapped } from '../io/zlib';
  * Schema 5+: tags (name, range, color, direction, repeat), onion skin settings, linked cels
  * (`link` = index of the cel whose image they share; no blob of their own) and empty cels (not
  * stored). Identical cel images are stored once (blob references may repeat).
+ * Schema 6+: named selections (`sprite.selections`: name + sprite-sized 0/1 mask blob).
  * The JSON carries `schemaVersion` too. Older versions are upgraded by MIGRATIONS on load;
  * files from a newer app version are refused (never partially read).
  */
-export const PROJECT_SCHEMA_VERSION = 5;
+export const PROJECT_SCHEMA_VERSION = 6;
 export const PROJECT_FILE_EXTENSION = 'pixelpad';
 const MAGIC = 0x44505850; // "PXPD"
 const HEADER = 12;
@@ -84,6 +87,8 @@ export interface ProjectSnapshot {
   /** Schema 5+: onion skin settings of the document. */
   onion: OnionSkin;
   selection: Uint8Array | null;
+  /** Schema 6+: named selections (sprite-sized 0/1 masks). */
+  selections: { name: string; mask: Uint8Array }[];
   view: { zoom: number; panX: number; panY: number };
   activeLayer: number;
   activeFrame: number;
@@ -192,7 +197,7 @@ interface TagJsonV5 {
  * v1 = v2 without `fileStatus`.
  */
 interface ProjectJsonV4 {
-  schemaVersion: 5;
+  schemaVersion: 6;
   app: 'pixelpad';
   document: { id: string; name: string };
   sprite: {
@@ -215,6 +220,7 @@ interface ProjectJsonV4 {
       link?: number;
     } & Partial<BlobRef>)[];
     tags: TagJsonV5[];
+    selections: ({ name: string } & BlobRef)[];
   };
   onion: OnionSkin;
   selection: BlobRef | null;
@@ -285,6 +291,14 @@ export const MIGRATIONS: Record<number, Migration> = {
         ? sprite.frames
         : [{ duration: 100 }];
     return { ...j, sprite: { ...sprite, frames, tags: [] }, onion: defaultOnionSkin() };
+  },
+  // 5 -> 6 (0.7.0): named selections. Older projects have none.
+  5: (j) => {
+    const sprite = (j.sprite && typeof j.sprite === 'object' ? j.sprite : {}) as Record<
+      string,
+      unknown
+    >;
+    return { ...j, sprite: { ...sprite, selections: [] } };
   },
 };
 
@@ -360,7 +374,7 @@ export async function encodeProject(
   };
   const indexed = s.colorMode === 'indexed';
   const json: ProjectJsonV4 = {
-    schemaVersion: 5,
+    schemaVersion: 6,
     app: 'pixelpad',
     document: { id: s.id, name: s.name },
     sprite: {
@@ -417,6 +431,7 @@ export async function encodeProject(
         direction: t.direction,
         repeat: t.repeat,
       })),
+      selections: s.selections.map((n) => ({ name: n.name, ...add(n.mask) })),
     },
     onion: { ...s.onion },
     selection: s.selection ? add(s.selection) : null,
@@ -690,6 +705,16 @@ export async function decodeProject(
     };
   });
   const selection = j.selection ? blob(j.selection, sp.width * sp.height) : null;
+  if (!Array.isArray(sp.selections) || sp.selections.length > MAX_NAMED_SELECTIONS) {
+    fail('bad named selections');
+  }
+  const selections = sp.selections.map((n) => {
+    if (!n || typeof n.name !== 'string') fail('bad named selection');
+    const mask = blob(n, sp.width * sp.height);
+    // Masks are 0/1: any other byte value is normalised (never trusted as-is).
+    for (let i = 0; i < mask.length; i++) if (mask[i]! > 1) mask[i] = 1;
+    return { name: cleanSelectionName(n.name), mask };
+  });
   const v = j.view;
   const view =
     v && isInt(v.zoom, 1, 64) && Number.isFinite(v.panX) && Number.isFinite(v.panY)
@@ -715,6 +740,7 @@ export async function decodeProject(
     tags,
     onion: sanitizeOnion(j.onion),
     selection,
+    selections,
     view,
     activeLayer: isInt(j.active?.layer, 0, layers.length - 1) ? j.active.layer : 0,
     activeFrame: isInt(j.active?.frame, 0, frames.length - 1) ? j.active.frame : 0,

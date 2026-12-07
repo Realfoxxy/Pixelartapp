@@ -2,7 +2,7 @@ import { createImage, type PixelImage } from './image';
 import { selectionFromMask, type Selection } from './selection';
 import { renderIndexed } from './colorMode';
 import { transparentIndex } from './palette';
-import { activePaletteOf, celKey, type Cel, type Sprite } from './sprite';
+import { activePaletteOf, celKey, type Cel, type Sprite, type NamedSelection } from './sprite';
 
 /** 3x3 anchor: index = row * 3 + col (0 = top-left, 4 = center, 8 = bottom-right). */
 export type Anchor = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -73,6 +73,8 @@ export interface CanvasState {
   height: number;
   cels: Map<string, Cel>;
   selection: Selection;
+  /** Named selections (masks re-placed like the selection). */
+  selections: NamedSelection[];
 }
 
 /**
@@ -111,6 +113,10 @@ export function resizeCanvas(
     height: newH,
     cels,
     selection: mask ? selectionFromMask(mask, newW, newH) : selection,
+    selections: sprite.selections.map((n) => ({
+      ...n,
+      mask: placeMask(n.mask, sprite.width, sprite.height, newW, newH, dx, dy),
+    })),
   };
 }
 

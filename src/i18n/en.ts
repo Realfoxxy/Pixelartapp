@@ -302,6 +302,7 @@ export const en = {
   'select.namedEmpty': 'No saved selections yet. Make a selection, then use Save selection.',
   'select.nameLabel': 'Name',
   'select.defaultName': 'Selection',
+  'select.delete': 'Delete',
   'select.load': 'Load',
   'select.namedMax': 'At most {max} saved selections.',
   'select.tolerance': 'Tolerance',

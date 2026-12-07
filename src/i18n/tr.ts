@@ -305,6 +305,7 @@ export const tr: Record<StringKey, string> = {
   'select.namedEmpty': 'Henüz kayıtlı seçim yok. Bir seçim yapın, sonra Seçimi kaydet’i kullanın.',
   'select.nameLabel': 'Ad',
   'select.defaultName': 'Seçim',
+  'select.delete': 'Sil',
   'select.load': 'Yükle',
   'select.namedMax': 'En fazla {max} kayıtlı seçim.',
   'select.tolerance': 'Tolerans',

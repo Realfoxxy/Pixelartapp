@@ -413,6 +413,9 @@ function useItems(): Item[] {
         <ActionButton id="select.reselect" />
         <ActionButton id="select.invert" />
         <ActionButton id="select.layerContent" />
+        <ActionButton id="select.modify" />
+        <ActionButton id="select.quickMask" />
+        <ActionButton id="select.named" />
       </Group>,
     );
   }

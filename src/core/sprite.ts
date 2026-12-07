@@ -155,6 +155,22 @@ export interface Sprite {
   cels: Map<string, Cel>;
   /** Named frame ranges, in order of creation. */
   tags: Tag[];
+  /** Named selections saved in the project ("character face"), to reselect the same area. */
+  selections: NamedSelection[];
+}
+
+/** A saved selection: a sprite-sized 0/1 mask (never changed in place; replaced on edits). */
+export interface NamedSelection {
+  readonly id: string;
+  name: string;
+  readonly mask: Uint8Array;
+}
+
+export const MAX_NAMED_SELECTIONS = 64;
+export const MAX_SELECTION_NAME = 64;
+
+export function cleanSelectionName(s: string, fallback = 'Selection'): string {
+  return cleanUserText(s, MAX_SELECTION_NAME, fallback);
 }
 
 export const celKey = (layerId: string, frame: number): string => `${layerId}:${frame}`;
@@ -179,6 +195,7 @@ export function createSprite(width: number, height: number): Sprite {
     frames: [{ duration: DEFAULT_FRAME_MS }],
     cels: new Map([[celKey(layer.id, 0), cel]]),
     tags: [],
+    selections: [],
   };
 }
 

@@ -85,6 +85,8 @@ import {
   TimerIcon,
   UnlinkIcon,
   ColorSelectIcon,
+  BookmarkIcon,
+  ModifySelectionIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   BendIcon,
@@ -205,6 +207,8 @@ export type ActionId =
   | 'edit.nudgeUp'
   | 'edit.nudgeDown'
   | 'select.quickMask'
+  | 'select.modify'
+  | 'select.named'
   | 'tool.previous'
   | 'tool.pixelPerfect'
   | 'tool.shapeFill'
@@ -757,6 +761,21 @@ const DEFS: Defs = {
         showToast(translate(lang, 'select.quickMaskHint'));
       }
     },
+  },
+  'select.modify': {
+    group: 'select',
+    label: 'select.modify',
+    icon: ModifySelectionIcon,
+    shortcuts: [],
+    enabled: () => doc().selection.mask !== null,
+    run: () => ui().openDialog('selectModify'),
+  },
+  'select.named': {
+    group: 'select',
+    label: 'select.named',
+    icon: BookmarkIcon,
+    shortcuts: [],
+    run: () => ui().openDialog('selectNamed'),
   },
   'select.layerContent': {
     group: 'select',

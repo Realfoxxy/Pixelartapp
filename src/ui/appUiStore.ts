@@ -10,6 +10,8 @@ export type AppDialog =
   | 'export'
   | 'saveProject'
   | 'canvasSize'
+  | 'selectModify'
+  | 'selectNamed'
   | 'resetLayout'
   | 'shortcuts'
   | 'paletteLibrary'

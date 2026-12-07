@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { MEMORY_WARNING_BYTES } from '../core/limits';
 import { CanvasView } from './CanvasView';
 import { CanvasSizeDialog } from './CanvasSizeDialog';
+import { ModifySelectionDialog, NamedSelectionsDialog } from './SelectionDialogs';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExportDialog } from './ExportDialog';
 import { FileReminderBanner } from './FileReminderBanner';
@@ -84,6 +85,8 @@ export function App() {
       )}
       {dialog === 'new' && <NewSpriteDialog onClose={closeDialog} />}
       {dialog === 'canvasSize' && <CanvasSizeDialog onClose={closeDialog} />}
+      {dialog === 'selectModify' && <ModifySelectionDialog onClose={closeDialog} />}
+      {dialog === 'selectNamed' && <NamedSelectionsDialog onClose={closeDialog} />}
       {dialog === 'export' && <ExportDialog onClose={closeDialog} />}
       {dialog === 'saveProject' && <SaveProjectDialog onClose={closeDialog} />}
       {opener.progress !== null && (

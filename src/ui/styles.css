@@ -296,6 +296,31 @@ select {
   image-rendering: pixelated;
   cursor: crosshair;
 }
+.named-save {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.named-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.named-list li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.named-list input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch);
+}
 .sel-minibar {
   position: absolute;
   top: 8px;
