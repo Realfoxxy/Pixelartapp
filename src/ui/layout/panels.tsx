@@ -1,10 +1,11 @@
 import type { ComponentType } from 'react';
 import { ColorPanel } from '../color/ColorPanel';
 import { SwatchCanvas } from '../color/ColorCanvases';
-import { LayersIcon, PaletteIcon, PencilIcon, SettingsIcon } from '../icons';
+import { LayersIcon, PaletteIcon, PencilIcon, PreviewIcon, SettingsIcon } from '../icons';
 import { ColorChips } from '../palette/ColorChips';
 import { PaletteSection } from '../palette/PaletteSection';
 import { LayersHeader, LayersPanel } from '../layers/LayersPanel';
+import { PreviewPanel } from '../layers/PreviewPanel';
 import { ToolPanel } from '../ToolPanel';
 import { ToolOptionsPanel } from '../ToolOptionsPanel';
 import { useEditor } from '../../state/editorStore';
@@ -34,4 +35,5 @@ export const PANEL_VIEWS: Record<PanelId, PanelView> = {
   palette: { Content: PaletteSection, Icon: PaletteIcon, Header: ColorChips },
   color: { Content: ColorPanel, Icon: ColorPanelIcon },
   layers: { Content: LayersPanel, Icon: LayersIcon, Header: LayersHeader },
+  preview: { Content: PreviewPanel, Icon: PreviewIcon },
 };

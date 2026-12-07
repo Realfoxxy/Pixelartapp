@@ -65,12 +65,30 @@ import {
   ArrowUpIcon,
   ArrowDownIcon,
   EyeIcon,
+  DuplicateFrameIcon,
+  FirstFrameIcon,
+  LastFrameIcon,
+  LinkIcon,
+  LoopIcon,
+  MoveLeftIcon,
+  MoveRightIcon,
+  NewFrameIcon,
+  NextFrameIcon,
+  OnionIcon,
+  PlayIcon,
+  PrevFrameIcon,
+  TagIcon,
+  TimerIcon,
+  UnlinkIcon,
 } from '../ui/icons';
 import { togglePanels, useLayoutUi } from '../ui/layout/layoutStore';
 import * as pal from '../ui/palette/paletteActions';
 import { clearSwatchSelection } from '../ui/palette/paletteUiStore';
 import { adjustActiveCel } from '../state/colorOps';
 import * as lo from '../state/layerOps';
+import * as tl from '../state/timelineOps';
+import { usePlayback } from '../state/playbackController';
+import { SPEEDS } from '../core/playback';
 import { canDeleteLayer, layerOpError, mergeTarget } from '../state/layerOps';
 import { hasCels, isLockedDeep, panelRows } from '../core/layers';
 import { MAX_LAYERS } from '../core/limits';
@@ -92,6 +110,7 @@ export const ACTION_GROUPS = [
   'palette',
   'adjust',
   'layer',
+  'timeline',
   'file',
   'edit',
   'select',
@@ -230,6 +249,28 @@ export type ActionId =
   | 'edit.undo'
   | 'edit.redo'
   | 'edit.canvasSize'
+  | 'frame.first'
+  | 'frame.prev'
+  | 'frame.next'
+  | 'frame.last'
+  | 'frame.play'
+  | 'frame.loop'
+  | 'frame.speed'
+  | 'frame.new'
+  | 'frame.duplicate'
+  | 'frame.duplicateLinked'
+  | 'frame.delete'
+  | 'frame.moveEarlier'
+  | 'frame.moveLater'
+  | 'frame.duration'
+  | 'cel.link'
+  | 'cel.unlink'
+  | 'cel.clear'
+  | 'tag.new'
+  | 'tag.properties'
+  | 'tag.delete'
+  | 'onion.toggle'
+  | 'onion.settings'
   | 'dialog.close'
   | 'dialog.confirm';
 
@@ -254,6 +295,12 @@ const toolDef = (
 type Defs = { [K in ActionId]: Omit<ActionDef, 'id'> };
 
 const doc = () => ed().session;
+/** Runs a frame/cel operation (stops playback first); warns when memory grows large. */
+const frameOp = (fn: () => boolean) => () => {
+  if (!idle()) return;
+  usePlayback.getState().stop();
+  if (fn()) warnIfLargeMemory(doc());
+};
 const activeLayer = () => doc().activeLayer;
 /** Runs a layer operation; a refusal with a reason shows it as a toast. */
 const layerOp = (fn: () => boolean) => () => {
@@ -1012,6 +1059,188 @@ const DEFS: Defs = {
     icon: CanvasSizeIcon,
     shortcuts: [],
     run: () => ui().openDialog('canvasSize'),
+  },
+  // Timeline (Phase 5). Every frame/cel/tag operation is one undo step.
+  'frame.first': {
+    group: 'timeline',
+    label: 'frame.first',
+    icon: FirstFrameIcon,
+    shortcuts: [c('Home')],
+    run: () => tl.setActiveFrame(doc(), 0),
+  },
+  'frame.prev': {
+    group: 'timeline',
+    label: 'frame.prev',
+    icon: PrevFrameIcon,
+    // Physical keys (like [ ]): the same place on every layout.
+    shortcuts: [c('Comma')],
+    repeat: true,
+    run: () => tl.stepFrame(doc(), -1),
+  },
+  'frame.next': {
+    group: 'timeline',
+    label: 'frame.next',
+    icon: NextFrameIcon,
+    shortcuts: [c('Period')],
+    repeat: true,
+    run: () => tl.stepFrame(doc(), 1),
+  },
+  'frame.last': {
+    group: 'timeline',
+    label: 'frame.last',
+    icon: LastFrameIcon,
+    shortcuts: [c('End')],
+    run: () => tl.setActiveFrame(doc(), doc().sprite.frames.length - 1),
+  },
+  'frame.play': {
+    group: 'timeline',
+    label: 'frame.play',
+    icon: PlayIcon,
+    shortcuts: [k('p')],
+    enabled: () => doc().sprite.frames.length > 1,
+    run: () => usePlayback.getState().toggle(doc()),
+  },
+  'frame.loop': {
+    group: 'timeline',
+    label: 'frame.loop',
+    icon: LoopIcon,
+    shortcuts: [],
+    run: () => usePlayback.getState().setLoop(!usePlayback.getState().loop),
+  },
+  'frame.speed': {
+    group: 'timeline',
+    label: 'frame.speed',
+    icon: TimerIcon,
+    shortcuts: [],
+    run: () => {
+      const s = usePlayback.getState();
+      const i = SPEEDS.indexOf(s.speed as (typeof SPEEDS)[number]);
+      s.setSpeed(SPEEDS[(i + 1) % SPEEDS.length]!);
+    },
+  },
+  'frame.new': {
+    group: 'timeline',
+    label: 'frame.new',
+    icon: NewFrameIcon,
+    shortcuts: [k('n', { alt: true, shift: true })],
+    enabled: idle,
+    run: frameOp(() => tl.newFrame(doc())),
+  },
+  'frame.duplicate': {
+    group: 'timeline',
+    label: 'frame.duplicate',
+    icon: DuplicateFrameIcon,
+    shortcuts: [k('d', { alt: true, shift: true })],
+    enabled: idle,
+    run: frameOp(() => tl.duplicateFrames(doc())),
+  },
+  'frame.duplicateLinked': {
+    group: 'timeline',
+    label: 'frame.duplicateLinked',
+    icon: LinkIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: frameOp(() => tl.duplicateFrames(doc(), true)),
+  },
+  'frame.delete': {
+    group: 'timeline',
+    label: 'frame.delete',
+    icon: TrashIcon,
+    shortcuts: [c('Delete', { alt: true })],
+    enabled: () => idle() && doc().sprite.frames.length > 1,
+    run: frameOp(() => tl.deleteSelectedFrames(doc())),
+  },
+  'frame.moveEarlier': {
+    group: 'timeline',
+    label: 'frame.moveEarlier',
+    icon: MoveLeftIcon,
+    shortcuts: [c('Comma', { alt: true })],
+    enabled: () => idle() && tl.frameRange(doc()).from > 0,
+    run: frameOp(() => tl.shiftFrame(doc(), -1)),
+  },
+  'frame.moveLater': {
+    group: 'timeline',
+    label: 'frame.moveLater',
+    icon: MoveRightIcon,
+    shortcuts: [c('Period', { alt: true })],
+    enabled: () => idle() && tl.frameRange(doc()).to < doc().sprite.frames.length - 1,
+    run: frameOp(() => tl.shiftFrame(doc(), 1)),
+  },
+  'frame.duration': {
+    group: 'timeline',
+    label: 'frame.duration',
+    icon: TimerIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: () => ui().openDialog('frameDuration'),
+  },
+  'cel.link': {
+    group: 'timeline',
+    label: 'cel.link',
+    icon: LinkIcon,
+    shortcuts: [],
+    enabled: () => idle() && tl.frameRange(doc()).to > tl.frameRange(doc()).from,
+    run: frameOp(() => tl.linkCels(doc())),
+  },
+  'cel.unlink': {
+    group: 'timeline',
+    label: 'cel.unlink',
+    icon: UnlinkIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: frameOp(() => tl.unlinkCels(doc())),
+  },
+  'cel.clear': {
+    group: 'timeline',
+    label: 'cel.clear',
+    icon: TrashIcon,
+    shortcuts: [],
+    enabled: idle,
+    run: frameOp(() => tl.clearCels(doc())),
+  },
+  'tag.new': {
+    group: 'timeline',
+    label: 'tag.new',
+    icon: TagIcon,
+    shortcuts: [k('t', { alt: true })],
+    enabled: idle,
+    run: () => {
+      if (!idle()) return;
+      if (tl.addTag(doc())) ui().openDialog('tag');
+    },
+  },
+  'tag.properties': {
+    group: 'timeline',
+    label: 'tag.properties',
+    icon: TagIcon,
+    shortcuts: [],
+    enabled: () => idle() && tl.activeTag(doc()) !== null,
+    run: () => ui().openDialog('tag'),
+  },
+  'tag.delete': {
+    group: 'timeline',
+    label: 'tag.delete',
+    icon: TrashIcon,
+    shortcuts: [],
+    enabled: () => idle() && tl.activeTag(doc()) !== null,
+    run: () => {
+      const t = tl.activeTag(doc());
+      if (t) tl.deleteTag(doc(), t.id);
+    },
+  },
+  'onion.toggle': {
+    group: 'timeline',
+    label: 'onion.toggle',
+    icon: OnionIcon,
+    shortcuts: [k('o', { alt: true })],
+    run: () => tl.setOnion(doc(), { enabled: !doc().onion.enabled }),
+  },
+  'onion.settings': {
+    group: 'timeline',
+    label: 'onion.settings',
+    icon: OnionIcon,
+    shortcuts: [],
+    run: () => ui().openDialog('onion'),
   },
   'dialog.close': {
     group: 'edit',

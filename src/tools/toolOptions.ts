@@ -8,6 +8,19 @@ export type PixelPerfectTool = (typeof PIXEL_PERFECT_TOOLS)[number];
 
 export const SPRAY_RADIUS_MAX = MAX_BRUSH_SIZE;
 
+/**
+ * What a color operation (adjustments, Replace color, Remap) changes: the active cel, every frame
+ * of the active layer, every layer of the active frame, or everything.
+ */
+export const COLOR_SCOPES = ['cel', 'layerFrames', 'frameLayers', 'all'] as const;
+export type ColorScope = (typeof COLOR_SCOPES)[number];
+
+/** Validates a stored scope (settings 9 -> 10 maps the older values before this runs). */
+export function sanitizeColorScope(v: unknown, def: ColorScope = 'cel'): ColorScope {
+  if (v === 'layer') return 'cel';
+  return (COLOR_SCOPES as readonly unknown[]).includes(v) ? (v as ColorScope) : def;
+}
+
 /** Options of every tool (persisted in settings, validated on load). */
 export const EYEDROPPER_SAMPLES = ['layer', 'merged', 'reference'] as const;
 export type EyedropperSample = (typeof EYEDROPPER_SAMPLES)[number];
@@ -42,7 +55,7 @@ export interface ToolOptions {
   /** Current layer, the visible (merged) image, or merged including reference layers. */
   eyedropperSample: EyedropperSample;
   /** Adjustments and Remap: change the current layer or all layers. */
-  colorScope: 'layer' | 'all';
+  colorScope: ColorScope;
   /** Zoom tool: a tap zooms out instead of in. */
   zoomOut: boolean;
   /** Shading ink: ordered color ramp (dark to light by convention). */
@@ -70,7 +83,7 @@ export const defaultToolOptions = (): ToolOptions => ({
   sprayRadius: 8,
   sprayDensity: 30,
   eyedropperSample: 'merged',
-  colorScope: 'layer',
+  colorScope: 'cel',
   zoomOut: false,
   shadeRamp: [],
   shadeUsePalette: false,
@@ -120,7 +133,7 @@ export function sanitizeToolOptions(raw: unknown): ToolOptions {
     sprayRadius: int(o.sprayRadius, 1, SPRAY_RADIUS_MAX, d.sprayRadius),
     sprayDensity: int(o.sprayDensity, 1, 100, d.sprayDensity),
     eyedropperSample: oneOf(o.eyedropperSample, EYEDROPPER_SAMPLES, d.eyedropperSample),
-    colorScope: oneOf(o.colorScope, ['layer', 'all'] as const, d.colorScope),
+    colorScope: sanitizeColorScope(o.colorScope, d.colorScope),
     zoomOut: bool(o.zoomOut, d.zoomOut),
     shadeRamp: ramp
       .filter((c): c is number => typeof c === 'number' && Number.isInteger(c))

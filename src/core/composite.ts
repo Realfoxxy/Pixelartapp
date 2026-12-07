@@ -31,21 +31,38 @@ export type PlanItem =
       opacity: number;
       mode: number;
       copy: boolean;
-    }
-  | {
-      /** Reference layer (top level only; present only when references are included). */
-      kind: 'ref';
-      ref: ReferenceImage;
-      opacity: number;
-      layerId: string;
     };
 
-export interface PlanOptions {
-  /** Include visible reference layers (view, eyedropper "include reference"). Never in export. */
-  includeReference?: boolean;
+/**
+ * A visible reference layer as drawn on screen (view only). The image is always composited
+ * exactly as exported; reference layers never take part in that blend. A reference layer below
+ * every other visible layer is drawn under the image, any other one over it.
+ */
+export interface ReferenceOverlay {
+  ref: ReferenceImage;
+  opacity: number;
+  layerId: string;
+  below: boolean;
 }
 
-export function compositePlan(sprite: Sprite, frame: number, opts: PlanOptions = {}): PlanItem[] {
+/** Visible top-level reference layers, bottom first. */
+export function referenceOverlays(sprite: Sprite): ReferenceOverlay[] {
+  const out: ReferenceOverlay[] = [];
+  let content = false;
+  for (const l of sprite.layers) {
+    if (l.parentId !== null || !l.visible) continue;
+    if (l.type !== 'reference') {
+      content = true;
+      continue;
+    }
+    if (l.reference && l.opacity > 0) {
+      out.push({ ref: l.reference, opacity: l.opacity, layerId: l.id, below: !content });
+    }
+  }
+  return out;
+}
+
+export function compositePlan(sprite: Sprite, frame: number): PlanItem[] {
   // Children per parent, bottom first.
   const byParent = new Map<string | null, typeof sprite.layers>();
   for (const l of sprite.layers) {
@@ -57,19 +74,8 @@ export function compositePlan(sprite: Sprite, frame: number, opts: PlanOptions =
     const out: PlanItem[] = [];
     let first = true;
     for (const layer of byParent.get(parentId) ?? []) {
-      if (!layer.visible) continue;
-      if (layer.type === 'reference') {
-        if (opts.includeReference && layer.reference && layer.opacity > 0) {
-          out.push({
-            kind: 'ref',
-            ref: layer.reference,
-            opacity: layer.opacity,
-            layerId: layer.id,
-          });
-          first = false;
-        }
-        continue;
-      }
+      // Reference layers are view only: never part of the composite (see referenceOverlays).
+      if (!layer.visible || layer.type === 'reference') continue;
       const bg = layer.type === 'background';
       const opacity = bg ? 255 : layer.opacity;
       if (opacity === 0) continue;
@@ -91,20 +97,15 @@ export function compositePlan(sprite: Sprite, frame: number, opts: PlanOptions =
   return build(null);
 }
 
-/** Composites the visible layers of `frame` (references excluded unless asked). */
-export function compositeFrame(sprite: Sprite, frame: number, opts: PlanOptions = {}): PixelImage {
-  return compositeRegion(sprite, frame, { x: 0, y: 0, w: sprite.width, h: sprite.height }, opts);
+/** Composites the visible layers of `frame` exactly as exported (never reference layers). */
+export function compositeFrame(sprite: Sprite, frame: number): PixelImage {
+  return compositeRegion(sprite, frame, { x: 0, y: 0, w: sprite.width, h: sprite.height });
 }
 
 /** Same as compositeFrame for the sprite-space rect `r` only. */
-export function compositeRegion(
-  sprite: Sprite,
-  frame: number,
-  r: Rect,
-  opts: PlanOptions = {},
-): PixelImage {
+export function compositeRegion(sprite: Sprite, frame: number, r: Rect): PixelImage {
   const out = createImage(r.w, r.h);
-  runPlan(compositePlan(sprite, frame, opts), r, bytesOf(out));
+  runPlan(compositePlan(sprite, frame), r, bytesOf(out));
   return out;
 }
 
@@ -115,10 +116,8 @@ export function runPlan(items: readonly PlanItem[], r: Rect, dst: Uint8Array): v
       const tmp = createImage(r.w, r.h);
       runPlan(item.items, r, bytesOf(tmp));
       blendImage(dst, r, tmp, r.x, r.y, item.opacity, item.mode, item.copy);
-    } else if (item.kind === 'image') {
-      blendImage(dst, r, item.image, item.x, item.y, item.opacity, item.mode, item.copy);
     } else {
-      blendReference(dst, r, item.ref, item.opacity);
+      blendImage(dst, r, item.image, item.x, item.y, item.opacity, item.mode, item.copy);
     }
   }
 }
@@ -172,4 +171,19 @@ function blendReference(dst: Uint8Array, r: Rect, ref: ReferenceImage, opacity: 
       blendPixel(dst, d, src[s4]!, src[s4 + 1]!, src[s4 + 2]!, src[s4 + 3]!, opacity, 0);
     }
   }
+}
+
+/**
+ * The pixel the screen shows at (x, y): the exported composite with the reference overlays
+ * under / over it (eyedropper "merged + reference"). Straight RGBA, packed.
+ */
+export function viewPixel(sprite: Sprite, frame: number, x: number, y: number): number {
+  const r = { x, y, w: 1, h: 1 };
+  const c = compositeRegion(sprite, frame, r).pixels[0]!;
+  const out = new Uint8Array(4);
+  const refs = referenceOverlays(sprite);
+  for (const o of refs) if (o.below) blendReference(out, r, o.ref, o.opacity);
+  blendPixel(out, 0, c & 0xff, (c >>> 8) & 0xff, (c >>> 16) & 0xff, c >>> 24, 255, 0);
+  for (const o of refs) if (!o.below) blendReference(out, r, o.ref, o.opacity);
+  return new Uint32Array(out.buffer)[0]!;
 }

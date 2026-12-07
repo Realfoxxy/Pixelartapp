@@ -48,19 +48,19 @@ describe('default layouts', () => {
     expect(l.zones.right.size).toBe(56);
     expect(l.zones.top.panels).toEqual(['toolOptions']);
     expect(l.zones.top.size).toBe(TOP_BAR);
-    expect(l.zones.bottom.panels).toEqual(['layers']);
-    expect(l.zones.bottom.size).toBe(200); // a quarter of the (default) 800 px screen
-    expect(defaultLayout('landscape', 1600).zones.bottom.size).toBe(400);
-    expect(l.collapsed).toEqual([]);
+    expect(l.zones.bottom.panels).toEqual(['layers', 'preview']);
+    expect(l.zones.bottom.size).toBe(240); // 30 % of the (default) 800 px screen
+    expect(defaultLayout('landscape', 1600).zones.bottom.size).toBe(480);
+    expect(l.collapsed).toEqual(['preview']);
   });
   it('portrait: tools right, palette | layers at the bottom, color collapsed to its icon', () => {
     const p = defaultLayout('portrait', 1280);
     expect(p.zones.right.panels).toEqual(['tools']);
     expect(p.zones.top.panels).toEqual(['toolOptions']);
-    expect(p.zones.bottom.panels).toEqual(['palette', 'color', 'layers']);
+    expect(p.zones.bottom.panels).toEqual(['palette', 'color', 'layers', 'preview']);
     expect(p.zones.bottom.size).toBe(448); // 35 % of 1280
     expect(p.zones.bottom.active).toBe('palette');
-    expect(p.collapsed).toEqual(['color']);
+    expect(p.collapsed).toEqual(['color', 'preview']);
   });
   it('only bar panels dock in the top zone (a fixed one-row bar)', () => {
     const l = defaultLayout('landscape');
@@ -86,7 +86,7 @@ describe('layout reducer', () => {
     const l = run(defaultLayout('landscape'), { type: 'dock', id: 'layers', zone: 'right' });
     expect(l.zones.right.panels).toEqual(['tools', 'layers']);
     expect(l.zones.right.active).toBe('layers');
-    expect(l.zones.bottom.panels).toEqual([]);
+    expect(l.zones.bottom.panels).toEqual(['preview']);
     // The right zone grows to fit the wider panel.
     expect(l.zones.right.size).toBeGreaterThanOrEqual(PANELS.layers.minW);
     expectEachPanelOnce(l);
@@ -98,7 +98,7 @@ describe('layout reducer', () => {
       { type: 'dock', id: 'palette', zone: 'bottom' },
       { type: 'dock', id: 'color', zone: 'bottom', index: 0 },
     );
-    expect(l.zones.bottom.panels).toEqual(['color', 'layers', 'palette']);
+    expect(l.zones.bottom.panels).toEqual(['color', 'layers', 'preview', 'palette']);
     expect(l.zones.left.panels).toEqual([]);
     expectEachPanelOnce(l);
   });
@@ -146,10 +146,10 @@ describe('layout reducer', () => {
 
   it('collapses and expands a panel, and resets', () => {
     let l = run(defaultLayout('landscape'), { type: 'collapse', id: 'color', collapsed: true });
-    expect(l.collapsed).toEqual(['color']);
+    expect(l.collapsed).toEqual(['preview', 'color']);
     expect(run(l, { type: 'collapse', id: 'color', collapsed: true })).toBe(l);
     l = run(l, { type: 'collapse', id: 'color', collapsed: false });
-    expect(l.collapsed).toEqual([]);
+    expect(l.collapsed).toEqual(['preview']);
     l = run(l, { type: 'dock', id: 'color', zone: 'bottom' }, { type: 'reset' });
     expect(l).toEqual(defaultLayout('landscape'));
   });
@@ -229,8 +229,8 @@ describe('sanitizeLayout (untrusted input)', () => {
     expect(l.floating).toEqual([]);
     expect(l.zones.right.panels).toEqual([]);
     expect(l.zones.top.panels).toEqual(['toolOptions']);
-    expect(l.zones.bottom.panels).toEqual(['layers']);
-    expect(l.collapsed).toEqual(['color']);
+    expect(l.zones.bottom.panels).toEqual(['layers', 'preview']);
+    expect(l.collapsed).toEqual(['color', 'preview']);
     expectEachPanelOnce(l);
   });
 
@@ -255,7 +255,7 @@ describe('sanitizeLayout (untrusted input)', () => {
     expect(Number.isFinite(l.zones.bottom.size)).toBe(true);
     expect(l.floating.length).toBeLessThanOrEqual(MAX_FLOATING);
     expect(l.floating[0]!.x).toBe(100_000);
-    expect(l.collapsed).toEqual(['tools']);
+    expect(l.collapsed).toEqual(['tools', 'preview']);
     expectEachPanelOnce(l);
     // Pulled fully on screen when resolved.
     const f = resolveLayout(l, { w: 1280, h: 700 }, 400).floating[0]!;
@@ -269,7 +269,7 @@ describe('resolveLayout (space runs out)', () => {
     const r = resolveLayout(defaultLayout('landscape'), { w: 1280, h: 700 }, 400);
     expect(r.zones.left.size).toBe(PANELS.palette.defaultW);
     expect(r.zones.right.size).toBe(PANELS.tools.defaultW);
-    expect(r.zones.bottom.size).toBe(200);
+    expect(r.zones.bottom.size).toBe(240);
     expect(r.zones.top.size).toBe(TOP_BAR);
     expect(r.autoCollapsed).toEqual([]);
   });
@@ -289,7 +289,7 @@ describe('resolveLayout (space runs out)', () => {
     expect(r.zones.right.expanded).toEqual(['tools']);
     expect(500 - r.zones.left.size - r.zones.right.size).toBeGreaterThanOrEqual(300);
     // The saved layout is unchanged: the panel comes back when space returns.
-    expect(l.collapsed).toEqual([]);
+    expect(l.collapsed).toEqual(['preview']);
   });
 
   it('auto-collapses the bottom zone in a short portrait screen; panels stay reachable', () => {

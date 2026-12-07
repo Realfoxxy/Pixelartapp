@@ -456,6 +456,10 @@ export function sanitizeLayout(
         { type: 'dock', id, zone: PANELS[id].defaultZone[orientation] },
         { orientation, workspace: { w: 0, h: 0 }, minCanvas: 0, screenH },
       );
+      // A new panel that starts as an icon also arrives as one (e.g. Preview in 0.6.0).
+      if (PANELS[id].defaultCollapsed?.includes(orientation) && !out.collapsed.includes(id)) {
+        out = { ...out, collapsed: [...out.collapsed, id] };
+      }
     }
   }
   return out;

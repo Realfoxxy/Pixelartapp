@@ -38,6 +38,14 @@ export interface ReferenceImage {
 /** Max length of a layer name (user text). */
 export const MAX_LAYER_NAME = 64;
 
+/** User text without control and bidi-override characters, trimmed, at most `max` characters. */
+export function cleanUserText(s: string, max: number, fallback: string): string {
+  // eslint-disable-next-line no-control-regex
+  const t = s.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, '').trim();
+  const out = Array.from(t).slice(0, max).join('');
+  return out || fallback;
+}
+
 /**
  * Layers live in `Sprite.layers`, bottom first. Groups: the descendants of a group are the
  * contiguous run directly below it in that array (see layers.ts).
@@ -80,15 +88,43 @@ export function createLayer(name: string, type: LayerType = 'normal'): Layer {
  * ends, at most MAX_LAYER_NAME characters. Empty results give `fallback`.
  */
 export function cleanLayerName(s: string, fallback = 'Layer'): string {
-  // eslint-disable-next-line no-control-regex
-  const t = s.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, '').trim();
-  const out = Array.from(t).slice(0, MAX_LAYER_NAME).join('');
-  return out || fallback;
+  return cleanUserText(s, MAX_LAYER_NAME, fallback);
+}
+
+/** Cleans user text for a tag name (same rules as layer names). */
+export function cleanTagName(s: string, fallback = 'Tag'): string {
+  return cleanUserText(s, MAX_TAG_NAME, fallback);
 }
 
 export interface Frame {
-  /** Display time in milliseconds. */
+  /** Display time in milliseconds (MIN_FRAME_MS–MAX_FRAME_MS). */
   duration: number;
+}
+
+export const MIN_FRAME_MS = 1;
+export const MAX_FRAME_MS = 65535;
+export const DEFAULT_FRAME_MS = 100;
+
+/** Playback direction of a tag. */
+export const TAG_DIRECTIONS = ['forward', 'reverse', 'pingpong', 'pingpongReverse'] as const;
+export type TagDirection = (typeof TAG_DIRECTIONS)[number];
+
+export const MAX_TAG_NAME = 64;
+export const MAX_TAGS = 256;
+/** Repeat count of a tag: 0 = forever. */
+export const MAX_TAG_REPEAT = 1000;
+
+/** A named frame range (inclusive) with a color, a direction and a repeat count. */
+export interface Tag {
+  readonly id: string;
+  name: string;
+  from: number;
+  to: number;
+  /** Packed RGBA (opaque); drawn on canvas, never themed. */
+  color: number;
+  direction: TagDirection;
+  /** 0 = forever. */
+  repeat: number;
 }
 
 /** The image of one layer in one frame. Positioned at (x, y) in sprite space. */
@@ -112,8 +148,13 @@ export interface Sprite {
   paletteLock: boolean;
   layers: Layer[];
   frames: Frame[];
-  /** Keyed by celKey(layerId, frame). Missing = empty cel. */
+  /**
+   * Keyed by celKey(layerId, frame). Missing = empty cel (costs nothing). Linked cels share the
+   * same PixelImage object: editing one changes every frame that links to it.
+   */
   cels: Map<string, Cel>;
+  /** Named frame ranges, in order of creation. */
+  tags: Tag[];
 }
 
 export const celKey = (layerId: string, frame: number): string => `${layerId}:${frame}`;
@@ -135,8 +176,9 @@ export function createSprite(width: number, height: number): Sprite {
     activePalette: 0,
     paletteLock: false,
     layers: [layer],
-    frames: [{ duration: 100 }],
+    frames: [{ duration: DEFAULT_FRAME_MS }],
     cels: new Map([[celKey(layer.id, 0), cel]]),
+    tags: [],
   };
 }
 
@@ -149,13 +191,19 @@ export const activePaletteOf = (sprite: Sprite): Palette =>
   sprite.palettes[sprite.activePalette] ?? sprite.palettes[0]!;
 
 /**
- * Rough RAM estimate: width x height x 4 bytes x cels (CLAUDE.md), plus reference images. Every
- * stored cel holds a full pixel buffer (a missing cel = an empty one, costing nothing), so every
- * stored cel counts.
+ * Rough RAM estimate: width x height x 4 bytes x cels (CLAUDE.md), plus reference images. Empty
+ * cels (missing, or fully transparent) and linked cels (a shared image counts once) cost nothing
+ * extra.
  */
 export function estimateMemoryBytes(sprite: Sprite): number {
   let bytes = 0;
-  for (const cel of sprite.cels.values()) bytes += cel.image.width * cel.image.height * 4;
+  const seen = new Set<PixelImage>();
+  for (const cel of sprite.cels.values()) {
+    const img = cel.image;
+    if (seen.has(img)) continue;
+    seen.add(img);
+    if (!isImageBlank(img)) bytes += img.width * img.height * 4;
+  }
   for (const l of sprite.layers) {
     const r = l.reference?.image;
     if (r) bytes += r.width * r.height * 4;
@@ -163,7 +211,7 @@ export function estimateMemoryBytes(sprite: Sprite): number {
   return bytes;
 }
 
-function isImageBlank(image: PixelImage): boolean {
+export function isImageBlank(image: PixelImage): boolean {
   const px = image.pixels;
   for (let i = 0; i < px.length; i++) if (px[i] !== 0) return false;
   return true;

@@ -3,7 +3,9 @@ import { StrokeRecorder } from '../commands/strokeRecorder';
 import type { Command } from '../commands/command';
 import { CanvasSizeCommand, captureCanvas } from '../commands/canvasSizeCommand';
 import { SetSelectionCommand } from '../commands/selectionCommand';
+import { CompoundCommand } from '../commands/command';
 import {
+  applyLayers,
   captureLayers,
   LayerCommand,
   sameLayerState,
@@ -17,8 +19,11 @@ import { noSelection, type Selection } from '../core/selection';
 import { toGray, type Rgba } from '../core/color';
 import { conformGray, conformIndexed } from '../core/colorMode';
 import { NearestColor, type Palette } from '../core/palette';
+import { blankImage, indexedInfoFor } from '../core/layerPixels';
+import { defaultOnionSkin, type OnionSkin } from '../core/playback';
 import {
   activePaletteOf,
+  celKey,
   createSprite,
   getCel,
   type Cel,
@@ -81,6 +86,12 @@ export class DocumentSession {
   readonly view: ViewState = { zoom: 1, panX: 0, panY: 0, initialized: false };
   activeLayerId: string;
   activeFrame = 0;
+  /** Frames selected in the timeline (range operations); null = only the active frame. */
+  frameSelection: { from: number; to: number } | null = null;
+  /** Onion skin settings of this document (saved in the project file; not undo steps). */
+  onion: OnionSkin = defaultOnionSkin();
+  /** Animation playback is running (views hide the onion skin; drawing pauses it). */
+  playing = false;
   /** Active selection (stays when switching frames/layers). Change it only via setSelection(). */
   selection: Selection = noSelection();
   /**
@@ -193,10 +204,56 @@ export class DocumentSession {
     return null;
   }
 
+  /** The active cel; throws if it is empty (tests). Tools use ensureActiveCel(). */
   get activeCel(): Cel {
     const cel = getCel(this.sprite, this.activeLayerId, this.activeFrame);
     if (!cel) throw new Error('active cel missing');
     return cel;
+  }
+
+  /** The active cel, or null if it is empty. */
+  get activeCelOrNull(): Cel | null {
+    return getCel(this.sprite, this.activeLayerId, this.activeFrame) ?? null;
+  }
+
+  /** Layer state before ensureActiveCel() created a cel that no undo step holds yet. */
+  private createdCel: LayerState | null = null;
+
+  /**
+   * The active cel, created (transparent, sprite-sized) if it is empty. A created cel becomes
+   * part of the next pushApplied() step (one undo step: cel + pixels), or is removed again by
+   * discardCreatedCel() when the edit changed nothing.
+   */
+  ensureActiveCel(): Cel {
+    const cel = this.activeCelOrNull;
+    if (cel) return cel;
+    const sp = this.sprite;
+    const indexed = sp.colorMode === 'indexed';
+    const before = captureLayers(this, indexed);
+    // Indexed: empty pixels use the transparent palette entry (added if the palette has none).
+    const ix = indexedInfoFor(sp);
+    const created: Cel = {
+      layerId: this.activeLayerId,
+      frame: this.activeFrame,
+      x: 0,
+      y: 0,
+      image: blankImage(sp.width, sp.height, ix ?? undefined),
+    };
+    sp.cels.set(celKey(created.layerId, created.frame), created);
+    this.createdCel ??= before;
+    // A layer change (views rebind the scene), not a structural one: that would cancel the
+    // stroke that is just starting on this cel.
+    for (const fn of this.layersListeners) fn();
+    return created;
+  }
+
+  /** The edit that needed ensureActiveCel() changed nothing: the empty cel stays empty. */
+  discardCreatedCel(): void {
+    const before = this.createdCel;
+    if (!before) return;
+    this.createdCel = null;
+    applyLayers(this, before);
+    for (const fn of this.layersListeners) fn();
   }
 
   onPixels(fn: PixelsListener): () => void {
@@ -278,6 +335,18 @@ export class DocumentSession {
 
   /** Records an already-applied command (pixels are already on screen). */
   pushApplied(cmd: Command): void {
+    const created = this.createdCel;
+    if (created) {
+      // The cel this edit created and its pixels are one undo step.
+      this.createdCel = null;
+      const cel = new LayerCommand(
+        cmd.label,
+        this,
+        created,
+        captureLayers(this, !!created.palettes),
+      );
+      cmd = new CompoundCommand(cmd.label, [cel, cmd]);
+    }
     this.history.push(cmd);
     this.markChanged();
     this.emitChange();

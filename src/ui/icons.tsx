@@ -454,3 +454,107 @@ export const ShapeFilledIcon = () => (
     <rect x="5" y="5" width="14" height="14" fill="currentColor" />
   </Icon>
 );
+/* ---- Timeline (0.6.0) ---- */
+export const PlayIcon = () => (
+  <Icon>
+    <path d="M7 5l12 7-12 7z" fill="currentColor" />
+  </Icon>
+);
+export const PauseIcon = () => (
+  <Icon>
+    <rect x="6" y="5" width="4" height="14" fill="currentColor" />
+    <rect x="14" y="5" width="4" height="14" fill="currentColor" />
+  </Icon>
+);
+export const FirstFrameIcon = () => (
+  <Icon>
+    <path d="M6 5v14" />
+    <path d="M18 5l-9 7 9 7z" fill="currentColor" />
+  </Icon>
+);
+export const LastFrameIcon = () => (
+  <Icon>
+    <path d="M18 5v14" />
+    <path d="M6 5l9 7-9 7z" fill="currentColor" />
+  </Icon>
+);
+export const PrevFrameIcon = () => (
+  <Icon>
+    <path d="M15 5l-7 7 7 7" />
+  </Icon>
+);
+export const NextFrameIcon = () => (
+  <Icon>
+    <path d="M9 5l7 7-7 7" />
+  </Icon>
+);
+export const NewFrameIcon = () => (
+  <Icon>
+    <rect x="3" y="5" width="12" height="14" rx="1" />
+    <path d="M19 9v6M16 12h6" />
+  </Icon>
+);
+export const DuplicateFrameIcon = () => (
+  <Icon>
+    <rect x="3" y="7" width="10" height="12" rx="1" />
+    <path d="M8 4h9a1 1 0 011 1v12" />
+    <path d="M21 8v5" />
+  </Icon>
+);
+export const OnionIcon = () => (
+  <Icon>
+    <rect x="3" y="7" width="10" height="10" rx="1" strokeOpacity="0.4" />
+    <rect x="7" y="5" width="10" height="10" rx="1" strokeOpacity="0.7" />
+    <rect x="11" y="3" width="10" height="10" rx="1" />
+  </Icon>
+);
+export const LinkIcon = () => (
+  <Icon>
+    <path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1" />
+  </Icon>
+);
+export const UnlinkIcon = () => (
+  <Icon>
+    <path d="M15 14.5l3.7-3.5a4 4 0 00-5.7-5.7l-1 1" />
+    <path d="M9 9.5L5.3 13a4 4 0 005.7 5.7l1-1" />
+    <path d="M4 4l16 16" />
+  </Icon>
+);
+export const TagIcon = () => (
+  <Icon>
+    <path d="M3 12V4h8l10 10-8 8z" />
+    <circle cx="7.5" cy="8.5" r="1.5" />
+  </Icon>
+);
+export const LoopIcon = () => (
+  <Icon>
+    <path d="M17 2l3 3-3 3" />
+    <path d="M4 11V9a4 4 0 014-4h12" />
+    <path d="M7 22l-3-3 3-3" />
+    <path d="M20 13v2a4 4 0 01-4 4H4" />
+  </Icon>
+);
+export const TimerIcon = () => (
+  <Icon>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 9v4l3 2M10 2h4" />
+  </Icon>
+);
+export const PreviewIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="14" rx="2" />
+    <path d="M10 8l5 3-5 3z" fill="currentColor" />
+    <path d="M8 21h8" />
+  </Icon>
+);
+export const MoveLeftIcon = () => (
+  <Icon>
+    <path d="M11 6l-6 6 6 6M5 12h14" />
+  </Icon>
+);
+export const MoveRightIcon = () => (
+  <Icon>
+    <path d="M13 6l6 6-6 6M19 12H5" />
+  </Icon>
+);

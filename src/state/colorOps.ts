@@ -1,3 +1,4 @@
+import type { ColorScope } from '../tools/toolOptions';
 import {
   captureColorState,
   capturePalettes,
@@ -188,21 +189,34 @@ export async function convertColorMode(
     ) {
       pal.colors = [...pal.colors, 0];
     }
+    // Linked cels share one image: convert it once so they stay linked.
+    const done = new Map<PixelImage, PixelImage>();
     for (const [k, cel] of after.cels) {
-      const { width, height } = cel.image;
-      const r = await run({
-        pixels: cel.image.pixels,
-        width,
-        height,
-        colors: pal.colors.slice(),
-        method: dither,
-        mask: null,
-      });
-      after.cels.set(k, { ...cel, image: { width, height, pixels: r.pixels, indices: r.indices } });
+      let image = done.get(cel.image);
+      if (!image) {
+        const { width, height } = cel.image;
+        const r = await run({
+          pixels: cel.image.pixels,
+          width,
+          height,
+          colors: pal.colors.slice(),
+          method: dither,
+          mask: null,
+        });
+        image = { width, height, pixels: r.pixels, indices: r.indices };
+        done.set(cel.image, image);
+      }
+      after.cels.set(k, { ...cel, image });
     }
   } else {
+    const done = new Map<PixelImage, PixelImage>();
     for (const [k, cel] of after.cels) {
-      after.cels.set(k, { ...cel, image: convertImage(cel.image, to, [], 'none') });
+      let image = done.get(cel.image);
+      if (!image) {
+        image = convertImage(cel.image, to, [], 'none');
+        done.set(cel.image, image);
+      }
+      after.cels.set(k, { ...cel, image });
     }
   }
   if (doc.contentVersion !== version || doc.recorder.active) return false;
@@ -218,7 +232,7 @@ export async function remapSprite(
   doc: DocumentSession,
   dither: DitherMethod,
   run: RemapRunner = syncRemap,
-  scope: LayerScope = 'all',
+  scope: ColorScope = 'all',
 ): Promise<boolean> {
   const sp = doc.sprite;
   const colors = doc.palette.colors.slice();
@@ -229,43 +243,55 @@ export async function remapSprite(
   const mask = doc.selection.mask;
   const targets = new Set(scopeImages(doc, scope));
   if (targets.size === 0) return false;
+  const done = new Map<PixelImage, PixelImage>();
   for (const [k, cel] of after.cels) {
     if (!targets.has(cel.image)) continue;
-    const { width, height } = cel.image;
-    // Cels are sprite-sized and at (0, 0).
-    const m = mask && mask.length === width * height ? mask : null;
-    const { pixels } = await run({
-      pixels: cel.image.pixels,
-      width,
-      height,
-      colors,
-      method: dither,
-      mask: m,
-    });
-    after.cels.set(k, { ...cel, image: { width, height, pixels } });
+    let image = done.get(cel.image);
+    if (!image) {
+      const { width, height } = cel.image;
+      // Cels are sprite-sized and at (0, 0).
+      const m = mask && mask.length === width * height ? mask : null;
+      const { pixels } = await run({
+        pixels: cel.image.pixels,
+        width,
+        height,
+        colors,
+        method: dither,
+        mask: m,
+      });
+      image = { width, height, pixels };
+      done.set(cel.image, image);
+    }
+    after.cels.set(k, { ...cel, image });
   }
   if (doc.contentVersion !== version || doc.recorder.active) return false;
   doc.execute(new SpriteColorCommand('Remap to palette', sp, before, after));
   return true;
 }
 
-/** Which layers a color operation changes (frames arrive in Phase 5). */
-export type LayerScope = 'layer' | 'all';
+/** Which cels a color operation changes (see COLOR_SCOPES). */
+export type LayerScope = ColorScope;
 
 /**
- * Images a color operation may change: the active layer's cel in the active frame, or that of
- * every layer with pixels. Locked layers (or layers in a locked group) are never changed.
+ * Images a color operation may change: the current cel, every frame of the active layer, every
+ * layer of the active frame, or everything. Locked layers (or layers in a locked group) are never
+ * changed; empty cels have nothing to change; a linked image counts once.
  */
-export function scopeImages(doc: DocumentSession, scope: LayerScope): PixelImage[] {
+export function scopeImages(doc: DocumentSession, scope: ColorScope): PixelImage[] {
   const sp = doc.sprite;
-  const layers = scope === 'layer' ? [doc.activeLayer] : sp.layers;
-  const out: PixelImage[] = [];
+  const oneLayer = scope === 'cel' || scope === 'layerFrames';
+  const oneFrame = scope === 'cel' || scope === 'frameLayers';
+  const layers = oneLayer ? [doc.activeLayer] : sp.layers;
+  const out = new Set<PixelImage>();
   for (const l of layers) {
     if (!hasCels(l) || isLockedDeep(sp.layers, l)) continue;
-    const cel = getCel(sp, l.id, doc.activeFrame);
-    if (cel) out.push(cel.image);
+    for (let f = 0; f < sp.frames.length; f++) {
+      if (oneFrame && f !== doc.activeFrame) continue;
+      const cel = getCel(sp, l.id, f);
+      if (cel) out.add(cel.image);
+    }
   }
-  return out;
+  return [...out];
 }
 
 interface PreviewTarget {
@@ -287,7 +313,7 @@ export class CelPreview {
   constructor(
     private readonly doc: DocumentSession,
     private readonly label: string,
-    scope: LayerScope = 'layer',
+    scope: ColorScope = 'cel',
   ) {
     this.targets = scopeImages(doc, scope).map((image) => ({
       image,
@@ -361,7 +387,7 @@ export function adjustActiveCel(
   doc: DocumentSession,
   label: string,
   adj: Adjustment,
-  scope: LayerScope = 'layer',
+  scope: ColorScope = 'cel',
 ): void {
   if (doc.recorder.active) return;
   const p = new CelPreview(doc, label, scope);

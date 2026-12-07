@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { blendModeCode, blendPixel, type BlendMode } from './blend';
 import { packRgba, unpackRgba } from './color';
-import { compositeFrame, compositePlan, compositeRegion } from './composite';
+import {
+  compositeFrame,
+  compositePlan,
+  compositeRegion,
+  referenceOverlays,
+  viewPixel,
+} from './composite';
 import { createImage } from './image';
 import { layersValid, moveLayerTo, panelRows } from './layers';
 import { celKey, createLayer, createSprite, type Layer, type Sprite } from './sprite';
@@ -85,20 +91,36 @@ describe('compositeFrame', () => {
     expect(plan[1]!.kind).toBe('group');
   });
 
-  it('excludes reference layers unless asked; reference sampling is nearest with scale', () => {
+  it('reference layers never take part in the composite; the view draws them under or over it', () => {
     const s = createSprite(4, 1);
     const ref = createLayer('ref', 'reference');
     const img = createImage(2, 1);
     img.pixels.set([red, blue]);
     ref.reference = { image: img, x: 0, y: 0, scale: 2, smooth: true };
-    s.layers.push(ref);
+    s.layers.unshift(ref); // below everything: drawn under the image
     expect([...compositeFrame(s, 0).pixels]).toEqual([0, 0, 0, 0]);
-    expect([...compositeFrame(s, 0, { includeReference: true }).pixels]).toEqual([
-      red,
-      red,
-      blue,
-      blue,
-    ]);
+    expect([0, 1, 2, 3].map((x) => viewPixel(s, 0, x, 0))).toEqual([red, red, blue, blue]);
+    expect(referenceOverlays(s).map((o) => o.below)).toEqual([true]);
+  });
+
+  it('a reference layer in the middle never changes how the other layers blend', () => {
+    const s = createSprite(2, 1);
+    s.cels
+      .values()
+      .next()
+      .value!.image.pixels.set([packRgba(200, 100, 50, 255), 0]);
+    addLayer(s, { name: 'top', blendMode: 'multiply' }, [packRgba(128, 128, 128, 255), 0]);
+    const exported = [...compositeFrame(s, 0).pixels];
+    const ref = createLayer('ref', 'reference');
+    const img = createImage(1, 1);
+    img.pixels[0] = packRgba(0, 255, 0, 128);
+    ref.reference = { image: img, x: 0, y: 0, scale: 2, smooth: false };
+    s.layers.splice(1, 0, ref); // between the two layers
+    expect([...compositeFrame(s, 0).pixels]).toEqual(exported);
+    expect(referenceOverlays(s).map((o) => o.below)).toEqual([false]);
+    // On screen it is drawn over the exact composite (opaque pixel: composite blended under it).
+    expect(viewPixel(s, 0, 0, 0)).not.toBe(exported[0]);
+    expect(viewPixel(s, 0, 1, 0)).toBe(packRgba(0, 255, 0, 128));
   });
 
   it('semi-transparent layers over transparent keep straight alpha (no premultiply)', () => {

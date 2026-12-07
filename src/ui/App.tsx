@@ -35,6 +35,7 @@ import { useShortcuts } from './useShortcuts';
 import { Toast } from './Toast';
 import { TouchTooltip } from './TouchTooltip';
 import { LayerPropertiesDialog } from './layers/LayerPropertiesDialog';
+import { FrameDurationDialog, OnionDialog, TagDialog } from './layers/TimelineDialogs';
 import { useSettings, useT } from '../state/settingsStore';
 import { useStorageStatus } from '../state/storageStatus';
 
@@ -146,6 +147,9 @@ export function App() {
       {dialog === 'colorMode' && <ColorModeDialog onClose={closeDialog} />}
       {dialog === 'remap' && <RemapDialog onClose={closeDialog} />}
       {dialog === 'layerProperties' && <LayerPropertiesDialog onClose={closeDialog} />}
+      {dialog === 'frameDuration' && <FrameDurationDialog onClose={closeDialog} />}
+      {dialog === 'tag' && <TagDialog onClose={closeDialog} />}
+      {dialog === 'onion' && <OnionDialog onClose={closeDialog} />}
       {dialog === 'adjust.replace' && <AdjustDialog kind="replace" onClose={closeDialog} />}
       {dialog === 'adjust.hsl' && <AdjustDialog kind="hsl" onClose={closeDialog} />}
       {dialog === 'adjust.brightnessContrast' && (

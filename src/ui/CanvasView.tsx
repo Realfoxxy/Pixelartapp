@@ -1,3 +1,4 @@
+import type { PixelImage } from '../core/image';
 import { useEffect, useRef, useState } from 'react';
 import {
   PointerController,
@@ -14,7 +15,9 @@ import {
   zoomAt,
   zoomAtCenter,
 } from '../render/viewMath';
-import { compositePlan } from '../core/composite';
+import { compositePlan, referenceOverlays } from '../core/composite';
+import { onionFrames } from '../core/playback';
+import { activeTag } from '../state/timelineOps';
 import { isLockedDeep } from '../core/layers';
 import type { LayerState } from '../commands/layerCommand';
 import { WebGLViewport } from '../render/webglViewport';
@@ -99,8 +102,29 @@ export function CanvasView() {
     let shownSelection = session.selection;
     renderer.setSelection(shownSelection.mask);
     const bindLayers = () => {
-      const plan = compositePlan(sprite, session.activeFrame, { includeReference: true });
-      renderer.setScene(sprite.width, sprite.height, plan);
+      // The composite is exactly the export; reference layers are view-only overlays. Onion
+      // skin: neighbouring frames composited on their own, drawn faded under the current one.
+      const frame = session.activeFrame;
+      const plan = compositePlan(sprite, frame);
+      const o = session.onion;
+      const onion = session.playing
+        ? []
+        : onionFrames(sprite, frame, o, activeTag(session)).map((f) => ({
+            plan: compositePlan(sprite, f.frame),
+            opacity: f.opacity,
+            tint: o.tint ? (f.distance < 0 ? ('past' as const) : ('future' as const)) : null,
+          }));
+      // Every cel image stays on the GPU (playback and frame switches never re-upload).
+      const retain = new Set<PixelImage>();
+      for (const c of sprite.cels.values()) retain.add(c.image);
+      renderer.setScene(
+        sprite.width,
+        sprite.height,
+        plan,
+        referenceOverlays(sprite),
+        onion,
+        retain,
+      );
     };
     bindLayers();
 

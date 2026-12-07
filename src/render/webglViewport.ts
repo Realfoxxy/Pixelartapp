@@ -1,4 +1,4 @@
-import type { PlanItem } from '../core/composite';
+import type { PlanItem, ReferenceOverlay } from '../core/composite';
 import { bytesOf, type PixelImage } from '../core/image';
 import { emptyRect, isEmptyRect, unionInto, type Rect } from '../core/rect';
 import type { ReferenceImage } from '../core/sprite';
@@ -42,8 +42,31 @@ interface Target {
   fbo: WebGLFramebuffer | null;
 }
 
-/** Display part of the scene: composited runs of layers with reference images between them. */
-type Segment = { items: PlanItem[] } | { ref: ReferenceImage; opacity: number };
+/**
+ * Display part of the scene: composites (onion-skin frames, then the current frame) and
+ * reference images (view only) under / over them.
+ */
+type Segment =
+  | { items: PlanItem[]; opacity: number; tint: OnionTint | null; main: boolean }
+  | { ref: ReferenceImage; opacity: number };
+
+/** Onion-skin tint (display only): past frames red, future frames blue. */
+export type OnionTint = 'past' | 'future';
+
+/** One onion-skin frame: its compositing plan, drawn faded under the current frame. */
+export interface OnionLayer {
+  plan: readonly PlanItem[];
+  /** 0–255 */
+  opacity: number;
+  tint: OnionTint | null;
+}
+
+const TINTS: Record<OnionTint, [number, number, number]> = {
+  past: [0.9, 0.15, 0.15],
+  future: [0.15, 0.35, 0.95],
+};
+/** How strongly an onion frame takes its tint color. */
+const TINT_STRENGTH = 0.6;
 
 type Uniforms = Record<
   | 'uMode'
@@ -55,6 +78,7 @@ type Uniforms = Record<
   | 'uRef'
   | 'uRefRect'
   | 'uOpacity'
+  | 'uTint'
   | 'uChecker'
   | 'uGrid'
   | 'uCursor'
@@ -94,9 +118,9 @@ type ExtraUniforms = Record<
  *
  * Layers are composited on the GPU in sprite space (COMPOSITE_SHADER, integer math equal to the
  * CPU compositor in core/composite.ts) into a cached composite texture, redone only inside dirty
- * rects; pan and zoom only redraw that texture. A visible reference layer splits the stack into
- * segments: each is composited on its own and drawn over the ones below, with the reference image
- * (view only) between them.
+ * rects; pan and zoom only redraw that texture. The composite is always exactly the export:
+ * reference layers (view only) are drawn as overlays under it (a reference below every other
+ * layer) or over it, and never change how the other layers blend.
  */
 export class WebGLViewport {
   private gl: WebGL2RenderingContext;
@@ -194,7 +218,15 @@ export class WebGLViewport {
    * reference layers included). Textures are kept per image, so calling this again after a
    * layer change re-uploads nothing; images no longer used are freed. Recomposites everything.
    */
-  setScene(spriteW: number, spriteH: number, plan: readonly PlanItem[]): void {
+  setScene(
+    spriteW: number,
+    spriteH: number,
+    plan: readonly PlanItem[],
+    refs: readonly ReferenceOverlay[] = [],
+    onion: readonly OnionLayer[] = [],
+    /** Images to keep on the GPU although not shown now (other frames: no re-upload). */
+    retain?: ReadonlySet<PixelImage>,
+  ): void {
     if (spriteW !== this.spriteW || spriteH !== this.spriteH) {
       this.freeTargets();
       this.spriteW = spriteW;
@@ -215,24 +247,30 @@ export class WebGLViewport {
     const walk = (items: readonly PlanItem[]) => {
       for (const it of items) {
         if (it.kind === 'image') keep(it.image, false, it.x, it.y);
-        else if (it.kind === 'group') walk(it.items);
-        else keep(it.ref.image, true, 0, 0);
+        else walk(it.items);
       }
     };
     walk(plan);
+    for (const o of onion) walk(o.plan);
+    for (const r of refs) keep(r.ref.image, true, 0, 0);
     for (const [img, t] of this.images) {
-      if (t.used) continue;
+      if (t.used || retain?.has(img)) continue;
       if (t.texture && !this.lost) this.gl.deleteTexture(t.texture);
       this.images.delete(img);
     }
-    // Segments: runs of layers split by reference images.
-    const segs: Segment[] = [{ items: [] }];
-    for (const it of plan) {
-      if (it.kind === 'ref') {
-        segs.push({ ref: it.ref, opacity: it.opacity }, { items: [] });
-      } else (segs[segs.length - 1] as { items: PlanItem[] }).items.push(it);
-    }
-    this.segments = segs;
+    // References under the image, the image (one composite = the export), references over it.
+    const ref = (r: ReferenceOverlay): Segment => ({ ref: r.ref, opacity: r.opacity });
+    this.segments = [
+      ...refs.filter((r) => r.below).map(ref),
+      ...onion.map((o): Segment => ({
+        items: o.plan.slice(),
+        opacity: o.opacity,
+        tint: o.tint,
+        main: false,
+      })),
+      { items: plan.slice(), opacity: 255, tint: null, main: true },
+      ...refs.filter((r) => !r.below).map(ref),
+    ];
     this.markAllDirty();
   }
 
@@ -276,7 +314,13 @@ export class WebGLViewport {
   readComposite(): Uint8Array | null {
     if (this.lost || !this.program) return null;
     this.composite();
-    const target = this.results[0];
+    let k = 0;
+    for (const seg of this.segments) {
+      if (!('items' in seg)) continue;
+      if (seg.main) break;
+      k++;
+    }
+    const target = this.results[k];
     if (!target?.fbo) return null;
     const gl = this.gl;
     const w = this.spriteW;
@@ -319,9 +363,18 @@ export class WebGLViewport {
     for (const seg of this.segments) {
       if ('items' in seg) {
         const target = this.results[k++];
-        if (seg.items.length === 0 || !target?.texture) continue;
+        if (seg.items.length === 0 || !target?.texture || seg.opacity <= 0) continue;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, target.texture);
+        gl.uniform1f(u.uOpacity, seg.opacity / 255);
+        const tint = seg.tint ? TINTS[seg.tint] : null;
+        gl.uniform4f(
+          u.uTint,
+          tint?.[0] ?? 0,
+          tint?.[1] ?? 0,
+          tint?.[2] ?? 0,
+          tint ? TINT_STRENGTH : 0,
+        );
         gl.uniform1i(u.uMode, 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       } else {
@@ -430,6 +483,7 @@ export class WebGLViewport {
       uRef: loc('uRef'),
       uRefRect: loc('uRefRect'),
       uOpacity: loc('uOpacity'),
+      uTint: loc('uTint'),
       uChecker: loc('uChecker'),
       uGrid: loc('uGrid'),
       uCursor: loc('uCursor'),
@@ -693,7 +747,6 @@ export class WebGLViewport {
     gl.bindFramebuffer(gl.FRAMEBUFFER, pair[0].fbo);
     gl.clearBufferuiv(gl.COLOR, 0, ZERO4);
     for (const it of items) {
-      if (it.kind === 'ref') continue;
       let src: WebGLTexture | null;
       if (it.kind === 'group') {
         const sub = this.chain(it.items, depth + 1);

@@ -8,7 +8,8 @@ import { showToast } from './toastStore';
 const MB = 1024 * 1024;
 
 /**
- * Warns (toast) when the document's estimated memory (every cel + reference images) is above
+ * Warns (toast) when the document's estimated memory (every non-empty, non-linked cel image once,
+ * plus reference images) is above
  * MEMORY_WARNING_BYTES: mobile browsers kill tabs that use too much RAM.
  */
 export function warnIfLargeMemory(doc: DocumentSession): void {

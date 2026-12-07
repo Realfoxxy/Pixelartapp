@@ -10,6 +10,7 @@ import {
   copyMasked,
   isImageEmpty,
   mergeImages,
+  indexedInfoFor,
   overOpaque,
   type IndexedInfo,
 } from '../core/layerPixels';
@@ -23,7 +24,6 @@ import {
   subtreeStart,
 } from '../core/layers';
 import { MAX_LAYERS } from '../core/limits';
-import { clonePalette, MAX_PALETTE_COLORS, transparentIndex } from '../core/palette';
 import {
   celKey,
   cleanLayerName,
@@ -66,19 +66,7 @@ function nextName(sprite: Sprite, prefix: string): string {
  * a layerEdit that captures palettes.
  */
 function indexedInfo(doc: DocumentSession): IndexedInfo | undefined | null {
-  const sp = doc.sprite;
-  if (sp.colorMode !== 'indexed') return undefined;
-  let pal = sp.palettes[sp.activePalette]!;
-  let t = transparentIndex(pal.colors);
-  if (t < 0) {
-    if (pal.colors.length >= MAX_PALETTE_COLORS) return null;
-    pal = clonePalette(pal);
-    pal.colors = [...pal.colors, 0];
-    sp.palettes = sp.palettes.slice();
-    sp.palettes[sp.activePalette] = pal;
-    t = pal.colors.length - 1;
-  }
-  return { colors: pal.colors, transparent: t };
+  return indexedInfoFor(doc.sprite);
 }
 
 const needsPalettes = (doc: DocumentSession) => doc.sprite.colorMode === 'indexed';

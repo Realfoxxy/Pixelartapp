@@ -23,6 +23,8 @@ import {
   UnlockIcon,
 } from '../icons';
 import { thumbnails } from './thumbnails';
+import { CelStrip, CELL_W, FrameHeader, HEAD_H } from './Timeline';
+import { FrameControls, PlaybackControls } from './TimelineControls';
 
 const MENU: readonly (ActionId | '-')[] = [
   'layer.properties',
@@ -205,20 +207,15 @@ function BlendField({ doc, layer }: { doc: DocumentSession; layer: Layer }) {
   );
 }
 
-/**
- * Layer toolbar (new, duplicate, delete, merge, more) and the active layer's opacity and blend
- * mode. In the bottom dock they sit in the panel header row (LayersHeader) to leave room for
- * three or more layer rows; elsewhere at the top of the panel.
- */
-function LayerControls() {
+/** Layer toolbar: new, duplicate, delete, merge down and the layer menu. */
+function LayerTools() {
   const t = useT();
   const doc = useEditor((s) => s.session);
   useSessionRevision(doc);
   const [menu, setMenu] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
-  const active = doc.activeLayer;
   return (
-    <div className="layer-controls">
+    <>
       <div className="palette-tools layer-tools">
         <ActionButton id="layer.new" />
         <ActionButton id="layer.duplicate" />
@@ -252,17 +249,36 @@ function LayerControls() {
           </div>
         </Popover>
       )}
-      <div className="layer-props">
-        <OpacityField doc={doc} layer={active} />
-        <BlendField doc={doc} layer={active} />
-      </div>
+    </>
+  );
+}
+
+/** Opacity and blend mode of the active layer. */
+function LayerProps({ only }: { only?: 'opacity' | 'blend' }) {
+  const doc = useEditor((s) => s.session);
+  useSessionRevision(doc);
+  const active = doc.activeLayer;
+  return (
+    <div className="layer-props">
+      {only !== 'blend' && <OpacityField doc={doc} layer={active} />}
+      {only !== 'opacity' && <BlendField doc={doc} layer={active} />}
     </div>
   );
 }
 
-/** Panel header extra: the layer controls, only when the panel is a bar (bottom dock). */
+/**
+ * Panel header extra in the bottom dock: playback, frame controls and the layer opacity (the
+ * layer tools and blend mode sit in the timeline's top-left corner).
+ */
 export function LayersHeader() {
-  return isWideBottom(usePlacement()) ? <LayerControls /> : null;
+  if (!isWideBottom(usePlacement())) return null;
+  return (
+    <span className="layer-controls tl-header-controls">
+      <PlaybackControls />
+      <FrameControls />
+      <LayerProps only="opacity" />
+    </span>
+  );
 }
 
 /**
@@ -275,13 +291,34 @@ export function LayersPanel() {
   const t = useT();
   const doc = useEditor((s) => s.session);
   useSessionRevision(doc);
-  useThumbnails();
   const docs = useEditor((s) => s.docs);
   useSyncExternalStore(
     (cb) => docs.onChange(cb),
     () => docs.revision,
   );
   const bar = isWideBottom(usePlacement());
+  const thumbVersion = useThumbnails();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollX, setScrollX] = useState(0);
+  const [viewW, setViewW] = useState(0);
+  useEffect(() => {
+    const el = scrollRef.current!;
+    const ro = new ResizeObserver(() => setViewW(el.clientWidth));
+    ro.observe(el);
+    setViewW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  // Left column (layer names, eye, lock): wide in the bottom dock, about half of a narrow panel.
+  const leftW = bar ? 400 : Math.max(150, Math.min(300, Math.round(viewW * 0.5)));
+  // Keep the active frame in view (scrub, playback, next/previous frame).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const visible = el.clientWidth - leftW;
+    const x = doc.activeFrame * CELL_W;
+    if (x < el.scrollLeft) el.scrollLeft = x;
+    else if (x + CELL_W > el.scrollLeft + visible) el.scrollLeft = x + CELL_W - visible;
+  }, [doc.activeFrame, leftW, doc]);
   const [drag, setDrag] = useState<{ id: string; target: DropTarget | null } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -333,110 +370,163 @@ export function LayersPanel() {
     if (tg) moveLayer(doc, drag.id, tg.parentId, tg.belowId);
   };
 
+  const frames = doc.sprite.frames.length;
+  const contentW = leftW + frames * CELL_W;
+  const cellsW = Math.max(0, viewW - leftW);
+
   return (
-    <div className={`layers-panel${bar ? ' bar' : ''}`}>
-      {!bar && <LayerControls />}
+    <div className={`layers-panel timeline-panel${bar ? ' bar' : ''}`}>
+      {!bar && (
+        <div className="tl-toolbar layer-controls">
+          <PlaybackControls />
+          <FrameControls />
+          <LayerTools />
+          <LayerProps />
+        </div>
+      )}
       <div
-        ref={listRef}
-        className={`layer-list${drag ? ' dragging' : ''}`}
-        role="listbox"
-        aria-label={t('panel.layers')}
+        ref={scrollRef}
+        className="timeline"
+        style={{ '--tl-left': `${leftW}px` } as React.CSSProperties}
+        onScroll={(e) => {
+          const x = e.currentTarget.scrollLeft;
+          if (x !== scrollX) setScrollX(x);
+        }}
       >
-        {rows.map(({ layer: l, depth }) => {
-          const image = thumbImage(doc, l);
-          const tg = drag?.target?.rowId === l.id ? drag.target.where : null;
-          const dim = !isShown(layers, l);
-          return (
-            <div
-              key={l.id}
-              data-layer-row
-              role="option"
-              aria-selected={l.id === active.id}
-              className={`layer-row${l.id === active.id ? ' active' : ''}${tg ? ` drop-${tg}` : ''}${
-                drag?.id === l.id ? ' dragged' : ''
-              }`}
-              style={{ paddingInlineStart: 2 + depth * 12 }}
-              onClick={() => select(l)}
-              onDoubleClick={() => {
-                select(l);
-                runAction('layer.properties');
-              }}
-            >
-              <span
-                className={`layer-handle${l.type === 'background' ? ' disabled' : ''}`}
-                role="button"
-                tabIndex={-1}
-                aria-label={t('layer.drag', { name: l.name })}
-                onPointerDown={(e) => startDrag(e, l)}
-                onPointerMove={moveDrag}
-                onPointerUp={endDrag}
-                onPointerCancel={() => setDrag(null)}
-              >
-                <DragHandleIcon />
-                {l.type !== 'group' && (
-                  <span className="layer-thumb">{image ? <LayerThumb image={image} /> : null}</span>
-                )}
+        <div className="tl-headrow" style={{ width: Math.max(contentW, viewW), height: HEAD_H }}>
+          <div className="tl-corner">
+            {bar && (
+              <span className="layer-controls">
+                <LayerTools />
+                <LayerProps only="blend" />
               </span>
-              {l.type === 'group' ? (
-                <button
-                  type="button"
-                  className={`btn icon layer-chevron${l.collapsed ? ' collapsed' : ''}`}
-                  aria-label={t(l.collapsed ? 'layer.expand' : 'layer.collapse', { name: l.name })}
-                  aria-expanded={!l.collapsed}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCollapsed(doc, l.id, !l.collapsed);
+            )}
+          </div>
+          <div className="tl-head" style={{ width: cellsW }}>
+            <FrameHeader
+              doc={doc}
+              scrollX={scrollX}
+              revision={doc.revision}
+              onScrollBy={(dx) => scrollRef.current?.scrollBy({ left: dx })}
+            />
+          </div>
+        </div>
+        <div
+          ref={listRef}
+          className={`layer-list${drag ? ' dragging' : ''}`}
+          role="listbox"
+          aria-label={t('panel.layers')}
+        >
+          {rows.map(({ layer: l, depth }) => {
+            const image = thumbImage(doc, l);
+            const tg = drag?.target?.rowId === l.id ? drag.target.where : null;
+            const dim = !isShown(layers, l);
+            return (
+              <div key={l.id} className="tl-row" style={{ width: Math.max(contentW, viewW) }}>
+                <div
+                  data-layer-row
+                  role="option"
+                  aria-selected={l.id === active.id}
+                  className={`layer-row${l.id === active.id ? ' active' : ''}${tg ? ` drop-${tg}` : ''}${
+                    drag?.id === l.id ? ' dragged' : ''
+                  }`}
+                  style={{ paddingInlineStart: 2 + depth * 12 }}
+                  onClick={() => select(l)}
+                  onDoubleClick={() => {
+                    select(l);
+                    runAction('layer.properties');
                   }}
                 >
-                  <ChevronDownIcon />
-                </button>
-              ) : null}
-              <span className={`layer-name${dim ? ' dim' : ''}`}>
-                <span className="layer-title">{l.name}</span>
-                {l.type !== 'normal' && (
-                  <span className="layer-type">
-                    {t(
-                      l.type === 'group'
-                        ? 'layer.typeGroup'
-                        : l.type === 'reference'
-                          ? 'layer.typeReference'
-                          : 'layer.typeBackground',
+                  <span
+                    className={`layer-handle${l.type === 'background' ? ' disabled' : ''}`}
+                    role="button"
+                    tabIndex={-1}
+                    aria-label={t('layer.drag', { name: l.name })}
+                    onPointerDown={(e) => startDrag(e, l)}
+                    onPointerMove={moveDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={() => setDrag(null)}
+                  >
+                    <DragHandleIcon />
+                    {l.type !== 'group' && (
+                      <span className="layer-thumb">
+                        {image ? <LayerThumb image={image} /> : null}
+                      </span>
                     )}
-                    {l.type !== 'background' && l.opacity < 255
-                      ? ` · ${Math.round((l.opacity / 255) * 100)}%`
-                      : ''}
                   </span>
-                )}
-              </span>
-              <button
-                type="button"
-                className={`btn icon${l.visible ? '' : ' off'}`}
-                aria-pressed={!l.visible}
-                aria-label={t(l.visible ? 'layer.hide' : 'layer.show', { name: l.name })}
-                title={t(l.visible ? 'layer.hide' : 'layer.show', { name: l.name })}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLayerProps(doc, l.id, { visible: !l.visible });
-                }}
-              >
-                {l.visible ? <EyeIcon /> : <EyeOffIcon />}
-              </button>
-              <button
-                type="button"
-                className={`btn icon${l.locked ? ' active' : ''}`}
-                aria-pressed={l.locked}
-                aria-label={t(l.locked ? 'layer.unlock' : 'layer.lock', { name: l.name })}
-                title={t(l.locked ? 'layer.unlock' : 'layer.lock', { name: l.name })}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLayerProps(doc, l.id, { locked: !l.locked });
-                }}
-              >
-                {l.locked ? <LockIcon /> : <UnlockIcon />}
-              </button>
-            </div>
-          );
-        })}
+                  {l.type === 'group' ? (
+                    <button
+                      type="button"
+                      className={`btn icon layer-chevron${l.collapsed ? ' collapsed' : ''}`}
+                      aria-label={t(l.collapsed ? 'layer.expand' : 'layer.collapse', {
+                        name: l.name,
+                      })}
+                      aria-expanded={!l.collapsed}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCollapsed(doc, l.id, !l.collapsed);
+                      }}
+                    >
+                      <ChevronDownIcon />
+                    </button>
+                  ) : null}
+                  <span className={`layer-name${dim ? ' dim' : ''}`}>
+                    <span className="layer-title">{l.name}</span>
+                    {l.type !== 'normal' && (
+                      <span className="layer-type">
+                        {t(
+                          l.type === 'group'
+                            ? 'layer.typeGroup'
+                            : l.type === 'reference'
+                              ? 'layer.typeReference'
+                              : 'layer.typeBackground',
+                        )}
+                        {l.type !== 'background' && l.opacity < 255
+                          ? ` · ${Math.round((l.opacity / 255) * 100)}%`
+                          : ''}
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className={`btn icon${l.visible ? '' : ' off'}`}
+                    aria-pressed={!l.visible}
+                    aria-label={t(l.visible ? 'layer.hide' : 'layer.show', { name: l.name })}
+                    title={t(l.visible ? 'layer.hide' : 'layer.show', { name: l.name })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLayerProps(doc, l.id, { visible: !l.visible });
+                    }}
+                  >
+                    {l.visible ? <EyeIcon /> : <EyeOffIcon />}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn icon${l.locked ? ' active' : ''}`}
+                    aria-pressed={l.locked}
+                    aria-label={t(l.locked ? 'layer.unlock' : 'layer.lock', { name: l.name })}
+                    title={t(l.locked ? 'layer.unlock' : 'layer.lock', { name: l.name })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLayerProps(doc, l.id, { locked: !l.locked });
+                    }}
+                  >
+                    {l.locked ? <LockIcon /> : <UnlockIcon />}
+                  </button>
+                </div>
+                <div className="tl-strip" style={{ width: cellsW }}>
+                  <CelStrip
+                    doc={doc}
+                    layer={l}
+                    scrollX={scrollX}
+                    revision={doc.revision}
+                    thumbs={thumbVersion}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
