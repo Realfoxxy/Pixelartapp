@@ -14,6 +14,7 @@ import {
   updateTag as updateTagCore,
   type TagInput,
 } from '../core/timeline';
+import { sanitizeOnion, type OnionSkin } from '../core/playback';
 import { getCel, type Tag } from '../core/sprite';
 import type { DocumentSession } from './documentSession';
 
@@ -194,3 +195,10 @@ export function deleteTag(doc: DocumentSession, id: string): boolean {
 
 /** The tag playback uses: the innermost tag around the active frame (null = all frames). */
 export const activeTag = (doc: DocumentSession): Tag | null => tagAt(doc.sprite, doc.activeFrame);
+
+/** Changes onion skin settings (view preferences saved with the document; not undo steps). */
+export function setOnion(doc: DocumentSession, patch: Partial<OnionSkin>): void {
+  doc.onion = sanitizeOnion({ ...doc.onion, ...patch });
+  doc.persistVersion++; // autosave keeps the settings
+  doc.emitLayers();
+}

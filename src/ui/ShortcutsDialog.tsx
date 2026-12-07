@@ -16,6 +16,7 @@ const GROUP_LABEL: Record<ActionGroup, StringKey> = {
   edit: 'group.edit',
   select: 'group.select',
   layer: 'group.layer',
+  timeline: 'group.timeline',
 };
 
 /** "Keyboard shortcuts": generated from the action registry, grouped and searchable. */
