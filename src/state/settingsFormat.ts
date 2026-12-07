@@ -33,9 +33,11 @@ import { SECTION_IDS, type Orientation, type SectionId } from '../ui/layout/regi
  *     tool keeps its own size, shape, ink, ... (0.5.1). New default layout: layouts equal to the
  *     0.5.0 default get it, customized ones are kept (+ Palette panel) and `layoutOffer` is set.
  *     Section color.palette is gone (Palette is a panel now).
+ * 10 = color-operation scope gets frames: 'layer' -> 'cel' (current cel), 'all' (all layers of
+ *      the one frame) -> 'frameLayers'; new values 'layerFrames' and 'all' (everything) (0.6.0).
  * Every format change bumps SETTINGS_SCHEMA_VERSION and adds MIGRATIONS[old] (old -> old + 1).
  */
-export const SETTINGS_SCHEMA_VERSION = 9;
+export const SETTINGS_SCHEMA_VERSION = 10;
 
 export const MAX_FAVORITES = 100;
 export const MAX_RECENT_COLORS = 16;
@@ -166,6 +168,17 @@ const MIGRATIONS: Record<number, (o: Raw) => Raw> = {
       layoutOffer,
       tools: migrateSharedToolOptions(sanitizeToolOptions(toolOptions)),
     };
+  },
+  // 9 -> 10: scopes gain frames. "Current layer" was the current cel, "All layers" all layers
+  // of the (only) frame.
+  9: (o) => {
+    const tools = o.tools;
+    if (typeof tools !== 'object' || tools === null || Array.isArray(tools)) return o;
+    const t = tools as Raw;
+    const shared = typeof t.shared === 'object' && t.shared !== null ? (t.shared as Raw) : {};
+    const old = shared.colorScope;
+    const colorScope = old === 'all' ? 'frameLayers' : old === 'layer' ? 'cel' : old;
+    return { ...o, tools: { ...t, shared: { ...shared, colorScope } } };
   },
 };
 

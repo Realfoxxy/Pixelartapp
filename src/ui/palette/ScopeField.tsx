@@ -1,6 +1,10 @@
 import { useSettings, useT } from '../../state/settingsStore';
+import { COLOR_SCOPES, sanitizeColorScope } from '../../tools/toolOptions';
 
-/** "Apply to: current layer / all layers" for color operations (remembered setting). */
+/**
+ * "Apply to": current cel / all frames of this layer / all layers of this frame / everything
+ * (remembered setting, shared by adjustments, Replace color and Remap).
+ */
 export function ScopeField() {
   const t = useT();
   const scope = useSettings((s) => s.tools.shared.colorScope);
@@ -10,10 +14,13 @@ export function ScopeField() {
       <span>{t('scope.title')}</span>
       <select
         value={scope}
-        onChange={(e) => setOptions({ colorScope: e.target.value === 'all' ? 'all' : 'layer' })}
+        onChange={(e) => setOptions({ colorScope: sanitizeColorScope(e.target.value) })}
       >
-        <option value="layer">{t('scope.layer')}</option>
-        <option value="all">{t('scope.all')}</option>
+        {COLOR_SCOPES.map((s) => (
+          <option key={s} value={s}>
+            {t(`scope.${s}`)}
+          </option>
+        ))}
       </select>
     </label>
   );

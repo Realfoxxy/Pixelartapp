@@ -252,15 +252,30 @@ describe('settings format', () => {
     expect(tools.line.pixelPerfect).toBe(false);
     expect(tools.bucket.bucketTolerance).toBe(12);
     expect(tools.spray.sprayDensity).toBe(55);
-    expect(shared.colorScope).toBe('all');
+    // 9 -> 10: "All layers" (of the only frame) became "all layers of this frame".
+    expect(shared.colorScope).toBe('frameLayers');
     expect(shared.shadeUsePalette).toBe(true);
     expect(JSON.parse(serializeSettings(settings))).not.toHaveProperty('toolOptions');
+  });
+
+  it('opens a schema-9 file saved by 0.5.1: color scopes gain frames (9 -> 10)', () => {
+    const scope = (v: string) =>
+      parseSettings(JSON.stringify({ version: 9, tools: { shared: { colorScope: v }, tools: {} } }))
+        .settings.tools.shared.colorScope;
+    expect(scope('layer')).toBe('cel');
+    expect(scope('all')).toBe('frameLayers');
+    expect(scope('evil')).toBe('cel');
+    // Schema 10 keeps every new value, 'all' = everything.
+    for (const v of ['cel', 'layerFrames', 'frameLayers', 'all'] as const) {
+      const text = JSON.stringify({ version: 10, tools: { shared: { colorScope: v }, tools: {} } });
+      expect(parseSettings(text).settings.tools.shared.colorScope).toBe(v);
+    }
   });
 
   it('schema 9 per-tool options: hostile values fall back to that tool’s defaults', () => {
     const { settings } = parseSettings(
       JSON.stringify({
-        version: 9,
+        version: 10,
         tools: {
           shared: { shadeRamp: 'x', colorScope: 'evil' },
           tools: {

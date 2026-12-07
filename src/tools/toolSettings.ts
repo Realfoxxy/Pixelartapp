@@ -14,6 +14,7 @@ import {
   int,
   oneOf,
   PIXEL_PERFECT_TOOLS,
+  sanitizeColorScope,
   SPRAY_RADIUS_MAX,
   type PixelPerfectTool,
   type ToolOptions,
@@ -187,7 +188,7 @@ export function sanitizeShared(raw: unknown): SharedToolOptions {
   if (!isObject(raw)) return d;
   const ramp = Array.isArray(raw.shadeRamp) ? raw.shadeRamp : [];
   return {
-    colorScope: oneOf(raw.colorScope, ['layer', 'all'] as const, d.colorScope),
+    colorScope: sanitizeColorScope(raw.colorScope, d.colorScope),
     shadeRamp: ramp
       .filter((c): c is number => typeof c === 'number' && Number.isInteger(c))
       .map((c) => c >>> 0)
