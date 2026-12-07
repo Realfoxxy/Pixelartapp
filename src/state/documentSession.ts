@@ -90,6 +90,8 @@ export class DocumentSession {
   frameSelection: { from: number; to: number } | null = null;
   /** Onion skin settings of this document (saved in the project file; not undo steps). */
   onion: OnionSkin = defaultOnionSkin();
+  /** Animation playback is running (views hide the onion skin; drawing pauses it). */
+  playing = false;
   /** Active selection (stays when switching frames/layers). Change it only via setSelection(). */
   selection: Selection = noSelection();
   /**

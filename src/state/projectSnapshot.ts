@@ -9,7 +9,10 @@ import { DocumentSession } from './documentSession';
  * Cels in layer then frame order. Linked cels (one image shared by several cels) are stored
  * once: later cels point at the first one (`link`) and reuse its copied arrays.
  */
-function snapshotCels(doc: DocumentSession, layerIndex: Map<string, number>): ProjectSnapshot['cels'] {
+function snapshotCels(
+  doc: DocumentSession,
+  layerIndex: Map<string, number>,
+): ProjectSnapshot['cels'] {
   const { sprite } = doc;
   const indexed = sprite.colorMode === 'indexed';
   const first = new Map<object, number>();

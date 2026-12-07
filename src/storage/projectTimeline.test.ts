@@ -70,7 +70,7 @@ function plain(doc: DocumentSession) {
     colorMode: sp.colorMode,
     frames: sp.frames,
     cels,
-    tags: sp.tags.map(({ id: _id, ...t }) => t),
+    tags: sp.tags.map((t) => ({ ...t, id: undefined })),
     onion: doc.onion,
     active: [sp.layers.findIndex((l) => l.id === doc.activeLayerId), doc.activeFrame],
   };

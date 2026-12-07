@@ -28,6 +28,7 @@ uniform highp usampler2D uComp;
 uniform highp sampler2D uRef;
 uniform vec4 uRefRect;
 uniform float uOpacity;
+uniform vec4 uTint;
 uniform float uChecker;
 uniform int uGrid;
 uniform vec4 uCursor;
@@ -64,8 +65,11 @@ void main() {
   }
 
   if (uMode == 1) {
+    // A composite: the current frame (uOpacity 1, no tint) or an onion-skin frame (faded,
+    // optionally tinted red/blue: display only).
     if (!inside) discard;
-    outColor = vec4(texelFetch(uComp, ivec2(floor(sp)), 0)) / 255.0;
+    vec4 c = vec4(texelFetch(uComp, ivec2(floor(sp)), 0)) / 255.0;
+    outColor = vec4(mix(c.rgb, uTint.rgb, uTint.a), c.a * uOpacity);
     return;
   }
 

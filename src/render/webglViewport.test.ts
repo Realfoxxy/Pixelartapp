@@ -304,4 +304,57 @@ describe('WebGLViewport', () => {
     // 2 composite passes, background, reference, composite, reference, overlay
     expect(gl.calls.filter((c) => c.name === 'drawArrays')).toHaveLength(7);
   });
+
+  it('frames: textures of other frames stay cached; after a context loss every cel is rebuilt', () => {
+    const gl = createFakeGL();
+    const canvas = createFakeCanvas(gl);
+    const vp = new WebGLViewport(canvas);
+    const frames = [0, 1, 2].map((f) => {
+      const img = createImage(4, 4);
+      img.pixels.fill(packRgba(f * 40, 1, 2, 255));
+      return img;
+    });
+    const all = new Set(frames);
+    let deleted = 0;
+    (gl as Record<string, unknown>).deleteTexture = () => deleted++;
+    // Playback: each frame shown once; nothing is freed or re-uploaded on the second loop.
+    for (const img of frames) vp.setScene(4, 4, [layer(img)], [], [], all);
+    vp.draw();
+    gl.calls.length = 0;
+    for (const img of frames) {
+      vp.setScene(4, 4, [layer(img)], [], [], all);
+      vp.draw();
+    }
+    expect(deleted).toBe(0);
+    expect(gl.calls.filter((c) => c.name === 'texSubImage2D')).toHaveLength(0);
+    // Context loss: the textures of every frame's cels come back from the typed arrays.
+    canvas.fire('webglcontextlost');
+    gl.textures.clear();
+    canvas.fire('webglcontextrestored');
+    vp.draw();
+    const tex = [...gl.textures.values()];
+    for (const img of frames) expect(tex).toContainEqual(bytesOf(img));
+  });
+
+  it('onion-skin frames are composited on their own and drawn faded under the current frame', () => {
+    const gl = createFakeGL();
+    const vp = new WebGLViewport(createFakeCanvas(gl));
+    const cur = createImage(8, 8);
+    const prev = createImage(8, 8);
+    const next = createImage(8, 8);
+    vp.setScene(
+      8,
+      8,
+      [layer(cur)],
+      [],
+      [
+        { plan: [layer(prev)], opacity: 96, tint: 'past' },
+        { plan: [layer(next)], opacity: 96, tint: 'future' },
+      ],
+    );
+    gl.calls.length = 0;
+    vp.draw();
+    // 3 composites (1 pass each), background, 2 onion frames, current frame, overlay = 8.
+    expect(gl.calls.filter((c) => c.name === 'drawArrays')).toHaveLength(8);
+  });
 });

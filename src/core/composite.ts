@@ -31,8 +31,7 @@ export type PlanItem =
       opacity: number;
       mode: number;
       copy: boolean;
-    }
-  ;
+    };
 
 /**
  * A visible reference layer as drawn on screen (view only). The image is always composited
