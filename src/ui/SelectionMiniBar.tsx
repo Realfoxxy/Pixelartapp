@@ -10,8 +10,8 @@ const notified = new WeakSet<Floating>();
 /**
  * On-canvas mini bar, shown whenever a selection exists (or a transform / quick mask is open):
  * Deselect, Invert, Move and Transform without a keyboard; during a transform it holds large
- * Apply / Cancel buttons. Sits at the top centre of the canvas (always reachable, never under
- * a finger that is drawing near the selection).
+ * Apply / Cancel buttons. Sits in the top-left corner of the canvas area: always reachable,
+ * and outside a fitted sprite, so it never hides a transform handle at the default zoom.
  */
 export function SelectionMiniBar() {
   const t = useT();

@@ -2,6 +2,62 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-07
+
+Phase 6: selection and transform.
+
+### Added
+- One Select tool (M) with six methods in its options bar: rectangle, ellipse, lasso, polygon,
+  magic wand (W; connected or everywhere, tolerance) and select by color (exact or tolerance).
+  Wand and color look at the current layer, all layers (merged) or all frames of the layer.
+  Modes replace / add / subtract / intersect are toolbar toggles (no modifier keys). Each method
+  keeps its own options; the Select button opens the method used last. Live outline while
+  dragging; magic wand / select by color over large images or all frames run in the paint worker.
+- Select all, Deselect (Ctrl+D), Reselect (Ctrl+Shift+D), Invert (Ctrl+I), Select layer content,
+  Modify selection: expand, contract, border (a ring inside the old edge), square or round.
+- Animated marching ants (about 6 steps a second; paused while drawing, playing or hidden).
+- Quick mask (Alt+Q): any brush paints or erases the selection itself, shown as a red overlay;
+  its strokes have their own undo; leaving it is one undo step.
+- Saved selections in the project ("character face"): save, load with the current mode, rename,
+  delete (one undo step each). Names are cleaned user text (64 characters).
+- On-canvas mini bar whenever a selection exists: Deselect, Invert, Move, Transform; during a
+  transform it holds large Apply / Cancel buttons.
+- Move tool (V): drag the selected pixels or the whole layer; on-screen 1 px nudge buttons and
+  arrow keys. Edit scope picker for Move / Transform / Clear: current cel, all frames of this
+  layer, all layers of this frame, everything.
+- Transform (T): finger-sized handles; scale (nearest-neighbour, whole-pixel sizes), rotate with
+  RotSprite or fast nearest plus an angle input (drag outside the box to rotate), flip H/V, skew
+  with angle inputs, perspective (drag the 4 corners), mesh warp (3x3 or 4x4 points), bend /
+  arc. Live preview inside the layer's own composite slot (the screen equals the result),
+  optional cleanup of stray pixels and doubled lines, Apply / Cancel (Enter / Esc / Undo).
+  Large transforms and RotSprite of big selections render in the paint worker on Apply; above
+  512x512 RotSprite falls back to nearest and says so.
+- Clipboard shared by every open document (pixels, mask, source palette): copy, cut, copy merged
+  (Ctrl+Shift+C), paste in place as a floating transform, paste as new layer, clear (Delete).
+  PNG paste from the system clipboard (Ctrl+Shift+V, the Paste button when the app clipboard is
+  empty, or the browser's paste) only on a user gesture, at most 20 MB and 4096x4096, decoded in
+  the IO worker with the exact PNG decoder.
+- Canvas: flip horizontal / vertical, rotate 90° / 180°, crop to selection, trim transparent
+  edges (Canvas size dialog); every layer, frame, the selection and saved selections; one step.
+- Algorithms implemented from published descriptions: RotSprite (Xenowhirl), Scale2x
+  (A. Mazzoleni), perspective homography, inverse bilinear mesh warp; stored fixtures for each
+  (32x32 sprite rotated 30°, perspective, mesh warp).
+
+### Changed
+- Project file schema 6 (.pixelpad and autosave): saved selections. 5 -> 6 migration; files from
+  0.2.x-0.6.x still open. Settings schema 11: Rectangle select's options move to the Select
+  tool's rectangle method.
+- Flatten with a selection flattens only the selected pixels (every layer stays; outside the
+  selection nothing changes).
+- Hand and Zoom share one tools-column button (both in its options bar), so the column still
+  fits 1280x800 with the new Move tool.
+- Shortcuts: Transform is T (Ctrl+T opens a browser tab), Invert is Ctrl+I (Ctrl+Shift+I opens
+  the developer tools). Ctrl+D / Ctrl+Shift+D are not browser-reserved: the app keeps them.
+
+### Fixed
+- The hold-to-straighten "stays freehand" e2e test runs on a paused fake clock (it failed
+  intermittently on slow runners).
+
 ## [0.6.0] - 2026-12-07
 
 Phase 5: animation and timeline.
