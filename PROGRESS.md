@@ -9,7 +9,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 | 3 | Color and palettes | done (v0.4.0); step 0.4.1 pinch zoom, Alt+wheel brush size (v0.4.1) | Color modes, palettes, library, palette files, extraction, remap, adjustments. Not yet verified on a real tablet |
 | 4 | Layers | done (v0.5.0); step 0.5.1 usability pass (v0.5.1) | Panel, groups, reference/background layers, 19 blend modes (GPU = CPU), layer ops, schema 4. 0.5.1: clipped dock fix, per-tool options, new default layout. Not yet verified on a real tablet |
 | 5 | Animation | done (v0.6.0) | Layers + Timeline panel, frames, linked/empty cels, tags, playback, onion skin, preview, 4 color scopes, project schema 5. Reference layers never change blending. Not yet verified on a real tablet |
-| 6 | Selection and transform | done (v0.7.0) | Select tool (6 methods, 4 modes), modify, quick mask, saved selections (schema 6), Move, Transform (RotSprite, skew, perspective, warp, bend), clipboard, canvas flip/rotate/crop/trim, mask audit. Not yet verified on a real tablet |
+| 6 | Selection and transform | done (v0.7.0); security audit (v0.7.1) | Select tool (6 methods, 4 modes), modify, quick mask, saved selections (schema 6), Move, Transform (RotSprite, skew, perspective, warp, bend), clipboard, canvas flip/rotate/crop/trim, mask audit. Not yet verified on a real tablet |
 | 7 | Advanced drawing | not started | |
 | 8A | Files and documents | not started | |
 | 8B | Export | not started | |
@@ -33,7 +33,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - Collapsing a group is view state, not an undo step. While a slider or select has focus, single-key shortcuts do not fire (text-field rule).
 - Indexed: a palette without a transparent entry maps erased pixels to its nearest color; switching to a shorter palette shows indices past its end as transparent (indices kept).
 - Spray, Hand, Zoom: no touch long-press eyedropper (a still finger sprays / navigates).
-- Tabs only; side-by-side documents later (Phase 9). No Canvas 2D fallback yet: browsers without WebGL2 show an error message. Pen pressure is not used yet. No service worker yet: not usable offline (Phase 9).
+- Tabs only; side-by-side documents later (Phase 9). No Canvas 2D fallback yet: browsers without WebGL2 show an error message. Pen pressure is not used yet. No service worker yet: not usable offline (Phase 9). The Phase 9 service worker must cache same-origin files only and fetch index.html/version.json network-first, so an update is never stuck behind an old cache (0.7.1 audit).
 - The dev server (`npm run dev`) runs without the CSP; only the production build has it.
 - Layout: a panel dropped on a zone is added at its end; no reordering inside a zone yet.
 - Download fallback (no "Save as" picker, e.g. Firefox, Android) counts as saved once the download starts; the app cannot confirm the user kept it.
