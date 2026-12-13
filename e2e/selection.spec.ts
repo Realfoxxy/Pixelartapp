@@ -2,12 +2,17 @@ import { readFileSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
 import { collectErrors, expect, hook, openApp, spriteToClient, Touchscreen } from './helpers';
 
-/** One-finger drag between sprite points (real touch events). */
+/**
+ * One-finger drag between sprite points (real touch events). Every step moves more than the
+ * 10 CSS px tap slop, so the first move always cancels the 500 ms long-press eyedropper, however
+ * slow the CI machine is (small steps on a slow runner turned a short move into a long-press).
+ */
 async function drag(page: Page, ts: Touchscreen, a: [number, number], b: [number, number]) {
   const from = await spriteToClient(page, a[0], a[1]);
   const to = await spriteToClient(page, b[0], b[1]);
+  const steps = Math.max(1, Math.min(8, Math.floor(Math.hypot(to.x - from.x, to.y - from.y) / 11)));
   await ts.start(from);
-  await ts.drag([from], [to], 8);
+  await ts.drag([from], [to], steps);
   await ts.end();
 }
 
