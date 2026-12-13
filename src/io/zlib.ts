@@ -38,13 +38,19 @@ export async function zlibInflateCapped(
   })();
   writing.catch(() => undefined);
   const reader = ds.readable.getReader();
-  const out = new Uint8Array(expected);
+  // Grow as data arrives: a hostile header claiming a huge size must not allocate it up front.
+  let out = new Uint8Array(Math.min(expected, 1 << 20));
   let off = 0;
   try {
     while (off < expected) {
       const { done, value } = await reader.read();
       if (done) break;
       const n = Math.min(value.length, expected - off);
+      if (off + n > out.length) {
+        const grown = new Uint8Array(Math.min(expected, Math.max(off + n, out.length * 2)));
+        grown.set(out.subarray(0, off));
+        out = grown;
+      }
       out.set(n === value.length ? value : value.subarray(0, n), off);
       off += n;
       onProgress?.(off / expected);

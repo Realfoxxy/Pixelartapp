@@ -2,6 +2,25 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] - 2026-12-13
+
+Security audit before the public release.
+
+### Security
+- Opening a `.pixelpad` file no longer allocates the size claimed in its header up front: the
+  decompression buffer grows as data actually arrives, so a tiny hostile file claiming 1 GB of
+  data can't use up a mobile tab's memory.
+- New fixed-seed fuzz tests: about 3 000 mutated PNG, project (raw bytes and corrupted JSON
+  fields) and palette (.ase/.gpl/.pal/.hex) files each either open or fail with a clear file
+  error, never a crash or a hang.
+- The post-build check now also fails if the bundle or index.html references any external host
+  (only XML namespace strings and React's error-message links are allowed).
+- Audit results: no secrets in the git history (pattern scan plus detect-secrets over all
+  commits); the strict CSP is present, with no inline scripts, eval or remote requests; every
+  file, clipboard and text input is capped and validated; no innerHTML; secret scanning, push
+  protection and Dependabot security updates are on; CI is read-only except the Pages deploy
+  job and uses no secrets; npm audit: 0 vulnerabilities.
+
 ## [0.7.0] - 2026-12-07
 
 Phase 6: selection and transform.

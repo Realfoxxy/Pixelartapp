@@ -1,5 +1,6 @@
 // Post-build security check: fails the build if dist/index.html has no strict CSP meta tag,
-// contains any inline <script>/<style> or inline event handlers, or if bundled JS uses eval/new Function.
+// contains any inline <script>/<style> or inline event handlers, or if bundled JS uses eval/new Function
+// or references an external host.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -77,6 +78,17 @@ for (const file of readdirSync(assets).filter((f) => f.endsWith('.js'))) {
   const code = readFileSync(join(assets, file), 'utf8');
   if (/(^|[^.\w$])eval\s*\(/.test(code)) errors.push(`${file} calls eval(`);
   if (/new\s+Function\s*\(/.test(code)) errors.push(`${file} uses new Function(`);
+  // 5. No external hosts: only XML namespace strings and React's error-message links.
+  for (const m of code.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+    if (!['www.w3.org', 'react.dev'].includes(m[1].toLowerCase())) {
+      errors.push(`${file} references external host ${m[1]}`);
+    }
+  }
+}
+for (const file of readdirSync(DIST).filter((f) => /\.(html|json|webmanifest)$/.test(f))) {
+  if (/https?:\/\//i.test(readFileSync(join(DIST, file), 'utf8'))) {
+    errors.push(`${file} references an external URL`);
+  }
 }
 
 if (errors.length) {
