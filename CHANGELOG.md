@@ -21,6 +21,11 @@ Security audit before the public release.
   protection and Dependabot security updates are on; CI is read-only except the Pages deploy
   job and uses no secrets; npm audit: 0 vulnerabilities.
 
+### Fixed
+- e2e: the selection test's short touch drags now cross the 10 px tap slop on their first
+  step. On the slow CI runner, small steps took over 500 ms and fired the long-press
+  eyedropper, which cancelled the move.
+
 ## [0.7.0] - 2026-12-07
 
 Phase 6: selection and transform.

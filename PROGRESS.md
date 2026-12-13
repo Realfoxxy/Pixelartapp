@@ -32,7 +32,7 @@ Read this file at the start of every session. Keep it up to date: done / left / 
 - A reference layer is drawn under the image (bottom of the stack) or over it, never between layers. GPU composite: 3 sprite-sized textures (+2 per group depth, +1 per onion frame): ~200 MB GPU at 4096x4096. Identical unlinked cels are stored once in files, not in RAM. Preview panel composites on the CPU (slow above ~1024² while playing).
 - Collapsing a group is view state, not an undo step. While a slider or select has focus, single-key shortcuts do not fire (text-field rule).
 - Indexed: a palette without a transparent entry maps erased pixels to its nearest color; switching to a shorter palette shows indices past its end as transparent (indices kept).
-- Spray, Hand, Zoom: no touch long-press eyedropper (a still finger sprays / navigates).
+- Spray, Hand, Zoom: no touch long-press eyedropper (a still finger sprays / navigates). Move/Select/Transform keep it: a finger moving < 10 px in 500 ms (a slow 1 px nudge) turns into the eyedropper and cancels the move (0.7.1; open question).
 - Tabs only; side-by-side documents later (Phase 9). No Canvas 2D fallback yet: browsers without WebGL2 show an error message. Pen pressure is not used yet. No service worker yet: not usable offline (Phase 9). The Phase 9 service worker must cache same-origin files only and fetch index.html/version.json network-first, so an update is never stuck behind an old cache (0.7.1 audit).
 - The dev server (`npm run dev`) runs without the CSP; only the production build has it.
 - Layout: a panel dropped on a zone is added at its end; no reordering inside a zone yet.
